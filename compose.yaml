@@ -43,6 +43,11 @@ services:
       - APP_PORT=${APP_PORT:-8000}
       - APP_ENV=${APP_ENV:-production}
       - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
+      - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
+      - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
+      - REACT_APP_URL=${REACT_APP_URL:-/}
+      - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
+      - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
       - DB_CONNECTION=${DB_CONNECTION:-mysql}
       - DB_HOST=${DB_HOST:-db}
       - DB_PORT=${DB_PORT:-3306}
