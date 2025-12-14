@@ -10,7 +10,7 @@ services:
       - MARIADB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}
       - TZ=${TIMEZONE:-+08:00}
     command:
-      - --port=${DB_PORT:-3309}
+      - --port=${DB_PORT:-3306}
     volumes:
       - ujianq_mariadb_data:/var/lib/mysql
       - ./mariadb.conf.d/99-ujianq.cnf:/etc/mysql/conf.d/99-ujianq.cnf:ro
@@ -21,7 +21,7 @@ services:
         soft: 65535
         hard: 65535
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"${DB_PASSWORD?DB_PASSWORD is required}\" mysqladmin ping -u\"${DB_USERNAME?DB_USERNAME is required}\" -h 127.0.0.1 -P ${DB_PORT:-3309} --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"${DB_PASSWORD?DB_PASSWORD is required}\" mysqladmin ping -u\"${DB_USERNAME?DB_USERNAME is required}\" -h 127.0.0.1 -P ${DB_PORT:-3306} --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -37,7 +37,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "node app.js"
+    command: sh -c "cd /app/fe && if [ ! -d node_modules ]; then npm ci; fi && npm run build && cd /app/be && node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - APP_PORT=${APP_PORT:-8000}
@@ -45,7 +45,7 @@ services:
       - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
       - DB_CONNECTION=${DB_CONNECTION:-mysql}
       - DB_HOST=${DB_HOST:-db}
-      - DB_PORT=${DB_PORT:-3309}
+      - DB_PORT=${DB_PORT:-3306}
       - DB_DATABASE=${DB_DATABASE?DB_DATABASE is required}
       - DB_USERNAME=${DB_USERNAME?DB_USERNAME is required}
       - DB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}

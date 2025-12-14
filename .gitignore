@@ -23,6 +23,8 @@ Thumbs.db
 # Build output
 fe/build/
 
+frontend/
+
 # Optional caches
 **/.cache/
 **/.eslintcache
