@@ -9,9 +9,52 @@ const Peserta = require("../models/PesertaModel.js");
 const PesertaTest = require("../models/PesertaTestModel.js");
 const SoalItem = require("../models/SoalItemModel.js");
 const Soal = require("../models/SoalModel.js");
-const { shuffle } = require('../utils/Helpers.js');
+const JadwalSoal = require("../models/JadwalSoalModel.js");
+const { shuffle, shuffleSeeded } = require('../utils/Helpers.js');
 const { getPagination, getPagingData } = require("../utils/Pagination.js");
 const { sanitizePlainText } = require('../utils/SanitizeHtml.js');
+
+const soalItemIdCacheByJadwal = new Map();
+
+const getCachedSoalItemIdsForJadwal = async (jadwalId, jadwalEnd) => {
+  const key = String(jadwalId);
+  const now = Date.now();
+  const cached = soalItemIdCacheByJadwal.get(key);
+  if (cached && cached.expiresAt > now && Array.isArray(cached.ids) && cached.ids.length) {
+    return cached.ids;
+  }
+
+  const soalRows = await JadwalSoal.findAll({
+    where: { jadwalId },
+    attributes: ['soalId'],
+    raw: true
+  });
+  const soalIds = soalRows.map(r => r.soalId).filter(Boolean);
+  if (!soalIds.length) {
+    return [];
+  }
+
+  const itemRows = await SoalItem.findAll({
+    where: {
+      soalId: {
+        [Op.in]: soalIds
+      }
+    },
+    attributes: ['id'],
+    raw: true
+  });
+  const ids = itemRows.map(r => r.id).filter(Boolean);
+
+  const endTs = jadwalEnd ? new Date(jadwalEnd).getTime() : NaN;
+  const expiresAt = Number.isFinite(endTs) ? endTs : (now + 10 * 60 * 1000);
+  soalItemIdCacheByJadwal.set(key, { expiresAt, ids });
+  if (soalItemIdCacheByJadwal.size > 200) {
+    const firstKey = soalItemIdCacheByJadwal.keys().next().value;
+    if (firstKey) soalItemIdCacheByJadwal.delete(firstKey);
+  }
+
+  return ids;
+};
 
 module.exports.getUjians = async (req, res) => {
   const { page, size } = req.query;
@@ -170,27 +213,54 @@ module.exports.getTes = async (req, res) => {
       return sendStatus(res, 406, 'Anda telah mengikuti ujian ini!');
     }
 
-    const soals = await SoalItem.findAll(
-      {
+    const soalAttrs = [
+      'id',
+      'type',
+      'num',
+      'text',
+      'bobot',
+      'options',
+      'labels',
+      'corrects',
+      'relations',
+      'answer',
+      'shuffle',
+    ];
+
+    let soals = [];
+
+    if (jadwal.shuffle) {
+      const ids = await getCachedSoalItemIdsForJadwal(jadwal.id, jadwal.end);
+      if (!ids.length) {
+        return sendStatus(res, 404, 'Soal tidak tersedia pada jadwal');
+      }
+      const seed = `${jadwal.id}:${req.user.id}`;
+      const pickedCount = Math.min(jadwal.soal_count || 0, ids.length);
+      const picked = shuffleSeeded([...ids], seed).slice(0, pickedCount);
+      if (picked.length) {
+        soals = await SoalItem.findAll({
+          where: {
+            id: {
+              [Op.in]: picked
+            }
+          },
+          attributes: soalAttrs
+        });
+
+        const idx = new Map(picked.map((v, i) => [String(v), i]));
+        soals.sort((a, b) => {
+          return (idx.get(String(a.id)) ?? 0) - (idx.get(String(b.id)) ?? 0);
+        });
+      }
+    } else {
+      soals = await SoalItem.findAll({
         subQuery: false,
         where: {
           '$soal.jadwals.id$': {
             [Op.eq]: jadwal.id
           }
         },
-        attributes: [
-          'id',
-          'type',
-          'num',
-          'text',
-          'bobot',
-          'options',
-          'labels',
-          'corrects',
-          'relations',
-          'answer',
-          'shuffle',
-        ],
+        attributes: soalAttrs,
         include: [
           {
             model: Soal,
@@ -206,69 +276,70 @@ module.exports.getTes = async (req, res) => {
             ]
           }
         ],
-        order: [jadwal.shuffle ? literal('rand()') : 'num'],
+        order: [
+          ['num', 'asc'],
+          ['id', 'asc']
+        ],
         limit: jadwal.soal_count
-      }
-    );
-    if (soals.length) {
-      populateSoal(soals)
-        .then(async (items) => {
-          const tr = await db.transaction();
-          try {
-            const login = await PesertaLogin.create({
-              start: new Date(),
-              jadwalId: jadwal.id,
-              pesertaId: req.user.id,
-              peserta_tests: items
-            }, {
-              include: [PesertaTest],
-              transaction: tr
-            });
-            await tr.commit();
-
-            const plogin = await PesertaLogin.findByPk(login.id, {
-              include: [
-                {
-                  model: Jadwal,
-                  attributes: [
-                    'name',
-                    'start',
-                    'end',
-                    'duration',
-                    'show_score',
-                    'strict_page',
-                  ]
-                },
-                {
-                  model: PesertaTest,
-                  attributes: [
-                    'id',
-                    'type',
-                    'num',
-                    'text',
-                    'options',
-                    'labels',
-                    'relations',
-                    'jawaban'
-                  ]
-                }
-              ],
-              order: [
-                [PesertaTest, 'num', 'asc'],
-                [PesertaTest, 'id', 'asc']
-              ]
-            });
-            return res.json(plogin);
-          } catch (error) {
-            await tr.rollback();
-            if (error?.name === 'SequelizeUniqueConstraintError') {
-              return sendStatus(res, 406, 'Anda telah mengikuti ujian ini!');
-            }
-            throw error;
-          }
-        });
-    } else {
+      });
+    }
+    if (!soals.length) {
       return sendStatus(res, 404, 'Soal tidak tersedia pada jadwal');
+    }
+
+    const items = await populateSoal(soals);
+    const tr = await db.transaction();
+    try {
+      const login = await PesertaLogin.create({
+        start: new Date(),
+        jadwalId: jadwal.id,
+        pesertaId: req.user.id,
+        peserta_tests: items
+      }, {
+        include: [PesertaTest],
+        transaction: tr
+      });
+      await tr.commit();
+
+      const plogin = await PesertaLogin.findByPk(login.id, {
+        include: [
+          {
+            model: Jadwal,
+            attributes: [
+              'name',
+              'start',
+              'end',
+              'duration',
+              'show_score',
+              'strict_page',
+            ]
+          },
+          {
+            model: PesertaTest,
+            attributes: [
+              'id',
+              'type',
+              'num',
+              'text',
+              'options',
+              'labels',
+              'relations',
+              'jawaban'
+            ]
+          }
+        ],
+        order: [
+          [PesertaTest, 'num', 'asc'],
+          [PesertaTest, 'id', 'asc']
+        ]
+      });
+      return res.json(plogin);
+    } catch (error) {
+      await tr.rollback();
+      if (error?.name === 'SequelizeUniqueConstraintError') {
+        return sendStatus(res, 406, 'Anda telah mengikuti ujian ini!');
+      }
+      throw error;
     }
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
@@ -282,140 +353,143 @@ const saveJawabanProc = async (data, loginId, pesertaId) => {
     return;
   }
 
-  const login = await PesertaLogin.findOne({
-    where: {
-      id: loginId,
-      pesertaId: pesertaId,
-      end: {
-        [Op.eq]: null
-      }
-    },
-    attributes: ['id', 'current_number']
-  });
-  if (!login) {
-    return;
-  }
-
-  const allTests = await PesertaTest.findAll({
-    where: {
-      pesertaLoginId: loginId
-    },
-    attributes: ['id', 'num'],
-    order: [
-      ['num', 'asc'],
-      ['id', 'asc']
-    ]
-  });
-
-  const indexById = {};
-  allTests.forEach((t, idx) => {
-    indexById[t.id] = idx;
-  });
-
-  const tests = await PesertaTest.findAll({
-    where: {
-      id: {
-        [Op.in]: keys
+  const tr = await db.transaction();
+  try {
+    const login = await PesertaLogin.findOne({
+      where: {
+        id: loginId,
+        pesertaId: pesertaId,
+        end: {
+          [Op.eq]: null
+        }
       },
-      pesertaLoginId: loginId
-    },
-    attributes: ['id', 'type', 'corrects', 'relations', 'answer', 'bobot']
-  });
-
-  let nextCurrentNumber = login.current_number ?? 0;
-  let maxTouchedIndex = null;
-
-  for (const test of tests) {
-    const v = payload[String(test.id)];
-    if (!v || typeof v !== 'object') {
-      continue;
+      attributes: ['id', 'current_number'],
+      transaction: tr,
+      lock: tr.LOCK.UPDATE
+    });
+    if (!login) {
+      await tr.commit();
+      return;
     }
 
-    const safeType = test.type;
-    let nilai = 0;
-    let benar = 0;
-    let newJawaban = null;
+    const tests = await PesertaTest.findAll({
+      where: {
+        id: {
+          [Op.in]: keys
+        },
+        pesertaLoginId: loginId
+      },
+      attributes: ['id', 'num', 'type', 'corrects', 'relations', 'answer', 'bobot'],
+      transaction: tr,
+      lock: tr.LOCK.UPDATE
+    });
 
-    if (safeType === 'PG' || safeType === 'PGK' || safeType === 'BS' || safeType === 'JD') {
-      const corrects = test.corrects || {};
-      const allowedKeys = Object.keys(corrects);
-      const incomingCorrects = (v?.jawaban && typeof v.jawaban === 'object' && v.jawaban.corrects && typeof v.jawaban.corrects === 'object') ? v.jawaban.corrects : {};
-      const normalized = {};
+    let maxTouchedNum = null;
 
-      if (safeType === 'PG') {
-        let chosenKey = null;
-        for (const k of allowedKeys) {
-          if (incomingCorrects[k] === true) {
-            chosenKey = k;
-            break;
+    for (const test of tests) {
+      const v = payload[String(test.id)];
+      if (!v || typeof v !== 'object') {
+        continue;
+      }
+
+      const safeType = test.type;
+      let nilai = 0;
+      let benar = 0;
+      let newJawaban = null;
+
+      if (safeType === 'PG' || safeType === 'PGK' || safeType === 'BS' || safeType === 'JD') {
+        const corrects = test.corrects || {};
+        const allowedKeys = Object.keys(corrects);
+        const incomingCorrects = (v?.jawaban && typeof v.jawaban === 'object' && v.jawaban.corrects && typeof v.jawaban.corrects === 'object') ? v.jawaban.corrects : {};
+        const normalized = {};
+
+        if (safeType === 'PG') {
+          let chosenKey = null;
+          for (const k of allowedKeys) {
+            if (incomingCorrects[k] === true) {
+              chosenKey = k;
+              break;
+            }
+          }
+          for (const k of allowedKeys) {
+            normalized[k] = chosenKey !== null && k === chosenKey;
+          }
+        } else if (safeType === 'PGK') {
+          for (const k of allowedKeys) {
+            normalized[k] = incomingCorrects[k] === true;
+          }
+        } else if (safeType === 'BS') {
+          for (const k of allowedKeys) {
+            const val = incomingCorrects[k];
+            normalized[k] = (val === true || val === false) ? val : null;
+          }
+        } else if (safeType === 'JD') {
+          const relationKeys = Array.isArray(test.relations) ? test.relations.map(r => r?.key).filter(Boolean) : [];
+          for (const k of allowedKeys) {
+            const val = incomingCorrects[k];
+            normalized[k] = relationKeys.includes(val) ? val : null;
           }
         }
-        for (const k of allowedKeys) {
-          normalized[k] = chosenKey !== null && k === chosenKey;
-        }
-      } else if (safeType === 'PGK') {
-        for (const k of allowedKeys) {
-          normalized[k] = incomingCorrects[k] === true;
-        }
-      } else if (safeType === 'BS') {
-        for (const k of allowedKeys) {
-          const val = incomingCorrects[k];
-          normalized[k] = (val === true || val === false) ? val : null;
-        }
-      } else if (safeType === 'JD') {
-        const relationKeys = Array.isArray(test.relations) ? test.relations.map(r => r?.key).filter(Boolean) : [];
-        for (const k of allowedKeys) {
-          const val = incomingCorrects[k];
-          normalized[k] = relationKeys.includes(val) ? val : null;
-        }
-      }
 
-      Object.keys(corrects).forEach(k => {
-        if (corrects[k] === normalized[k]) {
-          benar++;
-        }
-      });
+        Object.keys(corrects).forEach(k => {
+          if (corrects[k] === normalized[k]) {
+            benar++;
+          }
+        });
 
-      const denom = Object.keys(corrects).length || 1;
-      nilai = benar / denom * test.bobot;
-      if (safeType === 'PG' && nilai != test.bobot) {
-        nilai = 0;
-      }
-      if (safeType === 'PGK' && nilai != test.bobot) {
-        const values = Object.keys(normalized).map(k => normalized[k]);
-        const allTrue = values.length && values.every(x => x === true);
-        const allFalse = values.length && values.every(x => x === false);
-        if (allTrue || allFalse) {
+        const denom = Object.keys(corrects).length || 1;
+        nilai = benar / denom * test.bobot;
+        if (safeType === 'PG' && nilai != test.bobot) {
           nilai = 0;
         }
+        if (safeType === 'PGK' && nilai != test.bobot) {
+          const values = Object.keys(normalized).map(k => normalized[k]);
+          const allTrue = values.length && values.every(x => x === true);
+          const allFalse = values.length && values.every(x => x === false);
+          if (allTrue || allFalse) {
+            nilai = 0;
+          }
+        }
+
+        newJawaban = { corrects: normalized };
+      } else if (safeType === 'IS' || safeType === 'U') {
+        const pesertaAnswer = sanitizePlainText(v?.jawaban?.answer ?? '');
+        const kunciAnswer = sanitizePlainText(test.answer ?? '');
+        const n = stringSimilarity.compareTwoStrings(stripTags(pesertaAnswer).toLowerCase(), stripTags(kunciAnswer).toLowerCase());
+        nilai = n * test.bobot;
+        newJawaban = { answer: pesertaAnswer };
+      } else {
+        continue;
       }
 
-      newJawaban = { corrects: normalized };
-    } else if (safeType === 'IS' || safeType === 'U') {
-      const pesertaAnswer = sanitizePlainText(v?.jawaban?.answer ?? '');
-      const kunciAnswer = sanitizePlainText(test.answer ?? '');
-      const n = stringSimilarity.compareTwoStrings(stripTags(pesertaAnswer).toLowerCase(), stripTags(kunciAnswer).toLowerCase());
-      nilai = n * test.bobot;
-      newJawaban = { answer: pesertaAnswer };
-    } else {
-      continue;
-    }
+      const roundedNilai = Number(parseFloat(nilai).toFixed(2));
+      await test.update({ nilai: roundedNilai, jawaban: newJawaban }, { transaction: tr });
 
-    await test.update({ nilai: parseFloat(nilai).toFixed(2), jawaban: newJawaban });
-
-    const idx = indexById[test.id];
-    if (typeof idx === 'number' && idx >= 0) {
-      if (maxTouchedIndex === null || idx > maxTouchedIndex) {
-        maxTouchedIndex = idx;
+      if (typeof test.num === 'number') {
+        if (maxTouchedNum === null || test.num > maxTouchedNum) {
+          maxTouchedNum = test.num;
+        }
       }
     }
-  }
 
-  if (maxTouchedIndex !== null) {
-    nextCurrentNumber = maxTouchedIndex;
-  }
+    if (maxTouchedNum !== null) {
+      await PesertaLogin.update({ current_number: literal(`GREATEST(current_number, ${maxTouchedNum})`) }, {
+        where: {
+          id: loginId,
+          pesertaId: pesertaId,
+          end: {
+            [Op.eq]: null
+          }
+        },
+        transaction: tr
+      });
+    }
 
-  await login.update({ current_number: nextCurrentNumber });
+    await tr.commit();
+  } catch (error) {
+    await tr.rollback();
+    throw error;
+  }
 };
 
 module.exports.saveJawaban = (req, res) => {

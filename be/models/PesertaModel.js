@@ -3,6 +3,7 @@ const { Sequelize } = require('sequelize');
 const db = require('../configs/Database.js');
 const Jadwal = require('./JadwalModel.js');
 const PesertaLogin = require('./PesertaLoginModel.js');
+const JadwalPeserta = require('./JadwalPesertaModel.js');
 
 const { hashSync } = bcryptjs;
 
@@ -64,8 +65,8 @@ const Peserta = db.define('pesertas', {
   collate: 'utf8mb4_unicode_ci'
 });
 
-Peserta.belongsToMany(Jadwal, { through: 'jadwal_peserta', timestamps: false });
-Jadwal.belongsToMany(Peserta, { through: 'jadwal_peserta', timestamps: false });
+Peserta.belongsToMany(Jadwal, { through: JadwalPeserta, timestamps: false });
+Jadwal.belongsToMany(Peserta, { through: JadwalPeserta, timestamps: false });
 Peserta.hasMany(PesertaLogin, {
   onDelete: 'CASCADE'
 });

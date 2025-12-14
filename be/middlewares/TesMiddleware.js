@@ -40,7 +40,7 @@ module.exports.tesMiddleware = async (req, res, next) => {
     const now = new Date();
 
     if (total.getTime() < now.getTime()) {
-      login.update({ end: now });
+      await login.update({ end: now });
       return res.status(406).json({ message: 'Ujian telah selesai' });
     }
 

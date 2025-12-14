@@ -2,6 +2,7 @@ const { Sequelize } = require('sequelize');
 const db = require('../configs/Database.js');
 const PesertaLogin = require('./PesertaLoginModel.js');
 const Soal = require('./SoalModel.js');
+const JadwalSoal = require('./JadwalSoalModel.js');
 
 const { DataTypes } = Sequelize;
 
@@ -65,7 +66,7 @@ Jadwal.hasMany(PesertaLogin, {
   onDelete: 'CASCADE'
 });
 PesertaLogin.belongsTo(Jadwal);
-Jadwal.belongsToMany(Soal, { through: 'jadwal_soal', timestamps: false });
-Soal.belongsToMany(Jadwal, { through: 'jadwal_soal', timestamps: false });
+Jadwal.belongsToMany(Soal, { through: JadwalSoal, timestamps: false });
+Soal.belongsToMany(Jadwal, { through: JadwalSoal, timestamps: false });
 
 module.exports = Jadwal;

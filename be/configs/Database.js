@@ -9,7 +9,7 @@ const db = new Sequelize(process.env.DB_DATABASE, process.env.DB_USERNAME, proce
   dialect: process.env.DB_CONNECTION || 'mysql',
   timezone: process.env.TIMEZONE || '+08:00',
   pool: {
-    max: Number(process.env.DB_POOL_MAX || 5),
+    max: Number(process.env.DB_POOL_MAX || 20),
     min: Number(process.env.DB_POOL_MIN || 0),
     acquire: Number(process.env.DB_POOL_ACQUIRE || 30000),
     idle: Number(process.env.DB_POOL_IDLE || 10000)
