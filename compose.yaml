@@ -1,0 +1,91 @@
+services:
+  db:
+    image: bitnami/mariadb:latest
+    restart: always
+    environment:
+      - ALLOW_EMPTY_PASSWORD=yes
+      - MARIADB_DATABASE=ujianq
+      - MARIADB_PORT_NUMBER=3309
+      - MARIADB_EXTRA_FLAGS=--max_connections=100 --innodb_buffer_pool_size=1G --innodb_log_file_size=256M --innodb_flush_log_at_trx_commit=2 --innodb_flush_method=O_DIRECT --innodb_io_capacity=1000 --innodb_read_io_threads=4 --innodb_write_io_threads=4 --innodb_thread_concurrency=8 --innodb_purge_threads=4 --innodb_lru_scan_depth=256 --innodb_max_dirty_pages_pct=75
+    volumes:
+      - ujianq_db:/bitnami/mariadb
+    networks:
+      - db_net
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: '4G'
+        reservations:
+          cpus: '1'
+          memory: '300M'
+  app:
+    image: node:lts-slim
+    restart: always
+    working_dir: /app/be
+    command: sh -c "node app.js"
+    environment:
+      - NODE_ENV=production
+      - APP_PORT=8000
+      - APP_ENV=production
+      - APP_ASSETS_PATH=/app/fe/build
+      - DB_CONNECTION=mysql
+      - DB_HOST=db
+      - DB_PORT=3309
+      - DB_DATABASE=ujianq
+      - DB_USERNAME=root
+      - DB_PASSWORD=
+      - TIMEZONE=+08:00
+      - LOGIN_TIMEOUT=43200
+      - JWT_SECRET=ujianq_secretq
+      - DB_POOL_MAX=20
+      - DB_POOL_MIN=5
+      - DB_POOL_ACQUIRE=60000
+      - DB_POOL_IDLE=10000
+      - NODE_OPTIONS=--max-old-space-size=1536
+    volumes:
+      - .:/app
+    networks:
+      - db_net
+      - app_net
+    depends_on:
+      - db
+    deploy:
+      replicas: 4
+      resources:
+        limits:
+          cpus: '4'
+          memory: '2G'
+        reservations:
+          cpus: '1'
+          memory: '300M'
+  nginx:
+    image: bitnami/nginx:latest
+    restart: always
+    ports:
+      - 8811:80
+    volumes:
+      - ./nginx.conf:/opt/bitnami/nginx/conf/server_blocks/ujianq.conf:ro
+      - ./fe:/app/fe
+    networks:
+      - app_net
+    depends_on:
+      - app
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: '500M'
+        reservations:
+          cpus: '0.5'
+          memory: '200M'
+
+volumes:
+  ujianq_db:
+    external: true
+
+networks:
+  db_net:
+    driver: bridge
+  app_net:
+    driver: bridge

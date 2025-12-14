@@ -1,0 +1,38 @@
+# Node / JS
+**/node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Env files
+**/.env
+**/.env.*
+!**/.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build output
+fe/build/
+
+# Optional caches
+**/.cache/
+**/.eslintcache
+
+# CKEditor custom build
+# Keep build artifacts because `ckeditor5-custom-build` points to ./build/ckeditor.js
+!fe/ckeditor5/build/
+
+# Backend uploads/temp (if any)
+**/tmp/
+**/temp/
+
+# Docker local volumes (none in repo)

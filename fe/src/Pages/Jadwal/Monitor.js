@@ -1,0 +1,314 @@
+import axios from 'axios';
+import { Badge, Dropdown, Table, TextInput } from 'flowbite-react';
+import React, { useCallback, useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom';
+import Auth from '../../layouts/Auth';
+import dateFormat from 'dateformat';
+import { HiCog } from 'react-icons/hi';
+import { BiReset } from 'react-icons/bi';
+import { BsStopCircle } from 'react-icons/bs';
+import MonitorConfirm from './MonitorConfirm';
+import { AiOutlineLogout } from 'react-icons/ai';
+import Timer from '../../components/Timer';
+import SearchSelect from '../../components/SearchSelect';
+import SafeHtml from '../../components/SafeHtml';
+import TableCard from '../../components/TableCard';
+
+export default function Monitor() {
+  const { jid, id } = useParams();
+  const [success, setSuccess] = useState(null);
+  const [error, setError] = useState(null);
+  const [title, setTitle] = useState('...');
+  const [ruangs, setRuangs] = useState([]);
+  const [ruang, setRuang] = useState('');
+  const [pesertas, setPesertas] = useState([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [tm, setTm] = useState(null);
+  const [searchValue, setSearchValue] = useState('');
+  const [confirm, setConfirm] = useState({
+    show: false,
+    text: '',
+    url: ''
+  });
+
+  const pollTimeoutRef = React.useRef(null);
+  const inFlightRef = React.useRef(false);
+  const ruangRef = React.useRef('');
+  const searchRef = React.useRef('');
+
+  const getJadwal = useCallback(async () => {
+    try {
+      const res = await axios.get(`/jadwals/${jid}/${id}`);
+      setTitle(res.data.name);
+    } catch (error) {
+      errorResponse('Tidak dapat memuat data');
+    }
+  }, [id, jid]);
+
+  const getRuangs = useCallback(async () => {
+    try {
+      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs`);
+      setRuangs(res.data);
+      if (res.data.length) {
+        setRuang(res.data[0]);
+      }
+    } catch (error) {
+      errorResponse('Tidak dapat memuat data');
+    }
+  }, [id, jid]);
+
+  const getPesertas = useCallback(async (indicator = false) => {
+    if (inFlightRef.current) return;
+    const ruangVal = ruangRef.current;
+    if (!ruangVal) {
+      setLoading(false);
+      return;
+    }
+
+    inFlightRef.current = true;
+    setLoading(indicator);
+    try {
+      const searchVal = searchRef.current;
+      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${encodeURIComponent(ruangVal)}?search=${encodeURIComponent(searchVal || '')}`);
+      setPesertas(res.data);
+    } catch (error) {
+      errorResponse('Tidak dapat memuat data');
+    } finally {
+      setLoading(false);
+      inFlightRef.current = false;
+
+      if (pollTimeoutRef.current) {
+        clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = null;
+      }
+      pollTimeoutRef.current = setTimeout(() => {
+        getPesertas(false);
+      }, 10000);
+    }
+  }, [id, jid]);
+
+  useEffect(() => {
+    getJadwal();
+    getRuangs();
+  }, [getJadwal, getRuangs]);
+
+  useEffect(() => {
+    ruangRef.current = ruang;
+    searchRef.current = searchValue;
+
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
+
+    if (ruang) {
+      getPesertas(true);
+    } else {
+      setLoading(false);
+    }
+
+    return () => {
+      if (pollTimeoutRef.current) {
+        clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = null;
+      }
+    };
+  }, [getPesertas, ruang, searchValue]);
+
+  const errorResponse = (message) => {
+    setError(message);
+    setTimeout(() => {
+      setError(null);
+    }, 3000);
+  }
+
+  const successResponse = (message) => {
+    setSuccess(message);
+    setTimeout(() => {
+      setSuccess(null);
+    }, 3000);
+  }
+
+ 
+
+  const handleSearch = (e) => {
+    setSearch(e.target.value);
+    if (tm) clearTimeout(tm);
+    setTm(setTimeout(() => {
+      setSearchValue(e.target.value);
+    }, 500));
+  }
+  return (
+    <Auth title={`Monitoring Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}>
+      <MonitorConfirm
+        open={confirm.show}
+        url={confirm.url}
+        onError={(e) => {
+          errorResponse(e.response.data.message);
+        }}
+        onClose={() => {
+          confirm.show = false;
+          setConfirm({ ...confirm });
+        }}
+        onSubmit={(e) => {
+          confirm.show = false;
+          setConfirm({ ...confirm });
+          successResponse(e.data.message);
+          getPesertas();
+        }}
+      >
+        <SafeHtml html={confirm.text} />
+      </MonitorConfirm>
+
+      <div className="flex flex-col gap-1">
+        <div className={"flex gap-1 flex-wrap justify-center items-center " + (ruang ? 'md:justify-between' : 'md:justify-end')}>
+          {ruang &&
+            <div className="flex items-center gap-1">
+              <span>Ruang/Kelas:</span>
+              <div className="w-48">
+                <SearchSelect value={ruang ? { id: ruang, text: ruang } : null} options={ruangs.map(v => { return { id: v, text: v } })} placeholder='Pilih Ruang' onChange={e => {
+                  setRuang(e.id);
+                }} />
+              </div>
+            </div>
+          }
+          <div className="flex gap-1">
+            <TextInput type='search' placeholder='Cari data ...' size={`sm`} value={search} onChange={handleSearch} />
+          </div>
+        </div>
+        <TableCard
+          loading={loading}
+          empty={!pesertas?.length}
+          emptyTitle='Data peserta ujian tidak tersedia'
+          emptyDescription='Ubah ruang/kelas atau pencarian untuk melihat peserta.'
+        >
+          <div className="no-v-scroll">
+            <Table hoverable={true} className='w-full'>
+              <Table.Head>
+                <Table.HeadCell>
+                  No.
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  ID Peserta
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  Nama
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  Waktu
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  Soal
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  Nilai
+                </Table.HeadCell>
+                <Table.HeadCell>
+                  <span className="sr-only">
+                    Aksi
+                  </span>
+                </Table.HeadCell>
+              </Table.Head>
+              <Table.Body className="divide-y">
+                {pesertas?.map((v, i) => {
+                  return <Table.Row className="bg-white dark:border-gray-700 dark:bg-gray-800" key={v.id}>
+                    <Table.Cell className="whitespace-nowrap font-medium text-gray-900 dark:text-white">
+                      {i + 1}.
+                    </Table.Cell>
+                    <Table.Cell>
+                      {v.username}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {v.name}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {v?.peserta_logins.length ?
+                        (() => {
+                          const login = v?.peserta_logins?.[0];
+                          const start = login?.start;
+                          const end = login?.end;
+                          const durationMin = v?.jadwals?.[0]?.duration;
+                          const endMs = (start && durationMin) ? (new Date(start).getTime() + (Number(durationMin) * 60 * 1000)) : null;
+                          return (
+                            <div className="flex gap-1 flex-wrap items-center">
+                              {start && <Badge className='whitespace-nowrap' color={`success`}>{dateFormat(start, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                              {end ? (
+                                <Badge className='whitespace-nowrap' color={`failure`}>{dateFormat(end, 'dd-mmm-yyyy HH:MM')}</Badge>
+                              ) : (
+                                endMs && (
+                                  <div className="text-emerald-700 font-semibold">
+                                    <Timer key={v.id} endMs={endMs} />
+                                  </div>
+                                )
+                              )}
+                            </div>
+                          );
+                        })()
+                        : <div className='flex'><Badge className='whitespace-nowrap' color={`purple`}>Standby</Badge></div>}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {v?.peserta_logins.length > 0 &&
+                        <div className="flex gap-1 flex-wrap">
+                          <Badge color={(v?.peserta_logins[0]?.peserta_tests[0]?.dikerja === v?.peserta_logins[0]?.peserta_tests[0]?.total_soal) ? 'info' : 'warning'}>{v?.peserta_logins[0]?.peserta_tests[0]?.dikerja ?? 0}/{v?.peserta_logins[0]?.peserta_tests[0]?.total_soal ?? 0}</Badge>
+                        </div>
+                      }
+                    </Table.Cell>
+                    <Table.Cell>
+                      {v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai ? parseFloat(v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai).toFixed(2) : 0}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div className="flex justify-end whitespace-nowrap">
+                        {(v?.peserta_logins.length > 0 || v.token) &&
+                          <Dropdown
+                            label={<HiCog className='w-4 h-4' />}
+                            size='xs'
+                            color={'gray'}
+                            placement='bottom-end'
+                          >
+                            {v.token &&
+                              <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
+                                confirm.text = `Yakin ingin mereset login<br/><b>${v.name}</b>?<br/>Peserta akan logout dari perangkat!`;
+                                confirm.url = `/pesertas/${v.id}/reset`
+                                confirm.show = true;
+                                setConfirm({ ...confirm });
+                              }}>
+                                Reset Login
+                              </Dropdown.Item>
+                            }
+                            {v?.peserta_logins.length > 0 &&
+                              <>
+                                {v?.peserta_logins[0].end === null &&
+                                  <Dropdown.Item icon={BsStopCircle} onClick={() => {
+                                    confirm.text = `Yakin ingin menghentikan ujian<br/><b>${v.name}</b>?`;
+                                    confirm.url = `/jadwals/${jid}/${id}/stop/${v?.peserta_logins[0].id}`
+                                    confirm.show = true;
+                                    setConfirm({ ...confirm });
+                                  }}>
+                                    Hentikan Ujian
+                                  </Dropdown.Item>
+                                }
+                                <Dropdown.Item icon={BiReset} onClick={() => {
+                                  confirm.text = `Yakin ingin mereset ujian<br/><b>${v.name}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`;
+                                  confirm.url = `/jadwals/${jid}/${id}/reset/${v?.peserta_logins[0].id}`
+                                  confirm.show = true;
+                                  setConfirm({ ...confirm });
+                                }}>
+                                  Reset Ujian
+                                </Dropdown.Item>
+                              </>
+                            }
+                          </Dropdown>
+                        }
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                })}
+              </Table.Body>
+            </Table>
+          </div>
+        </TableCard>
+      </div>
+    </Auth>
+  )
+}

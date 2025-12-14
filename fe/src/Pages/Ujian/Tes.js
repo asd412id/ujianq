@@ -1,0 +1,1416 @@
+import axios from 'axios';
+import { Button, Card, Checkbox, Modal, Radio, Textarea, TextInput } from 'flowbite-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRecoilState } from 'recoil'
+import AuthPeserta from '../../layouts/AuthPeserta'
+import { useNavigate } from 'react-router-dom';
+import { DataUjian } from '../../recoil/atom/DataUjian';
+import { NomorSoal } from '../../recoil/atom/nomorSoal';
+import { Jawaban } from '../../recoil/atom/Jawaban';
+import { TbCircleDot } from 'react-icons/tb';
+import Xarrow, { useXarrow } from 'react-xarrows';
+import md5 from 'md5';
+import { generateColor } from '../../utils/Helpers';
+import { MdArrowBack, MdArrowForward, MdDoneAll } from 'react-icons/md';
+import { StopUjian } from '../../recoil/atom/StopUjian';
+import TestConfirmationModal from './TestConfirmationModal';
+import SafeHtml from '../../components/SafeHtml';
+import { HiOutlineExclamationCircle } from 'react-icons/hi';
+import { MonitoringInterval } from '../../recoil/atom/MonitoringInterval';
+
+export default function Tes() {
+  const [error, setError] = useState(null);
+  const [isLogin, setIsLogin] = useState(false);
+  const [dataUjian, setDataUjian] = useRecoilState(DataUjian);
+  const [number, setNumber] = useRecoilState(NomorSoal);
+  const [soal, setSoal] = useState({});
+  const [jawaban, setJawaban] = useRecoilState(Jawaban);
+  const [crts, setCrts] = useState({});
+  const navigate = useNavigate();
+  const [stopUjian, setStopUjian] = useRecoilState(StopUjian);
+  const [tm, setTm] = useRecoilState(MonitoringInterval);
+  const [ready, setReady] = useState(null);
+  const [openDialog, setOpenDialog] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isBackendReachable, setIsBackendReachable] = useState(true);
+  const [uiOnline, setUiOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [uiBackendReachable, setUiBackendReachable] = useState(true);
+  const uiOnlineTimerRef = useRef(null);
+  const uiBackendTimerRef = useRef(null);
+  const [timeUp, setTimeUp] = useState(false);
+  const [timeUpDialog, setTimeUpDialog] = useState(false);
+  const timeUpFinalizeTimerRef = useRef(null);
+  const updateXarrow = useXarrow();
+  const updateXarrowRef = useRef(updateXarrow);
+  const xarrowIntervalRef = useRef(null);
+  const pollingInFlightRef = useRef(false);
+  const pollUjianStatusRef = useRef(null);
+  const syncInFlightRef = useRef(false);
+  const syncRetryTimeoutRef = useRef(null);
+  const updateAnswerRef = useRef(null);
+  const autoSyncTimeoutRef = useRef(null);
+
+  const safeJsonParse = useCallback((value) => {
+    try {
+      return JSON.parse(value);
+    } catch (e) {
+      return null;
+    }
+  }, []);
+
+  const backendOrigin = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const backendBase = String(process.env.REACT_APP_BACKEND_URL || '');
+    try {
+      return new URL(backendBase, window.location.origin).origin;
+    } catch (e) {
+      return window.location.origin;
+    }
+  }, []);
+
+  const extractImageUrlsFromHtml = useCallback((html) => {
+    const value = String(html || '');
+    const urls = [];
+    const re = /<img\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi;
+    let match;
+    while ((match = re.exec(value))) {
+      const src = String(match[1] || '').trim();
+      if (!src) continue;
+      if (src.startsWith('data:') || src.startsWith('blob:')) continue;
+      if (src.startsWith('/assets/')) {
+        urls.push(`${backendOrigin}${src}`);
+      } else {
+        urls.push(src);
+      }
+    }
+    return urls;
+  }, [backendOrigin]);
+
+  const prefetchExamImages = useCallback((ujian) => {
+    try {
+      if (typeof navigator === 'undefined') return;
+      if (!('serviceWorker' in navigator)) return;
+      const tests = Array.isArray(ujian?.peserta_tests) ? ujian.peserta_tests : [];
+      const urls = new Set();
+
+      tests.forEach((t) => {
+        extractImageUrlsFromHtml(t?.text).forEach((u) => urls.add(u));
+        (Array.isArray(t?.options) ? t.options : []).forEach((o) => {
+          extractImageUrlsFromHtml(o?.text).forEach((u) => urls.add(u));
+        });
+        (Array.isArray(t?.relations) ? t.relations : []).forEach((r) => {
+          extractImageUrlsFromHtml(r?.text).forEach((u) => urls.add(u));
+        });
+      });
+
+      const list = Array.from(urls);
+      if (!list.length) return;
+
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          reg?.active?.postMessage({ type: 'CACHE_URLS', urls: list });
+        })
+        .catch(() => {
+        });
+    } catch (e) {
+    }
+  }, [extractImageUrlsFromHtml]);
+
+  const storageKey = useMemo(() => {
+    if (!dataUjian?.id) return null;
+    return `ujian:${dataUjian.id}:jawaban`;
+  }, [dataUjian?.id]);
+
+  const progressKey = useMemo(() => {
+    if (!dataUjian?.id) return null;
+    return `ujian:${dataUjian.id}:progress`;
+  }, [dataUjian?.id]);
+
+  const clearLocalCache = useCallback((id) => {
+    if (!id) return;
+    try {
+      localStorage.removeItem(`ujian:${id}:jawaban`);
+      localStorage.removeItem(`ujian:${id}:progress`);
+      const activeId = localStorage.getItem('ujian:activeExamId');
+      if (String(activeId || '') === String(id)) {
+        localStorage.removeItem('ujian:activeExamId');
+        localStorage.removeItem('ujian:activeExamData');
+      }
+    } catch (e) {
+    }
+  }, []);
+
+  const cacheExamSnapshot = useCallback((ujian) => {
+    try {
+      if (!ujian?.id) return;
+      localStorage.setItem('ujian:activeExamId', String(ujian.id));
+      localStorage.setItem('ujian:activeExamData', JSON.stringify(ujian));
+    } catch (e) {
+    }
+  }, []);
+
+  const hydrateFromOfflineCache = useCallback(() => {
+    try {
+      const raw = localStorage.getItem('ujian:activeExamData');
+      const cached = safeJsonParse(raw);
+      if (!cached || !cached?.id) return false;
+
+      setDataUjian(cached);
+
+      let mergedJawaban = {};
+      try {
+        const serverSeed = {};
+        (Array.isArray(cached?.peserta_tests) ? cached.peserta_tests : []).forEach((v) => {
+          if (!v?.id) return;
+          serverSeed[v.id] = {
+            num: v.num,
+            type: v.type,
+            jawaban: v.jawaban,
+            sent: true
+          };
+        });
+        mergedJawaban = { ...serverSeed };
+      } catch (e) {
+      }
+
+      try {
+        const cachedJawab = safeJsonParse(localStorage.getItem(`ujian:${cached.id}:jawaban`));
+        if (cachedJawab && typeof cachedJawab === 'object') {
+          mergedJawaban = { ...mergedJawaban, ...cachedJawab };
+        }
+      } catch (e) {
+      }
+
+      setJawaban({ ...mergedJawaban });
+
+      let nextNumber = cached.current_number ?? 0;
+      try {
+        const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${cached.id}:progress`));
+        if (cachedProgress && Number.isInteger(cachedProgress.number)) {
+          nextNumber = cachedProgress.number;
+        }
+      } catch (e) {
+      }
+      const maxIdx = Math.max(0, (cached?.peserta_tests?.length ?? 0) - 1);
+      setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
+
+      setIsLogin(true);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }, [safeJsonParse, setDataUjian, setJawaban, setNumber]);
+
+  const strictPage = Boolean(dataUjian?.jadwal?.strict_page);
+  const leaveDeadlineRef = useRef(null);
+  const leaveIntervalRef = useRef(null);
+  const leaveArmedRef = useRef(false);
+  const [leaveGuard, setLeaveGuard] = useState({ open: false, secondsLeft: 0, reason: '' });
+  const leaveOpenPrevRef = useRef(false);
+
+  const endMs = useMemo(() => {
+    if (!dataUjian?.start || !dataUjian?.jadwal?.duration) return null;
+    const startMs = new Date(dataUjian.start).getTime();
+    const durationMs = Number(dataUjian.jadwal.duration) * 60 * 1000;
+    return startMs + durationMs;
+  }, [dataUjian?.jadwal?.duration, dataUjian?.start]);
+
+  const playLeaveWarningSound = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+
+      const t0 = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      if (ctx.state === 'suspended') {
+        ctx.resume?.().catch(() => { });
+      }
+
+      osc.start(t0);
+      osc.stop(t0 + 0.26);
+      osc.onended = () => {
+        try {
+          ctx.close?.();
+        } catch (e) {
+        }
+      };
+    } catch (e) {
+    }
+  }, []);
+
+  useEffect(() => {
+    if (leaveGuard.open && !leaveOpenPrevRef.current) {
+      playLeaveWarningSound();
+    }
+    leaveOpenPrevRef.current = leaveGuard.open;
+  }, [leaveGuard.open, playLeaveWarningSound]);
+
+  const lineId = useMemo(() => {
+    if (soal?.type !== 'JD' || soal?.id == null) return null;
+    return 'line' + soal.id;
+  }, [soal?.id, soal?.type]);
+
+  useEffect(() => {
+    updateXarrowRef.current = updateXarrow;
+  }, [updateXarrow]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const thresholdMs = 1200;
+
+    if (!isOnline) {
+      if (uiOnlineTimerRef.current) {
+        clearTimeout(uiOnlineTimerRef.current);
+        uiOnlineTimerRef.current = null;
+      }
+      setUiOnline(false);
+      return;
+    }
+
+    if (!uiOnline) {
+      if (!uiOnlineTimerRef.current) {
+        uiOnlineTimerRef.current = setTimeout(() => {
+          uiOnlineTimerRef.current = null;
+          setUiOnline(true);
+        }, thresholdMs);
+      }
+    }
+
+    return () => {
+      if (uiOnlineTimerRef.current) {
+        clearTimeout(uiOnlineTimerRef.current);
+        uiOnlineTimerRef.current = null;
+      }
+    };
+  }, [isOnline, uiOnline]);
+
+  useEffect(() => {
+    const thresholdMs = 1200;
+
+    if (!isOnline) {
+      if (uiBackendTimerRef.current) {
+        clearTimeout(uiBackendTimerRef.current);
+        uiBackendTimerRef.current = null;
+      }
+      setUiBackendReachable(true);
+      return;
+    }
+
+    if (isBackendReachable) {
+      if (uiBackendTimerRef.current) {
+        clearTimeout(uiBackendTimerRef.current);
+        uiBackendTimerRef.current = null;
+      }
+      setUiBackendReachable(true);
+      return;
+    }
+
+    if (uiBackendReachable && !uiBackendTimerRef.current) {
+      uiBackendTimerRef.current = setTimeout(() => {
+        uiBackendTimerRef.current = null;
+        setUiBackendReachable(false);
+      }, thresholdMs);
+    }
+
+    return () => {
+      if (uiBackendTimerRef.current) {
+        clearTimeout(uiBackendTimerRef.current);
+        uiBackendTimerRef.current = null;
+      }
+    };
+  }, [isBackendReachable, isOnline, uiBackendReachable]);
+
+  useEffect(() => {
+    setJawaban({});
+    setNumber(0);
+    setStopUjian(false);
+  }, [setJawaban, setNumber, setStopUjian]);
+
+  const getUjian = useCallback(async () => {
+    try {
+      const res = await axios.get('/ujian');
+      setIsBackendReachable(true);
+      if (Array.isArray(res.data?.datas)) {
+        navigate('/ujian');
+      } else {
+        cacheExamSnapshot(res.data);
+        prefetchExamImages(res.data);
+        setDataUjian(res.data);
+        const jawab = {};
+        res.data.peserta_tests.forEach(v => {
+          jawab[v.id] = {
+            num: v.num,
+            type: v.type,
+            jawaban: v.jawaban,
+            sent: true
+          };
+        });
+
+        let mergedJawaban = { ...jawab };
+        try {
+          const cached = safeJsonParse(localStorage.getItem(`ujian:${res.data.id}:jawaban`));
+          if (cached && typeof cached === 'object') {
+            mergedJawaban = { ...mergedJawaban, ...cached };
+          }
+        } catch (e) {
+        }
+
+        setJawaban({ ...mergedJawaban });
+
+        let nextNumber = res.data.current_number;
+        try {
+          const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${res.data.id}:progress`));
+          if (cachedProgress && Number.isInteger(cachedProgress.number)) {
+            nextNumber = cachedProgress.number;
+          }
+        } catch (e) {
+        }
+        const maxIdx = Math.max(0, (res.data?.peserta_tests?.length ?? 0) - 1);
+        setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
+        setIsLogin(true);
+      }
+    } catch (error) {
+      if (!error?.response) {
+        setIsBackendReachable(false);
+        const ok = hydrateFromOfflineCache();
+        if (ok) {
+          setError('Kamu sedang offline. Ujian dibuka dari cache.');
+          setTimeout(() => {
+            setError(null);
+          }, 3000);
+          return;
+        }
+      }
+      setError(error?.response?.data.message ? error.response.data.message : 'Gagal mengambil data ujian');
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+      setIsLogin(false);
+      setDataUjian(null);
+      setJawaban({});
+      setNumber(0);
+      setStopUjian(false);
+
+      setTm((prev) => {
+        if (prev) clearTimeout(prev);
+        return null;
+      });
+      navigate('/ujian');
+    }
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
+
+  const pollUjianStatus = useCallback(async () => {
+    if (!isLogin || !dataUjian?.id) return;
+    if (pollingInFlightRef.current) return;
+    pollingInFlightRef.current = true;
+    let continuePolling = true;
+    try {
+      const res = await axios.get('/ujian');
+      setIsBackendReachable(true);
+      if (Array.isArray(res.data?.datas)) {
+        continuePolling = false;
+        setIsLogin(false);
+        setDataUjian(null);
+        setJawaban({});
+        setNumber(0);
+        setStopUjian(false);
+        navigate('/ujian');
+        return;
+      }
+
+      if (res?.data?.id && res.data.id !== dataUjian.id) {
+        continuePolling = false;
+        setIsLogin(false);
+        setDataUjian(null);
+        setJawaban({});
+        setNumber(0);
+        setStopUjian(false);
+        navigate('/ujian');
+        return;
+      }
+    } catch (err) {
+      if (!err?.response) {
+        setIsBackendReachable(false);
+      }
+      if (err?.response?.status === 401) {
+        continuePolling = false;
+        window.location.reload();
+        return;
+      }
+      if (err?.response?.status === 406) {
+        continuePolling = false;
+        setIsLogin(false);
+        setDataUjian(null);
+        setJawaban({});
+        setNumber(0);
+        setStopUjian(false);
+        navigate('/ujian');
+        return;
+      }
+    } finally {
+      pollingInFlightRef.current = false;
+      if (continuePolling) {
+        setTm((prev) => {
+          if (prev) clearTimeout(prev);
+          return setTimeout(() => {
+            pollUjianStatusRef.current?.();
+          }, 10000);
+        });
+      }
+    }
+  }, [dataUjian?.id, isLogin, navigate, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
+
+  useEffect(() => {
+    pollUjianStatusRef.current = pollUjianStatus;
+  }, [pollUjianStatus]);
+
+  const clearLeaveGuard = useCallback(() => {
+    leaveArmedRef.current = false;
+    leaveDeadlineRef.current = null;
+    if (leaveIntervalRef.current) {
+      clearInterval(leaveIntervalRef.current);
+      leaveIntervalRef.current = null;
+    }
+    setLeaveGuard({ open: false, secondsLeft: 0, reason: '' });
+  }, []);
+
+  const sendForceStopBeacon = useCallback(() => {
+    try {
+      const id = dataUjian?.id;
+      if (!id) return;
+      const apiBase = process.env.REACT_APP_BACKEND_URL || '';
+      const url = `${apiBase}/ujian/${id}/force-stop`;
+      const body = new Blob([JSON.stringify({})], { type: 'application/json' });
+      if (navigator?.sendBeacon) {
+        navigator.sendBeacon(url, body);
+      }
+    } catch (e) {
+    }
+  }, [dataUjian?.id]);
+
+  const forceStopNow = useCallback(async () => {
+    const id = dataUjian?.id;
+    clearLeaveGuard();
+    if (!id) {
+      navigate('/ujian');
+      return;
+    }
+    try {
+      await axios.post(`/ujian/${id}/force-stop`);
+    } catch (e) {
+      try {
+        await axios.patch(`/ujian/${id}`);
+      } catch (e2) {
+      }
+    } finally {
+      clearLocalCache(id);
+      setIsLogin(false);
+      setDataUjian(null);
+      setJawaban({});
+      setNumber(0);
+      setStopUjian(false);
+      navigate('/ujian');
+    }
+  }, [clearLeaveGuard, clearLocalCache, dataUjian?.id, navigate, setDataUjian, setJawaban, setNumber, setStopUjian]);
+
+  const startLeaveGuard = useCallback((reason) => {
+    if (!strictPage || !isLogin || !dataUjian?.id) return;
+    if (leaveArmedRef.current) return;
+
+    const seconds = 10;
+    leaveArmedRef.current = true;
+    leaveDeadlineRef.current = Date.now() + seconds * 1000;
+    setLeaveGuard({ open: !document.hidden, secondsLeft: seconds, reason: reason || '' });
+
+    leaveIntervalRef.current = setInterval(() => {
+      const deadline = leaveDeadlineRef.current;
+      if (!deadline) return;
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+
+      setLeaveGuard((p) => ({
+        ...p,
+        secondsLeft: remaining,
+        open: p.open || !document.hidden
+      }));
+
+      if (remaining <= 0) {
+        if (leaveIntervalRef.current) {
+          clearInterval(leaveIntervalRef.current);
+          leaveIntervalRef.current = null;
+        }
+        if (leaveArmedRef.current) {
+          forceStopNow();
+        }
+      }
+    }, 250);
+  }, [dataUjian?.id, forceStopNow, isLogin, strictPage]);
+
+  useEffect(() => {
+    if (!strictPage || !isLogin || !dataUjian?.id) {
+      clearLeaveGuard();
+      return;
+    }
+
+    try {
+      window.history.pushState(null, '', window.location.href);
+    } catch (e) {
+    }
+
+    const onPopState = () => {
+      try {
+        window.history.pushState(null, '', window.location.href);
+      } catch (e) {
+      }
+      startLeaveGuard('Kamu mencoba meninggalkan halaman ujian. Ujian akan diakhiri otomatis jika kamu tetap keluar.');
+      setLeaveGuard((p) => ({ ...p, open: true }));
+    };
+
+    const onBeforeUnload = (e) => {
+      if (!strictPage || !isLogin || !dataUjian?.id) return;
+      sendForceStopBeacon();
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        startLeaveGuard('Kamu berpindah tab/keluar dari halaman ujian. Ujian akan diakhiri otomatis jika kamu tidak kembali.');
+        return;
+      }
+      if (leaveArmedRef.current) {
+        setLeaveGuard((p) => ({ ...p, open: true }));
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearLeaveGuard();
+    };
+  }, [clearLeaveGuard, dataUjian?.id, isLogin, sendForceStopBeacon, startLeaveGuard, strictPage]);
+
+
+  const pendingCount = useMemo(() => {
+    return Object.values(jawaban || {}).filter(v => v?.sent === false).length;
+  }, [jawaban]);
+
+  const timeUpReasonText = useMemo(() => {
+    if (!uiOnline) return 'Kamu sedang offline. Jawaban tersimpan di perangkat dan akan dikirim saat online.';
+    if (!uiBackendReachable) return 'Tidak dapat terhubung ke server. Jawaban tersimpan di perangkat dan akan dicoba dikirim lagi.';
+    if (pendingCount > 0) return `Masih ada ${pendingCount} jawaban belum terkirim. Sedang mencoba mengirim...`;
+    return 'Sedang menyelesaikan ujian...';
+  }, [pendingCount, uiBackendReachable, uiOnline]);
+
+  const uiStatusText = useMemo(() => {
+    if (!uiOnline) return 'Offline';
+    if (!uiBackendReachable) return isSyncing ? 'Mencoba mengirim...' : 'Offline';
+    return isSyncing ? 'Online • Mengirim...' : 'Online';
+  }, [isSyncing, uiBackendReachable, uiOnline]);
+
+  const unansweredNumbers = useMemo(() => {
+    const tests = Array.isArray(dataUjian?.peserta_tests) ? dataUjian.peserta_tests : [];
+    const missing = [];
+
+    const isAnswered = (test) => {
+      const ans = jawaban?.[test?.id]?.jawaban;
+      if (!ans) return false;
+
+      if (test?.type === 'IS' || test?.type === 'U') {
+        const v = ans?.answer;
+        return typeof v === 'string' ? v.trim().length > 0 : Boolean(v);
+      }
+
+      const cr = ans?.corrects;
+      if (!cr || typeof cr !== 'object') return false;
+
+      if (test?.type === 'PG' || test?.type === 'PGK') {
+        return Object.values(cr).some(v => v === true);
+      }
+
+      if (test?.type === 'BS') {
+        const keys = Array.isArray(test?.options) ? test.options.map(o => o.key) : [];
+        if (keys.length === 0) return false;
+        return keys.every(k => cr[k] === true || cr[k] === false);
+      }
+
+      if (test?.type === 'JD') {
+        const keys = Array.isArray(test?.options) ? test.options.map(o => o.key) : [];
+        if (keys.length === 0) return false;
+        return keys.every(k => cr[k] !== null && cr[k] !== undefined);
+      }
+
+      return true;
+    };
+
+    tests.forEach((t, idx) => {
+      if (!isAnswered(t)) {
+        missing.push((Number.isInteger(t?.num) ? t.num : idx) + 1);
+      }
+    });
+
+    const unique = Array.from(new Set(missing));
+    unique.sort((a, b) => a - b);
+    return unique;
+  }, [dataUjian?.peserta_tests, jawaban]);
+
+  const unansweredNumbersText = useMemo(() => {
+    if (unansweredNumbers.length === 0) return '';
+    const shown = unansweredNumbers.slice(0, 18);
+    const suffix = unansweredNumbers.length > shown.length ? '…' : '';
+    return `${shown.join(', ')}${suffix}`;
+  }, [unansweredNumbers]);
+
+  const updateAnswer = useCallback(async () => {
+    if (!dataUjian?.id) return;
+    if (!isOnline) return;
+    if (syncInFlightRef.current) return;
+    if (!jawaban || Object.keys(jawaban).length === 0) return;
+
+    let filter = Object.entries(jawaban).filter(([i, v]) => v?.sent === false);
+    filter = Object.fromEntries(filter);
+    if (Object.keys(filter).length === 0) return;
+
+    syncInFlightRef.current = true;
+    setIsSyncing(true);
+    try {
+      await axios.put('/ujian/' + dataUjian.id, filter);
+      setIsBackendReachable(true);
+      const f = {};
+      Object.keys(filter).forEach(k => {
+        f[k] = {
+          num: filter[k].num,
+          type: filter[k].type,
+          jawaban: filter[k].jawaban,
+          sent: true
+        }
+      });
+      setJawaban({ ...jawaban, ...f });
+    } catch (error) {
+      const status = error?.response?.status;
+      if (!error?.response || (typeof status === 'number' && status >= 500)) {
+        setIsBackendReachable(false);
+      }
+      if (status === 401) {
+        window.location.reload();
+        return;
+      }
+      if (status === 406) {
+        navigate('/ujian');
+        return;
+      }
+
+      if (!syncRetryTimeoutRef.current) {
+        syncRetryTimeoutRef.current = setTimeout(() => {
+          syncRetryTimeoutRef.current = null;
+          updateAnswerRef.current?.();
+        }, 3000);
+      }
+    } finally {
+      syncInFlightRef.current = false;
+      setIsSyncing(false);
+    }
+  }, [dataUjian?.id, isOnline, jawaban, navigate, setJawaban]);
+
+  useEffect(() => {
+    updateAnswerRef.current = updateAnswer;
+  }, [updateAnswer]);
+
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(jawaban || {}));
+    } catch (e) {
+    }
+  }, [jawaban, storageKey]);
+
+  useEffect(() => {
+    if (!progressKey) return;
+    try {
+      localStorage.setItem(progressKey, JSON.stringify({ number }));
+    } catch (e) {
+    }
+  }, [number, progressKey]);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    if (pendingCount <= 0) return;
+
+    if (autoSyncTimeoutRef.current) {
+      clearTimeout(autoSyncTimeoutRef.current);
+      autoSyncTimeoutRef.current = null;
+    }
+
+    const delay = isBackendReachable ? 800 : 5000;
+    autoSyncTimeoutRef.current = setTimeout(() => {
+      autoSyncTimeoutRef.current = null;
+      updateAnswerRef.current?.();
+    }, delay);
+
+    return () => {
+      if (autoSyncTimeoutRef.current) {
+        clearTimeout(autoSyncTimeoutRef.current);
+        autoSyncTimeoutRef.current = null;
+      }
+    };
+  }, [isOnline, isBackendReachable, pendingCount, jawaban]);
+
+  useEffect(() => {
+    return () => {
+      if (syncRetryTimeoutRef.current) {
+        clearTimeout(syncRetryTimeoutRef.current);
+        syncRetryTimeoutRef.current = null;
+      }
+      if (autoSyncTimeoutRef.current) {
+        clearTimeout(autoSyncTimeoutRef.current);
+        autoSyncTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  const manualSync = useCallback(() => {
+    if (!isOnline) {
+      setError('Sedang offline. Jawaban kamu tersimpan di perangkat dan akan dikirim saat online.');
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+      return;
+    }
+    if (isSyncing) {
+      setError('Sedang mengirim jawaban. Tunggu sebentar.');
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+      return;
+    }
+    updateAnswerRef.current?.();
+  }, [isOnline, isSyncing]);
+
+  const finalizeUjian = useCallback(async () => {
+    const id = dataUjian?.id;
+    if (!id) return false;
+    if (!isOnline) return false;
+    if (!isBackendReachable) return false;
+    if (pendingCount > 0) return false;
+    try {
+      await axios.patch('/ujian/' + id);
+      setIsBackendReachable(true);
+      clearLocalCache(id);
+      setStopUjian(false);
+      setTimeUp(false);
+      setTimeUpDialog(false);
+      navigate('/ujian');
+      return true;
+    } catch (err) {
+      const status = err?.response?.status;
+      if (!err?.response || (typeof status === 'number' && status >= 500)) {
+        setIsBackendReachable(false);
+      }
+      return false;
+    }
+  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian]);
+
+  useEffect(() => {
+    if (!isLogin || !endMs) return;
+    if (timeUp) return;
+
+    const t = setInterval(() => {
+      if (Date.now() >= endMs) {
+        setTimeUp(true);
+        setTimeUpDialog(true);
+      }
+    }, 1000);
+
+    return () => {
+      clearInterval(t);
+    };
+  }, [endMs, isLogin, timeUp]);
+
+  useEffect(() => {
+    if (!isLogin || !endMs) return;
+    if (timeUp) return;
+    if (Date.now() < endMs) return;
+    setTimeUp(true);
+    setTimeUpDialog(true);
+  }, [endMs, isLogin, timeUp]);
+
+  useEffect(() => {
+    if (!timeUp || !dataUjian?.id) return;
+
+    if (timeUpFinalizeTimerRef.current) {
+      clearInterval(timeUpFinalizeTimerRef.current);
+      timeUpFinalizeTimerRef.current = null;
+    }
+
+    timeUpFinalizeTimerRef.current = setInterval(() => {
+      updateAnswerRef.current?.();
+      finalizeUjian();
+    }, 3000);
+
+    return () => {
+      if (timeUpFinalizeTimerRef.current) {
+        clearInterval(timeUpFinalizeTimerRef.current);
+        timeUpFinalizeTimerRef.current = null;
+      }
+    };
+  }, [dataUjian?.id, finalizeUjian, timeUp]);
+
+  useEffect(() => {
+    getUjian();
+  }, [getUjian]);
+
+  useEffect(() => {
+    if (isLogin && dataUjian?.id) {
+      pollUjianStatus();
+    }
+    return () => {
+      setTm((prev) => {
+        if (prev) clearTimeout(prev);
+        return null;
+      });
+    };
+  }, [dataUjian?.id, isLogin, pollUjianStatus, setTm]);
+
+  useEffect(() => {
+    if (dataUjian) {
+      setSoal(dataUjian.peserta_tests[number]);
+    }
+  }, [dataUjian, number]);
+
+  useEffect(() => {
+    if (Object.keys(soal).length > 0) {
+      if (soal.type === 'PG' || soal.type === 'PGK' || soal.type === 'BS') {
+        const opt = {};
+        soal.options.forEach(v => {
+          opt[v.key] = Boolean(jawaban[soal.id]?.jawaban?.corrects[v.key]);
+        });
+        setCrts(opt);
+      } else if (soal.type === 'JD') {
+        const opt = {};
+        soal.options.forEach(v => {
+          opt[v.key] = jawaban[soal.id]?.jawaban?.corrects[v.key] ?? null;
+        });
+        setCrts(opt);
+      }
+    }
+  }, [jawaban, soal, updateAnswer]);
+
+  useEffect(() => {
+    if (xarrowIntervalRef.current) {
+      clearInterval(xarrowIntervalRef.current);
+      xarrowIntervalRef.current = null;
+    }
+
+    if (soal.type !== 'JD') return;
+
+    xarrowIntervalRef.current = setInterval(() => {
+      updateXarrowRef.current?.();
+    }, 100);
+    return () => {
+      if (xarrowIntervalRef.current) {
+        clearInterval(xarrowIntervalRef.current);
+        xarrowIntervalRef.current = null;
+      }
+    };
+  }, [soal.id, soal.type]);
+
+  useEffect(() => {
+    if (soal.type === 'JD') {
+      updateXarrowRef.current?.();
+    }
+  }, [crts, soal.id, soal.type]);
+
+  useEffect(() => {
+    if (stopUjian) {
+      if (endMs && Date.now() >= endMs) {
+        setTimeUp(true);
+        setTimeUpDialog(true);
+        setStopUjian(false);
+        return;
+      }
+      if (!isOnline) {
+        setStopUjian(false);
+        setError('Sedang offline. Pastikan online sebelum menyelesaikan ujian.');
+        return;
+      }
+      if (!isBackendReachable) {
+        setStopUjian(false);
+        setError('Tidak dapat terhubung ke server. Coba lagi setelah jaringan/server membaik.');
+        return;
+      }
+      if (pendingCount > 0) {
+        setStopUjian(false);
+        setError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
+        return;
+      }
+      updateAnswer();
+      axios.patch('/ujian/' + dataUjian.id)
+        .then(() => {
+          setIsBackendReachable(true);
+          clearLocalCache(dataUjian.id);
+          setStopUjian(false);
+          navigate('/ujian');
+        }).catch(err => {
+          if (!err?.response) {
+            setIsBackendReachable(false);
+          }
+          setError('Gagal menghentikan ujian');
+          setStopUjian(false);
+        })
+    }
+  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian, stopUjian, updateAnswer]);
+
+  if (isLogin) {
+    return (
+      <AuthPeserta title={'Mengerjakan Soal: ' + (dataUjian ? dataUjian?.jadwal?.name : '...')} error={error}>
+
+        <Modal
+          show={timeUpDialog}
+          size='md'
+          popup={true}
+          onClose={() => {
+            setTimeUpDialog(true);
+          }}
+        >
+          <Modal.Header />
+          <Modal.Body>
+            <div className='text-center'>
+              <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-amber-600 dark:text-amber-200' />
+              <h3 className='mb-2 text-lg font-semibold text-slate-900'>Waktu Ujian Habis</h3>
+              <p className='mb-4 text-sm text-slate-600'>
+                Jawaban kamu sudah tersimpan di perangkat.
+              </p>
+              <div className='mb-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200'>
+                {timeUpReasonText}
+              </div>
+              <div className='flex flex-col justify-center gap-2 sm:flex-row'>
+                <Button
+                  color='gray'
+                  onClick={() => {
+                    manualSync();
+                  }}
+                  disabled={!isOnline || pendingCount === 0 || isSyncing}
+                >
+                  Kirim Jawaban
+                </Button>
+                <Button
+                  color='success'
+                  onClick={() => {
+                    finalizeUjian();
+                  }}
+                  disabled={!isOnline || !isBackendReachable || pendingCount > 0 || isSyncing}
+                >
+                  Selesaikan
+                </Button>
+              </div>
+            </div>
+          </Modal.Body>
+        </Modal>
+
+        <TestConfirmationModal
+          open={openDialog}
+          onClose={() => setOpenDialog(false)}
+          onSubmit={() => {
+            setStopUjian(true);
+          }}
+          onError={() => window.location.reload()}
+          confirmText='Ya, Selesai'
+          cancelText='Lanjutkan'
+          confirmColor='failure'
+          icon={HiOutlineExclamationCircle}
+          iconClassName='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200'
+        >
+          <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
+          <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+          {unansweredNumbers.length > 0 && (
+            <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-xs font-semibold text-amber-800 ring-1 ring-amber-200'>
+              Masih ada {unansweredNumbers.length} soal belum dijawab. Cek kembali nomor:
+              <div className='mt-1 break-words font-bold text-amber-900'>
+                {unansweredNumbersText}
+              </div>
+            </div>
+          )}
+        </TestConfirmationModal>
+
+        <Modal
+          show={leaveGuard.open}
+          size='md'
+          popup={true}
+          onClose={() => {
+            setLeaveGuard((p) => ({ ...p, open: false }));
+          }}
+        >
+          <Modal.Header />
+          <Modal.Body>
+            <div className='text-center'>
+              <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200' />
+              <h3 className='mb-2 text-lg font-semibold text-slate-900'>Peringatan Kunci Halaman</h3>
+              <p className='mb-4 text-sm text-slate-600'>
+                {leaveGuard.reason || 'Kamu mencoba meninggalkan halaman ujian.'}
+              </p>
+              <div className='mb-5 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700'>
+                Ujian akan diakhiri otomatis dalam {leaveGuard.secondsLeft} detik.
+              </div>
+              <div className='flex justify-center gap-2'>
+                <Button
+                  color='gray'
+                  onClick={() => {
+                    clearLeaveGuard();
+                  }}
+                >
+                  Tetap di Halaman
+                </Button>
+                <Button
+                  color='failure'
+                  onClick={() => {
+                    forceStopNow();
+                  }}
+                >
+                  Keluar & Akhiri
+                </Button>
+              </div>
+            </div>
+          </Modal.Body>
+        </Modal>
+
+        <div className="flex w-full flex-col gap-3">
+          <div className='rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm shadow-slate-900/5 backdrop-blur'>
+            <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+              <div className='min-w-0'>
+                <div className='text-sm font-semibold text-sky-700'>Semangat mengerjakan!</div>
+                <div className='mt-0.5 truncate text-lg font-bold tracking-tight text-slate-900'>{dataUjian?.jadwal?.name}</div>
+                <div className='mt-1 text-xs font-medium text-slate-500'>Fokus, kerjakan satu per satu. Kamu pasti bisa.</div>
+              </div>
+              <div className='flex flex-col items-stretch gap-2 sm:items-end'>
+                <div className='inline-flex items-center justify-between gap-3 rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200'>
+                  <span>Soal</span>
+                  <span className='text-sky-700'>{number + 1} / {dataUjian?.peserta_tests?.length ?? 0}</span>
+                </div>
+                <div className='flex items-center gap-2 rounded-xl bg-white/60 px-3 py-2 ring-1 ring-slate-200 sm:justify-end overflow-x-auto'>
+                  <span className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap ${!uiOnline ? 'bg-rose-50 text-rose-700 ring-rose-200' : (!uiBackendReachable ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200')}`}>
+                    {uiStatusText}{pendingCount > 0 ? ` • Pending ${pendingCount}` : ''}
+                  </span>
+                  <Button
+                    color='gray'
+                    className='shrink-0 !h-7 !py-0.5 !px-2 !text-[11px]'
+                    onClick={manualSync}
+                    disabled={!isOnline || pendingCount === 0 || isSyncing}
+                  >
+                    Kirim
+                  </Button>
+                </div>
+                <div className='h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200 sm:w-56'>
+                  <div
+                    className='h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-[width] duration-300'
+                    style={{
+                      width: `${((number + 1) / Math.max(1, (dataUjian?.peserta_tests?.length ?? 0))) * 100}%`
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <Card className='ck-content rounded-2xl border border-slate-200/70 bg-white/70 shadow-sm shadow-slate-900/5'>
+            <div className="flex flex-col items-start">
+              <div className='inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold italic text-sky-700 ring-1 ring-sky-200'>
+                #SOAL {number + 1}
+              </div>
+              <div className="mt-4 w-full flex flex-col gap-5">
+                <SafeHtml html={soal.text} />
+                {soal.type === 'IS' ?
+                  <TextInput key={soal.id} disabled={timeUp} placeholder='Masukkan jawaban disini' value={jawaban?.[soal.id]?.jawaban?.answer ?? ''} onChange={(e) => {
+                    if (timeUp) return;
+                    const jawab = {};
+                    jawab[soal.id] = {
+                      num: number,
+                      type: soal.type,
+                      sent: false,
+                      jawaban: {
+                        answer: e.target.value
+                      }
+                    };
+                    setJawaban({ ...jawaban, ...jawab });
+                  }} />
+                  : soal.type === 'U' ?
+                    <Textarea key={soal.id} disabled={timeUp} rows={5} placeholder='Masukkan jawaban disini' value={jawaban?.[soal.id]?.jawaban?.answer ?? ''} onChange={(e) => {
+                      if (timeUp) return;
+                      const jawab = {};
+                      jawab[soal.id] = {
+                        num: number,
+                        type: soal.type,
+                        sent: false,
+                        jawaban: {
+                          answer: e.target.value
+                        }
+                      };
+                      setJawaban({ ...jawaban, ...jawab });
+                    }} />
+                    : soal.type === 'PG' ?
+                      <div className="flex flex-col gap-1">
+                        {soal.options.map((v, i) => {
+                          return <label key={i} className={`flex gap-2 items-start`}>
+                            <Radio name='jawaban' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                              if (timeUp) return;
+                              const jawab = {};
+                              const crts = {};
+                              soal.options.forEach(vv => {
+                                crts[vv.key] = v.key === vv.key;
+                              });
+                              jawab[soal.id] = {
+                                num: number,
+                                type: soal.type,
+                                sent: false,
+                                jawaban: {
+                                  corrects: crts
+                                }
+                              };
+                              setJawaban({ ...jawaban, ...jawab });
+                            }} />
+                            <SafeHtml html={v.text} />
+                          </label>
+                        })}
+                      </div> : soal.type === 'PGK' ?
+                        <div className="flex flex-col gap-1">
+                          {soal.options.map(v => {
+                            return <label key={v.key} className={`flex gap-2 items-start`}>
+                              <Checkbox className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                                if (timeUp) return;
+                                const jawab = {};
+                                crts[v.key] = e.target.checked;
+                                setCrts({ ...crts });
+                                jawab[soal.id] = {
+                                  num: number,
+                                  type: soal.type,
+                                  sent: false,
+                                  jawaban: {
+                                    corrects: crts
+                                  }
+                                };
+                                setJawaban({ ...jawaban, ...jawab });
+                              }} />
+                              <SafeHtml html={v.text} />
+                            </label>
+                          })}
+                        </div> : soal.type === 'BS' ?
+                          <div className="w-full max-w-xl overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                            <table className='w-full border-collapse text-sm'>
+                              <thead className='bg-slate-50'>
+                                <tr>
+                                  <th rowSpan={2} className='p-3 text-left font-semibold text-slate-700'>
+                                    {soal.labels?.[0] ?? 'Pernyataan'}
+                                  </th>
+                                  <th colSpan={2} className='p-3 text-center font-semibold text-slate-700'>
+                                    {soal.labels?.[1] ?? 'Benar/Salah'}
+                                  </th>
+                                </tr>
+                                <tr>
+                                  <th className='w-24 p-2 text-center font-semibold text-slate-700'>Benar</th>
+                                  <th className='w-24 p-2 text-center font-semibold text-slate-700'>Salah</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {soal.options.map(v => {
+                                  const rowName = `bs-${soal.id}-${v.key}`;
+                                  return <tr key={v.key} className='border-t border-slate-200 hover:bg-slate-50'>
+                                    <td className='p-3 align-top text-slate-600'>
+                                      <SafeHtml html={v.text} />
+                                    </td>
+                                    <td className='p-2 align-top'>
+                                      <div className='flex justify-center'>
+                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                                          if (timeUp) return;
+                                          const jawab = {};
+                                          jawab[soal.id] = {
+                                            num: number,
+                                            type: soal.type,
+                                            sent: false,
+                                            jawaban: {
+                                              corrects: {
+                                                ...jawaban[soal.id]?.jawaban?.corrects,
+                                                [v.key]: true
+                                              }
+                                            }
+                                          };
+                                          setJawaban({ ...jawaban, ...jawab });
+                                        }} />
+                                      </div>
+                                    </td>
+                                    <td className='p-2 align-top'>
+                                      <div className='flex justify-center'>
+                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === false} onChange={e => {
+                                          if (timeUp) return;
+                                          const jawab = {};
+                                          jawab[soal.id] = {
+                                            num: number,
+                                            type: soal.type,
+                                            sent: false,
+                                            jawaban: {
+                                              corrects: {
+                                                ...jawaban[soal.id]?.jawaban?.corrects,
+                                                [v.key]: false
+                                              }
+                                            }
+                                          };
+                                          setJawaban({ ...jawaban, ...jawab });
+                                        }} />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                })}
+                              </tbody>
+                            </table>
+                          </div> : soal.type === 'JD' ?
+                            <div className='w-full overflow-x-auto'>
+                              <table className='w-full border-collapse'>
+                                <thead className='text-center bg-emerald-50'>
+                                  <tr>
+                                    <th className='p-2 border border-r-0 border-gray-400'>{soal.labels[0]}</th>
+                                    <th className='p-2 border border-l-0 border-gray-400'>{soal.labels[1]}</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <tr>
+                                    <td className='align-top px-2 md:w-6/12 md:pr-10 pr-5 py-4 border border-r-0 border-gray-400'>
+                                      <div className='flex flex-col gap-5'>
+                                        {soal.options.map(v => {
+                                          return <div key={v.key} className="flex justify-center gap-2 items-center">
+                                            <SafeHtml className="bg-blue-50 p-2 rounded shadow" html={v.text} />
+                                            <span id={`opt-${v.key}`} className={`cursor-pointer ` + (v.key === ready && 'ring-2 rounded-full ring-yellow-300 bg-yellow-200')} onClick={() => {
+                                              if (timeUp) return;
+                                              const jawab = {};
+                                              crts[v.key] = null;
+                                              setCrts({ ...crts });
+                                              setReady(v.key);
+                                              jawab[soal.id] = {
+                                                num: number,
+                                                type: soal.type,
+                                                sent: false,
+                                                jawaban: {
+                                                  corrects: crts
+                                                }
+                                              };
+                                              setJawaban({ ...jawaban, ...jawab });
+                                            }}>
+                                              <TbCircleDot className='w-7 h-7 text-blue-700' />
+                                            </span>
+                                          </div>
+                                        })}
+                                      </div>
+                                    </td>
+                                    <td className='align-top px-2 md:w-6/12 pl-5 md:pl-10 py-4 border border-l-0 border-gray-400'>
+                                      <div className='flex flex-col gap-5'>
+                                        {soal.relations.map(v => {
+                                          return <div key={v.key} className="flex justify-center gap-2 items-center">
+                                            <span id={`rel-${v.key}`} className='cursor-pointer' onClick={() => {
+                                              if (timeUp) return;
+                                              if (ready !== null) {
+                                                const jawab = {};
+                                                crts[ready] = v.key;
+                                                setCrts({ ...crts });
+                                                setReady(null);
+                                                jawab[soal.id] = {
+                                                  num: number,
+                                                  type: soal.type,
+                                                  sent: false,
+                                                  jawaban: {
+                                                    corrects: crts
+                                                  }
+                                                };
+                                                setJawaban({ ...jawaban, ...jawab });
+                                              }
+                                            }}>
+                                              <TbCircleDot className='w-7 h-7 text-red-700' />
+                                            </span>
+                                            <SafeHtml className="flex bg-red-50 p-2 rounded shadow" html={v.text} />
+                                          </div>
+                                        })}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                              {jawaban[soal.id]?.jawaban?.corrects !== undefined && Object.keys(jawaban[soal.id]?.jawaban?.corrects).map(k => {
+                                return jawaban[soal.id]?.jawaban?.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}}`)} />
+                              })}
+                            </div>
+                            : null}
+              </div>
+            </div>
+
+          </Card>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Button className='flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
+                if (number > 0) {
+                  setNumber(number - 1);
+                } else {
+                  setNumber(dataUjian.peserta_tests.length - 1);
+                }
+              }}><MdArrowBack className='w-5 h-5 mr-2' /> Sebelumnya</Button>
+            <Button className='flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
+                if (number < dataUjian.peserta_tests.length - 1) {
+                  setNumber(number + 1);
+                } else {
+                  setNumber(0);
+                }
+              }}>Berikutnya <MdArrowForward className='w-5 h-5 ml-2' /></Button>
+
+            <Button color={'failure'} className='col-span-2 sm:col-span-1 flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
+              if (!isOnline) {
+                setError('Sedang offline. Pastikan online sebelum menyelesaikan ujian.');
+                setTimeout(() => setError(null), 3000);
+                return;
+              }
+              if (!isBackendReachable) {
+                setError('Tidak dapat terhubung ke server. Coba lagi setelah jaringan/server membaik.');
+                setTimeout(() => setError(null), 3000);
+                return;
+              }
+              if (isSyncing) {
+                setError('Sedang mengirim jawaban. Tunggu sebentar.');
+                setTimeout(() => setError(null), 3000);
+                return;
+              }
+              if (pendingCount > 0) {
+                setError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
+                setTimeout(() => setError(null), 3000);
+                return;
+              }
+              setOpenDialog(true);
+            }}>
+              Selesai Ujian <MdDoneAll className='w-5 h-5 ml-2' />
+            </Button>
+          </div>
+        </div>
+      </AuthPeserta>
+    )
+  }
+}
