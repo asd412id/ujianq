@@ -44,7 +44,7 @@ export default function Dashboard() {
     return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
   };
 
-  const StatCard = ({ label, value, icon: Icon, accent = 'sky' }) => {
+  const StatCard = ({ label, value, icon: Icon, accent = 'sky', loading: cardLoading = false }) => {
     const accentMap = {
       emerald: {
         iconBg: 'bg-emerald-500',
@@ -92,7 +92,14 @@ export default function Dashboard() {
               {label}
             </div>
             <div className="mt-1 flex items-baseline gap-2">
-              <div className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-800">{value}</div>
+              {cardLoading ? (
+                <div className="flex flex-col gap-2">
+                  <div className="h-7 w-24 animate-pulse rounded-lg bg-slate-200/80 dark:bg-slate-700/70" />
+                  <div className="h-3 w-16 animate-pulse rounded bg-slate-200/60 dark:bg-slate-700/50" />
+                </div>
+              ) : (
+                <div className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-800">{value}</div>
+              )}
             </div>
           </div>
         </div>
@@ -145,29 +152,29 @@ export default function Dashboard() {
         <div className="grid grid-flow-row gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {userData.role === 'SUPERADMIN' && localStorage.getItem('activeSekolahId') && (
           <>
-            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" />
-            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" />
-            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" />
+            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" loading={loading} />
+            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" loading={loading} />
+            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" loading={loading} />
           </>
         )}
         {userData.role === 'SUPERADMIN' && !localStorage.getItem('activeSekolahId') && (
           <>
-            <StatCard label="SEKOLAH" value={status.sekolahCount} icon={MdSchedule} accent="rose" />
-            <StatCard label="OPERATOR" value={status.operatorCount} icon={HiUserGroup} accent="amber" />
-            <StatCard label="TOTAL STORAGE" value={formatBytes(status.totalStorageUsedBytes)} icon={MdLibraryBooks} accent="fuchsia" />
+            <StatCard label="SEKOLAH" value={status.sekolahCount} icon={MdSchedule} accent="rose" loading={loading} />
+            <StatCard label="OPERATOR" value={status.operatorCount} icon={HiUserGroup} accent="amber" loading={loading} />
+            <StatCard label="TOTAL STORAGE" value={formatBytes(status.totalStorageUsedBytes)} icon={MdLibraryBooks} accent="fuchsia" loading={loading} />
           </>
         )}
         {userData.role === 'OPERATOR' && (
           <>
-            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" />
-            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" />
-            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" />
+            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" loading={loading} />
+            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" loading={loading} />
+            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" loading={loading} />
           </>
         )}
         {(userData.role !== 'SUPERADMIN' || localStorage.getItem('activeSekolahId')) && (
           <>
-            <StatCard label="SOAL" value={status.soal} icon={MdLibraryBooks} accent="fuchsia" />
-            <StatCard label="JADWAL" value={status.jadwal} icon={MdSchedule} accent="rose" />
+            <StatCard label="SOAL" value={status.soal} icon={MdLibraryBooks} accent="fuchsia" loading={loading} />
+            <StatCard label="JADWAL" value={status.jadwal} icon={MdSchedule} accent="rose" loading={loading} />
           </>
         )}
         {(userData.role === 'OPERATOR' || (userData.role === 'SUPERADMIN' && localStorage.getItem('activeSekolahId'))) && (
@@ -196,6 +203,7 @@ export default function Dashboard() {
             )}
             icon={MdSchedule}
             accent="sky"
+            loading={loading}
           />
         )}
         </div>
