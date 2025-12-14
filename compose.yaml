@@ -38,7 +38,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "set -e; if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
+    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
