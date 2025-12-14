@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { GiGraduateCap } from 'react-icons/gi'
 import { HiUserGroup } from 'react-icons/hi'
 import { ImBooks } from 'react-icons/im'
-import { MdLibraryBooks, MdSchedule } from 'react-icons/md'
+import { MdLibraryBooks, MdSchedule, MdStorage } from 'react-icons/md'
 import { useRecoilValue } from 'recoil'
 import Auth from '../layouts/Auth'
 import { userDataAtom } from '../recoil/atom/userAtom'
@@ -154,7 +154,7 @@ export default function Dashboard() {
           <>
             <StatCard label="SEKOLAH" value={status.sekolahCount} icon={MdSchedule} accent="rose" loading={loading} />
             <StatCard label="OPERATOR" value={status.operatorCount} icon={HiUserGroup} accent="amber" loading={loading} />
-            <StatCard label="TOTAL STORAGE" value={formatBytes(status.totalStorageUsedBytes)} icon={MdLibraryBooks} accent="fuchsia" loading={loading} />
+            <StatCard label="TOTAL STORAGE" value={formatBytes(status.totalStorageUsedBytes)} icon={MdStorage} accent="fuchsia" loading={loading} />
           </>
         )}
         {userData.role === 'OPERATOR' && (
@@ -194,7 +194,7 @@ export default function Dashboard() {
                 );
               })()
             )}
-            icon={MdSchedule}
+            icon={MdStorage}
             accent="sky"
             loading={loading}
           />
