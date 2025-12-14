@@ -21,10 +21,11 @@ services:
         soft: 65535
         hard: 65535
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"${DB_PASSWORD?DB_PASSWORD is required}\" mysqladmin ping -u\"${DB_USERNAME?DB_USERNAME is required}\" -h 127.0.0.1 -P ${DB_PORT:-3306} --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_ROOT_PASSWORD\" mariadb-admin ping -uroot -h 127.0.0.1 -P ${DB_PORT:-3306} --silent"]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 30
+      start_period: 90s
     deploy:
       resources:
         limits:
@@ -33,21 +34,30 @@ services:
         reservations:
           cpus: '1'
           memory: '300M'
-  app:
+  fe_build:
     image: node:lts-slim
-    restart: always
-    working_dir: /app/be
-    command: sh -c "node app.js"
+    restart: "no"
+    working_dir: /app/fe
+    command: sh -c "(npm ci --include=dev || npm install --include=dev) && npm run build"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
-      - APP_PORT=${APP_PORT:-8000}
-      - APP_ENV=${APP_ENV:-production}
-      - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
       - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
       - REACT_APP_URL=${REACT_APP_URL:-/}
       - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
       - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
+    volumes:
+      - .:/app
+  app:
+    image: node:lts-slim
+    restart: always
+    working_dir: /app/be
+    command: sh -c "(npm ci --omit=dev || npm install --omit=dev) && node app.js"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - APP_PORT=${APP_PORT:-8000}
+      - APP_ENV=${APP_ENV:-production}
+      - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
       - DB_CONNECTION=${DB_CONNECTION:-mysql}
       - DB_HOST=${DB_HOST:-db}
       - DB_PORT=${DB_PORT:-3306}
@@ -71,7 +81,10 @@ services:
       - db_net
       - app_net
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      fe_build:
+        condition: service_completed_successfully
     ulimits:
       nofile:
         soft: 65535
@@ -80,7 +93,8 @@ services:
       test: ["CMD-SHELL", "node -e \"require('net').connect(process.env.APP_PORT || 8000, '127.0.0.1').on('connect', ()=>process.exit(0)).on('error', ()=>process.exit(1))\" "]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 90s
     deploy:
       replicas: 4
       resources:
@@ -98,9 +112,8 @@ services:
     environment:
       - NGINX_LISTEN_PORT=${NGINX_LISTEN_PORT:-80}
       - APP_PORT=${APP_PORT:-8000}
-    command: ["/bin/sh", "-c", "rm -f /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'"]
     volumes:
-      - ./nginx.conf:/etc/nginx/templates/ujianq.conf.template:ro
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
       - ./fe:/app/fe:ro
     networks:
       - app_net
