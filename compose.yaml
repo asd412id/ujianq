@@ -37,7 +37,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "cd /app/fe && if [ ! -d node_modules ]; then npm ci; fi && npm run build && cd /app/be && node app.js"
+    command: sh -c "node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - APP_PORT=${APP_PORT:-8000}
