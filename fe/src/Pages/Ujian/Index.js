@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Alert, Card, Spinner } from 'flowbite-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
 import { userDataAtom } from '../../recoil/atom/userAtom'
@@ -17,6 +17,8 @@ export default function Index() {
   const [openDialog, setOpenDialog] = useState(false);
   const [jadwal, setJadwal] = useState({});
   const [dataLogin, setDataLogin] = useState(null);
+  const riwayatTimerRef = useRef(null);
+  const riwayatStopRef = useRef(false);
   const [initialRiwayatLoading, setInitialRiwayatLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [ujians, setUjians] = useState({
@@ -96,6 +98,24 @@ export default function Index() {
 
   }, [page]);
 
+  const refreshRiwayat = useCallback(async () => {
+    try {
+      const res = await axios.get(`/ujian/selesai?page=0&size=20`);
+      const newDatas = res.data;
+      const incoming = Array.isArray(newDatas?.datas) ? newDatas.datas : [];
+      setDataLogin((prev) => {
+        const prevItems = Array.isArray(prev?.datas) ? prev.datas : [];
+        const merged = [...incoming, ...prevItems];
+        const map = new Map();
+        merged.forEach((it) => {
+          if (it && it.id != null) map.set(String(it.id), it);
+        });
+        return { ...(prev || {}), ...newDatas, datas: Array.from(map.values()) };
+      });
+    } catch (err) {
+    }
+  }, []);
+
   useEffect(() => {
     getUjian();
   }, [getUjian]);
@@ -103,6 +123,33 @@ export default function Index() {
   useEffect(() => {
     getLogin();
   }, [getLogin]);
+
+  useEffect(() => {
+    riwayatStopRef.current = false;
+
+    if (riwayatTimerRef.current) {
+      clearTimeout(riwayatTimerRef.current);
+      riwayatTimerRef.current = null;
+    }
+
+    if (!isLogin && ujians.datas.length === 0 && !initialRiwayatLoading) {
+      const tick = async () => {
+        await refreshRiwayat();
+        if (riwayatStopRef.current) return;
+        riwayatTimerRef.current = setTimeout(tick, 10000);
+      };
+
+      riwayatTimerRef.current = setTimeout(tick, 10000);
+    }
+
+    return () => {
+      riwayatStopRef.current = true;
+      if (riwayatTimerRef.current) {
+        clearTimeout(riwayatTimerRef.current);
+        riwayatTimerRef.current = null;
+      }
+    };
+  }, [initialRiwayatLoading, isLogin, refreshRiwayat, ujians.datas.length]);
 
   const fetchMore = () => {
     setPage((p) => p + 1);
