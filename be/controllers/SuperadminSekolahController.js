@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, Sequelize } = require('sequelize');
 const path = require('path');
 const { existsSync, rmSync } = require('fs');
 const db = require('../configs/Database.js');
@@ -43,13 +43,52 @@ module.exports.getSekolahs = async (req, res) => {
           }
         ]
       },
-      attributes: ['id', 'name', 'maxStorageBytes', 'storageUsedBytes'],
+      attributes: [
+        'id',
+        'name',
+        'maxStorageBytes',
+        'storageUsedBytes',
+        [
+          Sequelize.literal("(SELECT COUNT(*) FROM users u WHERE u.sekolahId = sekolahs.id AND u.role = 'OPERATOR')"),
+          'operatorCount'
+        ],
+        [
+          Sequelize.literal("(SELECT COUNT(*) FROM users u WHERE u.sekolahId = sekolahs.id AND u.role = 'PENILAI')"),
+          'penilaiCount'
+        ]
+      ],
       order: [['name', 'asc']],
       limit,
       offset
     });
 
     return res.status(200).json(getPagingData(datas, page, size));
+  } catch (error) {
+    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+  }
+};
+
+module.exports.selectSekolahs = async (req, res) => {
+  const { search } = req.query;
+  const safeSearch = String(search || '');
+  const parsedLimit = Number(req.query?.limit);
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 50) : 20;
+
+  try {
+    const datas = await Sekolah.findAll({
+      where: {
+        name: {
+          [Op.substring]: safeSearch
+        }
+      },
+      attributes: [
+        'id',
+        ['name', 'text']
+      ],
+      order: [['name', 'asc']],
+      limit
+    });
+    return res.status(200).json(datas);
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
   }

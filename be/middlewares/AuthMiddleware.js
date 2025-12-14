@@ -80,6 +80,7 @@ const auth = async (req, res, next) => {
         const isSuperadminNamespace = url.startsWith('/api/v1/superadmin');
         const allowNoSekolah =
           isSuperadminNamespace ||
+          url.startsWith('/api/v1/users') ||
           url.startsWith('/api/v1/check') ||
           url.startsWith('/api/v1/account') ||
           url.startsWith('/api/v1/logout') ||

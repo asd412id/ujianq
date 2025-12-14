@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Button, Spinner, Table, TextInput } from 'flowbite-react';
+import { Badge, Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HiPencil, HiTrash } from 'react-icons/hi';
 import InfiniteScroll from 'react-infinite-scroll-component';
@@ -193,105 +193,114 @@ export default function Index() {
           emptyTitle='Belum ada sekolah'
           emptyDescription='Silakan tambahkan sekolah baru atau ubah pencarian.'
         >
-            <InfiniteScroll
-              dataLength={Array.isArray(datas?.datas) ? datas.datas.length : 0}
-              next={fetchMore}
-              hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
-              className='w-full'
-              loader={<div className='flex justify-center p-3'><Spinner /></div>}
-            >
-              <Table hoverable={true} className='w-full'>
-                <Table.Head>
-                  <Table.HeadCell>No.</Table.HeadCell>
-                  <Table.HeadCell>Nama Sekolah</Table.HeadCell>
-                  <Table.HeadCell className='whitespace-nowrap'>Kuota</Table.HeadCell>
-                  <Table.HeadCell className='whitespace-nowrap'>Terpakai</Table.HeadCell>
-                  <Table.HeadCell className='whitespace-nowrap'>Kelola</Table.HeadCell>
-                  <Table.HeadCell>
-                    <span className='sr-only'>Edit</span>
-                  </Table.HeadCell>
-                </Table.Head>
-                <Table.Body className='divide-y'>
-                  {datas?.datas.map((v, i) => {
-                    const max = Number(v.maxStorageBytes) || 0;
-                    const used = Number(v.storageUsedBytes) || 0;
-                    const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+          <InfiniteScroll
+            dataLength={Array.isArray(datas?.datas) ? datas.datas.length : 0}
+            next={fetchMore}
+            hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
+            className='w-full'
+            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+          >
+            <Table hoverable={true} className='w-full'>
+              <Table.Head>
+                <Table.HeadCell>No.</Table.HeadCell>
+                <Table.HeadCell>Nama Sekolah</Table.HeadCell>
+                <Table.HeadCell className='whitespace-nowrap'>User</Table.HeadCell>
+                <Table.HeadCell className='whitespace-nowrap'>Kuota</Table.HeadCell>
+                <Table.HeadCell className='whitespace-nowrap'>Terpakai</Table.HeadCell>
+                <Table.HeadCell className='whitespace-nowrap'>Kelola</Table.HeadCell>
+                <Table.HeadCell>
+                  <span className='sr-only'>Edit</span>
+                </Table.HeadCell>
+              </Table.Head>
+              <Table.Body className='divide-y'>
+                {datas?.datas.map((v, i) => {
+                  const max = Number(v.maxStorageBytes) || 0;
+                  const used = Number(v.storageUsedBytes) || 0;
+                  const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+                  const operatorCount = Number(v.operatorCount) || 0;
+                  const penilaiCount = Number(v.penilaiCount) || 0;
 
-                    return (
-                      <Table.Row className='bg-white/60 dark:border-gray-700 dark:bg-gray-800' key={v.id}>
-                        <Table.Cell>{i + 1}.</Table.Cell>
-                        <Table.Cell className='whitespace-nowrap font-medium text-slate-800'>
-                          {v.name}
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap text-slate-600'>
-                          {max > 0 ? formatBytes(max) : 'Tidak dibatasi'}
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap text-slate-600'>
-                          <div className='flex flex-col'>
-                            <span>{formatBytes(used)}</span>
-                            {max > 0 && <span className='text-xs text-slate-500'>{percent}%</span>}
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'>
+                  return (
+                    <Table.Row className='bg-white/60 dark:border-gray-700 dark:bg-gray-800' key={v.id}>
+                      <Table.Cell>{i + 1}.</Table.Cell>
+                      <Table.Cell className='whitespace-nowrap font-medium text-slate-800'>
+                        {v.name}
+                      </Table.Cell>
+                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                        <div className='flex flex-wrap gap-1'>
+                          <Badge color='info' className='whitespace-nowrap'>OP: {operatorCount}</Badge>
+                          <Badge color='purple' className='whitespace-nowrap'>PN: {penilaiCount}</Badge>
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                        {max > 0 ? formatBytes(max) : 'Tidak dibatasi'}
+                      </Table.Cell>
+                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                        <div className='flex flex-col'>
+                          <span>{formatBytes(used)}</span>
+                          {max > 0 && <span className='text-xs text-slate-500'>{percent}%</span>}
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell className='whitespace-nowrap'>
+                        <Button
+                          size='xs'
+                          color='info'
+                          onClick={() => {
+                            const sid = String(v.id);
+                            localStorage.setItem('activeSekolahId', sid);
+                            localStorage.setItem('activeSekolahName', String(v.name || ''));
+                            axios.defaults.headers.common['X-Sekolah-Id'] = sid;
+                            navigate('/');
+                          }}
+                        >
+                          Kelola
+                        </Button>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className='flex justify-end gap-1 whitespace-nowrap'>
                           <Button
+                            className='py-1 px-0'
+                            pill={true}
                             size='xs'
-                            color='info'
+                            color='warning'
+                            title='Edit'
                             onClick={() => {
-                              const sid = String(v.id);
-                              localStorage.setItem('activeSekolahId', sid);
-                              localStorage.setItem('activeSekolahName', String(v.name || ''));
-                              axios.defaults.headers.common['X-Sekolah-Id'] = sid;
-                              navigate('/');
+                              form.data = {
+                                ...initForm,
+                                id: v.id,
+                                name: v.name,
+                                maxStorageMb: max > 0 ? Math.round(max / (1024 * 1024)) : 0
+                              };
+                              form.show = true;
+                              form.title = `Ubah Sekolah ${v.name}`;
+                              setForm({ ...form });
                             }}
                           >
-                            Kelola
+                            <HiPencil className='w-3 h-3' />
                           </Button>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <div className='flex justify-end gap-1 whitespace-nowrap'>
-                            <Button
-                              className='py-1 px-0'
-                              pill={true}
-                              size='xs'
-                              color='warning'
-                              title='Edit'
-                              onClick={() => {
-                                form.data = {
-                                  ...initForm,
-                                  id: v.id,
-                                  name: v.name,
-                                  maxStorageMb: max > 0 ? Math.round(max / (1024 * 1024)) : 0
-                                };
-                                form.show = true;
-                                form.title = `Ubah Sekolah ${v.name}`;
-                                setForm({ ...form });
-                              }}
-                            >
-                              <HiPencil className='w-3 h-3' />
-                            </Button>
-                            <Button
-                              className='py-1 px-0'
-                              pill={true}
-                              size='xs'
-                              color='failure'
-                              title='Hapus'
-                              onClick={() => {
-                                destroy.link = `/superadmin/sekolahs/${v.id}`;
-                                destroy.title = v.name;
-                                destroy.show = true;
-                                setDestroy({ ...destroy });
-                              }}
-                            >
-                              <HiTrash className='w-3 h-3' />
-                            </Button>
-                          </div>
-                        </Table.Cell>
-                      </Table.Row>
-                    );
-                  })}
-                </Table.Body>
-              </Table>
-            </InfiniteScroll>
+                          <Button
+                            className='py-1 px-0'
+                            pill={true}
+                            size='xs'
+                            color='failure'
+                            title='Hapus'
+                            onClick={() => {
+                              destroy.link = `/superadmin/sekolahs/${v.id}`;
+                              destroy.title = v.name;
+                              destroy.show = true;
+                              setDestroy({ ...destroy });
+                            }}
+                          >
+                            <HiTrash className='w-3 h-3' />
+                          </Button>
+                        </div>
+                      </Table.Cell>
+                    </Table.Row>
+                  );
+                })}
+              </Table.Body>
+            </Table>
+          </InfiniteScroll>
         </TableCard>
       </div>
     </Auth>

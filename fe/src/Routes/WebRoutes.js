@@ -16,6 +16,7 @@ import Jadwal from '../Pages/Jadwal/Index';
 import Ujian from '../Pages/Ujian/Index';
 import PageNotFound from '../Pages/PageNotFound';
 import SuperadminSekolah from '../Pages/SuperadminSekolah/Index';
+import SuperadminUsers from '../Pages/SuperadminUsers/Index';
 import Tes from '../Pages/Ujian/Tes'
 import Monitor from '../Pages/Jadwal/Monitor'
 import Penilaian from '../Pages/Jadwal/Penilaian'
@@ -46,6 +47,7 @@ export default function WebRoutes() {
         <Route path='/jadwal/:id' element={<Jadwal />} />
         <Route path='/ujian/*' element={<Ujian />} />
         <Route path='/superadmin/sekolah' element={<SuperadminSekolah />} />
+        <Route path='/superadmin/users' element={<SuperadminUsers />} />
         <Route path='/ujian/tes' element={<Tes />} />
 
         <Route path='*' element={<PageNotFound />} />

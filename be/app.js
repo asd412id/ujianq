@@ -21,6 +21,7 @@ const path = require('path');
 const db = require('./configs/Database.js');
 const User = require('./models/UserModel.js');
 const SuperadminSekolahRoutes = require('./routes/SuperadminSekolahRoutes.js');
+const SuperadminUserRoutes = require('./routes/SuperadminUserRoutes.js');
 
 const PORT = process.env.APP_PORT || 8000;
 
@@ -79,6 +80,7 @@ app.use(`${_API}/nilais`, NilaiRoutes);
 app.use(`${_API}/ujian`, UjianRoutes);
 app.use(`${_API}/search`, SearchRoutes);
 app.use(`${_API}/superadmin/sekolahs`, SuperadminSekolahRoutes);
+app.use(`${_API}/superadmin/users`, SuperadminUserRoutes);
 
 (async () => {
   try {

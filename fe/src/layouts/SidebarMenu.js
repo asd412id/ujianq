@@ -81,6 +81,17 @@ export default function SidebarMenu() {
                     Sekolah
                   </Sidebar.Item>
                 }
+                {userData.role === 'SUPERADMIN' &&
+                  <Sidebar.Item
+                    to='/superadmin/users'
+                    as={Link}
+                    icon={HiUserGroup}
+                    active={location.pathname === '/superadmin/users'}
+                    className={itemClassName}
+                  >
+                    User Sekolah
+                  </Sidebar.Item>
+                }
                 {(userData.role === 'OPERATOR' || superadminScoped) &&
                   <>
                     <div className='my-2 border-t border-slate-200/70 dark:border-gray-800' />

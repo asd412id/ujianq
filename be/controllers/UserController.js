@@ -205,9 +205,20 @@ exports.updateAccount = async (req, res) => {
 }
 
 exports.getUsers = async (req, res) => {
+  const where = {
+    role: {
+      [Sequelize.Op.ne]: 'SUPERADMIN'
+    }
+  };
+
+  if (req.user?.role !== 'SUPERADMIN') {
+    where.sekolahId = req.user.sekolahId;
+  }
+
   const users = await User.scope('hidePassword').findAll({
+    where,
     order: [['name', 'asc']],
     include: Sekolah
   });
   return res.status(200).json(users);
-}
+};
