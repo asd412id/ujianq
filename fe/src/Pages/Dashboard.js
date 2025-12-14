@@ -1,5 +1,6 @@
 import axios from 'axios'
 import React, { useCallback, useEffect, useState } from 'react'
+import { Spinner } from 'flowbite-react'
 import { GiGraduateCap } from 'react-icons/gi'
 import { HiUserGroup } from 'react-icons/hi'
 import { ImBooks } from 'react-icons/im'
@@ -11,6 +12,7 @@ import { userDataAtom } from '../recoil/atom/userAtom'
 export default function Dashboard() {
   const userData = useRecoilValue(userDataAtom);
   const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({
     mapel: '...',
     penilai: '...',
@@ -99,6 +101,7 @@ export default function Dashboard() {
   };
 
   const getStatus = useCallback(async () => {
+    setLoading(true);
     try {
       if (userData.role === 'SUPERADMIN') {
         const activeSekolahId = localStorage.getItem('activeSekolahId');
@@ -121,6 +124,8 @@ export default function Dashboard() {
       setTimeout(() => {
         setError(null);
       }, 3000);
+    } finally {
+      setLoading(false);
     }
   }, [userData.role]);
 
@@ -130,7 +135,14 @@ export default function Dashboard() {
 
   return (
     <Auth title='Beranda' error={error}>
-      <div className="grid grid-flow-row gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className='relative'>
+        {loading && (
+          <div className='absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl bg-white/40 backdrop-blur-sm dark:bg-gray-900/40'>
+            <Spinner />
+            <span className='text-sm font-semibold text-slate-700 dark:text-slate-200'>Memuat data ...</span>
+          </div>
+        )}
+        <div className="grid grid-flow-row gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {userData.role === 'SUPERADMIN' && localStorage.getItem('activeSekolahId') && (
           <>
             <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" />
@@ -186,6 +198,7 @@ export default function Dashboard() {
             accent="sky"
           />
         )}
+        </div>
       </div>
     </Auth>
   )
