@@ -1,8 +1,7 @@
-const { Op, fn, col, literal } = require("sequelize");
+const { Op, literal } = require("sequelize");
 const JadwalKategori = require("../models/JadwalKategoriModel.js");
 const Mapel = require("../models/MapelModel.js");
 const Peserta = require("../models/PesertaModel.js");
-const Sekolah = require("../models/SekolahModel.js");
 const SoalKategori = require("../models/SoalKategoriModel.js");
 const Soal = require("../models/SoalModel.js");
 const User = require("../models/UserModel.js");

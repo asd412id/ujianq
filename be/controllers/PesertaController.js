@@ -1,7 +1,6 @@
 const { Op } = require("sequelize");
 const Peserta = require("../models/PesertaModel.js");
 const { getPagination, getPagingData } = require("../utils/Pagination.js");
-const { Worker } = require('worker_threads');
 const Sekolah = require("../models/SekolahModel.js");
 
 module.exports.getPesertas = async (req, res) => {

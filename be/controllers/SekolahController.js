@@ -32,7 +32,7 @@ module.exports.updateSekolah = async (req, res) => {
       if (parsed && typeof parsed === 'object') {
         jopt = parsed;
       }
-    } catch { }
+    } catch (e) { void e; }
 
     let kopName = '';
     const sekolah = await Sekolah.findByPk(req.user.sekolahId);

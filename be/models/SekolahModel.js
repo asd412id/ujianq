@@ -4,7 +4,6 @@ const JadwalKategori = require('./JadwalKategoriModel.js');
 const Mapel = require('./MapelModel.js');
 const Peserta = require('./PesertaModel.js');
 const SoalKategori = require('./SoalKategoriModel.js');
-const Soal = require('./SoalModel.js');
 
 const { DataTypes } = Sequelize;
 

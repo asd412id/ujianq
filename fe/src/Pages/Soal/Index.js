@@ -1,7 +1,6 @@
 import axios from 'axios';
 import { Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FaCloudDownloadAlt } from 'react-icons/fa';
 import { GiNotebook } from 'react-icons/gi';
 import { HiEye, HiPencil, HiTrash } from 'react-icons/hi';
 import InfiniteScroll from 'react-infinite-scroll-component';

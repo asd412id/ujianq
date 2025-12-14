@@ -1,5 +1,5 @@
 import axios from 'axios'
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { GiGraduateCap } from 'react-icons/gi'
 import { HiUserGroup } from 'react-icons/hi'
 import { ImBooks } from 'react-icons/im'
@@ -98,23 +98,19 @@ export default function Dashboard() {
     );
   };
 
-  useEffect(() => {
-    getStatus();
-  }, []);
-
-  const getStatus = async () => {
+  const getStatus = useCallback(async () => {
     try {
       if (userData.role === 'SUPERADMIN') {
         const activeSekolahId = localStorage.getItem('activeSekolahId');
         if (!activeSekolahId) {
           const res = await axios.get('/superadmin/sekolahs/stats');
-          setStatus({
-            ...status,
+          setStatus((prev) => ({
+            ...prev,
             sekolahCount: res.data.sekolahCount,
             operatorCount: res.data.operatorCount,
             totalStorageUsedBytes: res.data.totalStorageUsedBytes,
             totalMaxStorageBytes: res.data.totalMaxStorageBytes
-          });
+          }));
           return;
         }
       }
@@ -126,7 +122,11 @@ export default function Dashboard() {
         setError(null);
       }, 3000);
     }
-  }
+  }, [userData.role]);
+
+  useEffect(() => {
+    getStatus();
+  }, [getStatus]);
 
   return (
     <Auth title='Beranda' error={error}>

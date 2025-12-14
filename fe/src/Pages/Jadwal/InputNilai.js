@@ -166,7 +166,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
               }
               <Table striped={true} cellPadding={0} cellSpacing={0}>
                 <Table.Head>
-                  <Table.HeadCell className='px-1 text-center'>NO.</Table.HeadCell>
+                  <Table.HeadCell className='px-2 py-2 text-center w-12'>NO.</Table.HeadCell>
                   <Table.HeadCell className='px-1'>TEKS</Table.HeadCell>
                   <Table.HeadCell className='px-1'>JENIS</Table.HeadCell>
                   <Table.HeadCell className='px-1'>JAWABAN</Table.HeadCell>
@@ -177,10 +177,12 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                 <Table.Body>
                   {nilais?.peserta_tests.map((v, i) => {
                     return <Table.Row key={i} valign='top'>
-                      <Table.Cell className='px-1 text-center'>{v.num}.</Table.Cell>
-                      <SafeHtml as="td" className='px-1' html={v.text} />
-                      <Table.Cell className='px-1'>{v.type}</Table.Cell>
-                      <Table.Cell className='px-1'>
+                      <Table.Cell className='px-2 py-2 align-top text-center whitespace-nowrap'>{i + 1}.</Table.Cell>
+                      <Table.Cell className='px-1 py-2 align-top'>
+                        <SafeHtml className='leading-snug [&_p]:m-0 [&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0 [&_h4]:m-0 [&_h5]:m-0 [&_h6]:m-0 [&_ul]:my-0 [&_ol]:my-0 [&_figure]:m-0 [&_img]:inline-block' html={v.text} />
+                      </Table.Cell>
+                      <Table.Cell className='px-1 py-2 align-top'>{v.type}</Table.Cell>
+                      <Table.Cell className='px-1 py-2 align-top'>
                         {v.type === 'IS' ?
                           <>{v.answer}</>
                           : v.type === 'U' ?
@@ -222,7 +224,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                           return (
                                             <tr key={e.key} className="border-t border-slate-200">
                                               <td className="p-2 align-top text-slate-600">
-                                                <SafeHtml html={e.text} />
+                                                <SafeHtml className='leading-snug [&_p]:m-0 [&_ul]:my-0 [&_ol]:my-0 [&_figure]:m-0' html={e.text} />
                                               </td>
                                               <td className="p-2 align-top">
                                                 <div className="flex justify-center">
@@ -281,7 +283,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                     </>
                                     : null}
                       </Table.Cell>
-                      <Table.Cell className='px-1'>
+                      <Table.Cell className='px-1 py-2 align-top'>
                         {v.type === 'IS' ?
                           v.jawaban !== null ?
                             <SafeHtml html={v.jawaban?.answer} />
@@ -318,26 +320,35 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                   : <div className="flex"><Badge color={'failure'}>SOAL TIDAK DIJAWAB</Badge></div>
                                 : v.type === 'BS' ?
                                   v.jawaban !== null ?
-                                    <Table className='w-full'>
-                                      <Table.Head>
-                                        <Table.HeadCell>{v.soal_item.labels[0]}</Table.HeadCell>
-                                        <Table.HeadCell colSpan={2} className='text-center'>{v.soal_item.labels[1]}</Table.HeadCell>
-                                      </Table.Head>
-                                      <Table.Body>
-                                        {v.soal_item.options.map(e => {
-                                          return <Table.Row key={e.key}>
-                                            <SafeHtml as="td" className='px-1' html={e.text} />
-                                            <Table.Cell className='px-1'>
-                                              <div className="flex justify-center">
-                                                <Badge color={v.jawaban?.corrects[e.key] ? 'success' : 'failure'}>
-                                                  {v.jawaban?.corrects[e.key] ? 'Benar' : 'Salah'}
-                                                </Badge>
-                                              </div>
-                                            </Table.Cell>
-                                          </Table.Row>
-                                        })}
-                                      </Table.Body>
-                                    </Table>
+                                    <div className="w-full max-w-xl overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                      <table className="w-full border-collapse text-sm">
+                                        <thead className="bg-slate-50">
+                                          <tr>
+                                            <th className="p-2 text-left font-semibold text-slate-700">{v.soal_item.labels?.[0] ?? 'Pernyataan'}</th>
+                                            <th className="w-28 p-2 text-center font-semibold text-slate-700">{v.soal_item.labels?.[1] ?? 'Benar/Salah'}</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {(v.soal_item.options || []).map((e) => {
+                                            const isCorrect = Boolean(v.jawaban?.corrects?.[e.key]);
+                                            return (
+                                              <tr key={e.key} className="border-t border-slate-200">
+                                                <td className="p-2 align-top text-slate-600">
+                                                  <SafeHtml className='leading-snug [&_p]:m-0 [&_ul]:my-0 [&_ol]:my-0 [&_figure]:m-0' html={e.text} />
+                                                </td>
+                                                <td className="p-2 align-top">
+                                                  <div className="flex justify-center">
+                                                    <Badge color={isCorrect ? 'success' : 'failure'}>
+                                                      {isCorrect ? 'Benar' : 'Salah'}
+                                                    </Badge>
+                                                  </div>
+                                                </td>
+                                              </tr>
+                                            );
+                                          })}
+                                        </tbody>
+                                      </table>
+                                    </div>
                                     : <div className="flex"><Badge color={'failure'}>SOAL TIDAK DIJAWAB</Badge></div>
                                   : v.type === 'JD' ?
                                     v.jawaban !== null ?
@@ -384,10 +395,10 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                       </> : <div className="flex"><Badge color={'failure'}>SOAL TIDAK DIJAWAB</Badge></div>
                                     : null}
                       </Table.Cell>
-                      <Table.Cell className='px-1 text-center'>
+                      <Table.Cell className='px-1 py-2 align-top text-center'>
                         {v.bobot}
                       </Table.Cell>
-                      <Table.Cell className='px-1'>
+                      <Table.Cell className='px-1 py-2 align-top'>
                         <TextInput type={'text'} onWheel={(e) => e.target.blur()} id={v.id} value={nSoal[v.id]} onChange={handleChange} onBlur={handleBlur} className='w-16' />
                       </Table.Cell>
                     </Table.Row>

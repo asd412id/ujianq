@@ -1,4 +1,4 @@
-const { col, fn, Op, literal } = require("sequelize");
+const { Op, literal } = require("sequelize");
 const db = require("../configs/Database.js");
 const JadwalKategori = require("../models/JadwalKategoriModel.js");
 const Jadwal = require("../models/JadwalModel.js");

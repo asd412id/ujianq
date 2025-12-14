@@ -1,7 +1,6 @@
 const express = require('express');
 const { soal, ruang, mapel, penilai, soalKategori, soalByJadwal } = require('../controllers/SearchController.js');
 const auth = require('../middlewares/AuthMiddleware.js');
-const { role } = require('../middlewares/RoleMiddleware.js');
 
 const router = express.Router();
 

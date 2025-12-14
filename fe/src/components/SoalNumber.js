@@ -1,5 +1,5 @@
 import { Button } from 'flowbite-react';
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil';
 import TestConfirmationModal from '../Pages/Ujian/TestConfirmationModal';
 import { DataUjian } from '../recoil/atom/DataUjian'
@@ -16,7 +16,7 @@ export default function SoalNumber() {
   const [openDialog, setOpenDialog] = useState(false)
   const [, setStopUjian] = useRecoilState(StopUjian);
 
-  const isAnswered = (test) => {
+  const isAnswered = useCallback((test) => {
     if (!test?.id) return false;
     const j = jawaban?.[test.id]?.jawaban;
     if (!j) return false;
@@ -54,7 +54,7 @@ export default function SoalNumber() {
     }
 
     return Boolean(j);
-  };
+  }, [jawaban]);
 
   const endMs = useMemo(() => {
     if (!dataUjian?.start || !dataUjian?.jadwal?.duration) return null;
@@ -69,7 +69,7 @@ export default function SoalNumber() {
     return dataUjian.peserta_tests.reduce((acc, t) => {
       return acc + (isAnswered(t) ? 1 : 0);
     }, 0);
-  }, [dataUjian?.peserta_tests, jawaban]);
+  }, [dataUjian?.peserta_tests, isAnswered]);
   return (
     <>
       <TestConfirmationModal

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Badge, Button, TextInput } from 'flowbite-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 
 const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 'id', labelText = 'text', placeholder = 'Pilih data', onChange }) => {
@@ -15,7 +15,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
   const debounceRef = useRef(null);
   const abortRef = useRef(null);
 
-  const isSameSelection = (a = [], b = []) => {
+  const isSameSelection = useCallback((a = [], b = []) => {
     if (a === b) return true;
     if (!Array.isArray(a) || !Array.isArray(b)) return false;
     if (a.length !== b.length) return false;
@@ -27,9 +27,9 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
       if (aa[i] !== bb[i]) return false;
     }
     return true;
-  };
+  }, [labelValue]);
 
-  const isSameOptions = (a = [], b = []) => {
+  const isSameOptions = useCallback((a = [], b = []) => {
     if (a === b) return true;
     if (!Array.isArray(a) || !Array.isArray(b)) return false;
     if (a.length !== b.length) return false;
@@ -41,9 +41,9 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
       if (aa[i] !== bb[i]) return false;
     }
     return true;
-  };
+  }, [labelValue]);
 
-  const cancelPending = () => {
+  const cancelPending = useCallback(() => {
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
@@ -52,7 +52,18 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
       abortRef.current.abort();
       abortRef.current = null;
     }
-  };
+  }, []);
+
+  const resetState = useCallback(() => {
+    cancelPending();
+    setSearchQuery('');
+    if (url) {
+      setDataOptions([]);
+    }
+    setIsFetching(false);
+    setHasSearched(false);
+    setIsOpen(false);
+  }, [cancelPending, url]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -75,7 +86,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
       window.removeEventListener('click', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [cancelPending, resetState]);
 
   useEffect(() => {
     const nextSelected = (() => {
@@ -95,13 +106,13 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
         searchInput?.current?.focus();
       }, 0);
     }
-  }, [isOpen, labelValue, multiple, value]);
+  }, [cancelPending, isOpen, isSameSelection, labelValue, multiple, value]);
 
   useEffect(() => {
     if (!url) {
       setDataOptions((prev) => (isSameOptions(prev, options) ? prev : options));
     }
-  }, [labelValue, options, url]);
+  }, [isSameOptions, options, url]);
 
   const toggleOptions = () => {
     if (isOpen) {
@@ -111,16 +122,6 @@ const SearchSelect = ({ options = [], url = null, value, multiple, labelValue = 
     setIsOpen(true);
   };
 
-  const resetState = () => {
-    cancelPending();
-    setSearchQuery('');
-    if (url) {
-      setDataOptions([]);
-    }
-    setIsFetching(false);
-    setHasSearched(false);
-    setIsOpen(false);
-  }
 
   const selectOption = (option, event) => {
     if (multiple) {

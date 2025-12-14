@@ -1,7 +1,6 @@
 const { Op } = require("sequelize");
 const Jadwal = require("../models/JadwalModel");
 const PesertaLogin = require("../models/PesertaLoginModel");
-const PesertaTest = require("../models/PesertaTestModel");
 
 module.exports.tesMiddleware = async (req, res, next) => {
   try {

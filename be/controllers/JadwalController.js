@@ -1,10 +1,10 @@
-const { existsSync, rmSync } = require("fs");
 const { col, fn, Op, literal } = require("sequelize");
 const Jadwal = require("../models/JadwalModel.js");
 const { getPagination, getPagingData } = require("../utils/Pagination.js");
 const Peserta = require("../models/PesertaModel.js");
 const Soal = require("../models/SoalModel.js");
 const db = require("../configs/Database.js");
+
 const User = require("../models/UserModel.js");
 const SoalItem = require("../models/SoalItemModel.js");
 const JadwalKategori = require("../models/JadwalKategoriModel.js");
@@ -309,7 +309,6 @@ module.exports.destroy = async (req, res) => {
 }
 
 module.exports.getRuangs = async (req, res) => {
-  const safeSearch = String(req.query?.search || '');
   try {
     const ruangs = [...(await Peserta.findAll({
       where: {

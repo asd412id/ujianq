@@ -28,7 +28,7 @@ export default function Tes() {
   const [crts, setCrts] = useState({});
   const navigate = useNavigate();
   const [stopUjian, setStopUjian] = useRecoilState(StopUjian);
-  const [tm, setTm] = useRecoilState(MonitoringInterval);
+  const [, setTm] = useRecoilState(MonitoringInterval);
   const [ready, setReady] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -420,7 +420,7 @@ export default function Tes() {
       });
       navigate('/ujian');
     }
-  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, safeJsonParse, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
 
   const pollUjianStatus = useCallback(async () => {
     if (!isLogin || !dataUjian?.id) return;
@@ -986,7 +986,7 @@ export default function Tes() {
           setStopUjian(false);
         })
     }
-  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian, stopUjian, updateAnswer]);
+  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian, stopUjian, updateAnswer]);
 
   if (isLogin) {
     return (

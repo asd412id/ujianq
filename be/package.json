@@ -4,7 +4,9 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-    "dev": "nodemon app"
+    "dev": "nodemon app",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "keywords": [],
   "author": "asd412id",
@@ -28,6 +30,7 @@
     "striptags": "^3.2.0"
   },
   "devDependencies": {
+    "eslint": "^8.57.0",
     "nodemon": "^2.0.20"
   }
 }

@@ -1,7 +1,7 @@
 let sanitizeHtml = null;
 try {
   sanitizeHtml = require('sanitize-html');
-} catch { }
+} catch (e) { sanitizeHtml = null; }
 
 const getAllowedTags = () => {
   return [

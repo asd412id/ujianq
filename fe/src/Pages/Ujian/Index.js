@@ -17,10 +17,12 @@ export default function Index() {
   const [openDialog, setOpenDialog] = useState(false);
   const [jadwal, setJadwal] = useState({});
   const [dataLogin, setDataLogin] = useState(null);
+  const [initialRiwayatLoading, setInitialRiwayatLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [ujians, setUjians] = useState({
     loading: false,
-    datas: []
+    datas: [],
+    loaded: false
   });
   const [isLogin, setIsLogin] = useState(true);
   const [, setDataUjian] = useRecoilState(DataUjian);
@@ -36,10 +38,10 @@ export default function Index() {
 
   const getUjian = useCallback(async () => {
     try {
-      setUjians((p) => ({ ...p, loading: true }));
+      setUjians((p) => (p.loaded ? p : { ...p, loading: true }));
       const res = await axios.get('/ujian');
       if (Array.isArray(res.data?.datas)) {
-        setUjians({ loading: false, datas: [...res.data.datas] });
+        setUjians({ loading: false, datas: [...res.data.datas], loaded: true });
         setIsLogin(false);
         setDataUjian(null);
         setTm((prev) => {
@@ -60,7 +62,7 @@ export default function Index() {
         return;
       }
 
-      setUjians((p) => ({ ...p, loading: false }));
+      setUjians((p) => ({ ...p, loading: false, loaded: true }));
       if (!error?.response) {
         setError('Kamu sedang offline. Sambungkan internet untuk memuat data ujian.');
       } else {
@@ -86,8 +88,10 @@ export default function Index() {
         });
         return { ...newDatas, datas: Array.from(map.values()) };
       });
+      if (page === 0) setInitialRiwayatLoading(false);
     } catch (err) {
       setError('Tidak dapat memuat hasil ujian');
+      if (page === 0) setInitialRiwayatLoading(false);
     }
 
   }, [page]);
@@ -235,13 +239,19 @@ export default function Index() {
                   </span>
                 </div>
 
-                {ujians.datas.length === 0 && (
+                {ujians.datas.length === 0 && initialRiwayatLoading && (
+                  <div className='mt-4 flex items-center justify-center rounded-xl border border-slate-200 bg-white/60 py-10'>
+                    <Spinner size={'xl'} color={'success'} />
+                  </div>
+                )}
+
+                {ujians.datas.length === 0 && !initialRiwayatLoading && (
                   <InfiniteScroll
                     dataLength={dataLogin?.datas?.length ?? 0}
                     next={fetchMore}
                     hasMore={(Array.isArray(dataLogin?.datas) ? dataLogin.datas.length : 0) < (Number(dataLogin?.totalItems) || 0)}
                     className='mt-4 w-full grid grid-cols-1 gap-2 sm:grid-cols-2'
-                    loader={<div className='flex justify-center p-2'><Spinner /></div>}
+                    loader={null}
                   >
                     {dataLogin?.datas.length ? dataLogin.datas.map((v, i) => {
                       return (

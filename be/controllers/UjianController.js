@@ -442,7 +442,7 @@ module.exports.stopUjian = async (req, res) => {
 }
 
 module.exports.getSelesai = async (req, res) => {
-  const { page, size, search } = req.query;
+  const { page, size } = req.query;
   const { limit, offset } = getPagination(page, size);
 
   const dialect = typeof db.getDialect === 'function' ? db.getDialect() : null;

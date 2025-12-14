@@ -97,7 +97,7 @@ const saveAssets = (dir, assets) => {
   if (safeAssets.length) {
     mkdirSync(path.resolve(basePath, 'assets', safeDir), { recursive: true });
     safeAssets.forEach(v => {
-      if (v.hasOwnProperty('base64Data')) {
+      if (Object.prototype.hasOwnProperty.call(v, 'base64Data')) {
         const fullPath = resolveSoalAssetPath(v.filename);
         writeFileSync(fullPath, v.base64Data, 'base64');
       }
@@ -147,7 +147,7 @@ const calculateIncomingAssetsBytes = (dir, assets) => {
 
   let total = 0;
   safeAssets.forEach(v => {
-    if (v && typeof v === 'object' && v.hasOwnProperty('base64Data') && typeof v.base64Data === 'string') {
+    if (v && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, 'base64Data') && typeof v.base64Data === 'string') {
       try {
         total += Buffer.byteLength(v.base64Data, 'base64');
       } catch {
@@ -198,7 +198,7 @@ const deleteAssets = (assets, dassets) => {
       try {
         const fullPath = resolveAssetPath(v.filename);
         if (fullPath && existsSync(fullPath)) rmSync(fullPath);
-      } catch { }
+      } catch (e) { void e; }
     }
   });
 }

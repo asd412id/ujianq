@@ -5,7 +5,6 @@ const Mapel = require("../models/MapelModel.js");
 const SoalItem = require("../models/SoalItemModel.js");
 const SoalKategori = require("../models/SoalKategoriModel.js");
 const Soal = require("../models/SoalModel.js");
-const User = require("../models/UserModel.js");
 const { getPagination, getPagingData } = require("../utils/Pagination.js");
 const { syncSekolahStorageUsedBytes } = require('../utils/StorageUsage.js');
 

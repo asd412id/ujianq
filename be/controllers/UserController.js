@@ -80,60 +80,56 @@ exports.UserRegister = async (req, res) => {
 }
 
 const loginProcess = async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    let datauser = null;
-    let typeUser = null;
-    let __token = null;
+  const { username, password } = req.body;
+  let datauser = null;
+  let typeUser = null;
+  let __token = null;
 
-    if (isEmail(username)) {
-      datauser = await User.findOne({ where: { email: username } });
-      typeUser = 'admin';
-    } else {
-      datauser = await Peserta.findOne({ where: { username } });
-      typeUser = 'peserta';
-    }
-
-    if (!datauser) {
-      return null;
-    }
-
-    const passwordUser = compareSync(password, datauser.password);
-    if (!passwordUser) {
-      return null;
-    }
-
-    if (typeUser === 'peserta') {
-      if (datauser?.token !== null) {
-        if (req.cookies._token) {
-          clearAuthCookie(res);
-        };
-        return 'Anda sudah login di tempat lain';
-      }
-      __token = randomstring.generate(40);
-      await datauser.update({ token: __token });
-    }
-
-    const data = {
-      _id: datauser.id,
-      _type: typeUser,
-      _token: __token
-    };
-    const token = jwt.sign(data, process.env.JWT_SECRET, {
-      expiresIn: getLoginTimeoutMinutes() * 60
-    });
-
-    return token;
-  } catch (error) {
-    throw error;
+  if (isEmail(username)) {
+    datauser = await User.findOne({ where: { email: username } });
+    typeUser = 'admin';
+  } else {
+    datauser = await Peserta.findOne({ where: { username } });
+    typeUser = 'peserta';
   }
+
+  if (!datauser) {
+    return null;
+  }
+
+  const passwordUser = compareSync(password, datauser.password);
+  if (!passwordUser) {
+    return null;
+  }
+
+  if (typeUser === 'peserta') {
+    if (datauser?.token !== null) {
+      if (req.cookies._token) {
+        clearAuthCookie(res);
+      }
+      return 'Anda sudah login di tempat lain';
+    }
+    __token = randomstring.generate(40);
+    await datauser.update({ token: __token });
+  }
+
+  const data = {
+    _id: datauser.id,
+    _type: typeUser,
+    _token: __token
+  };
+  const token = jwt.sign(data, process.env.JWT_SECRET, {
+    expiresIn: getLoginTimeoutMinutes() * 60
+  });
+
+  return token;
 }
 
 exports.UserLogin = async (req, res) => {
   try {
     const token = await loginProcess(req, res);
     if (token === null) {
-      return errorLogin(res);
+      return res.status(404).json({ message: 'Data login tidak ditemukan' });
     }
     if (typeof token === 'string' && token.startsWith('Anda sudah login di tempat lain')) {
       return res.status(401).json({ message: token });
@@ -162,10 +158,6 @@ exports.UserLogout = async (req, res) => {
 
 exports.checkLogin = async (req, res) => {
   return res.status(200).json(req.user);
-}
-
-const errorLogin = (res) => {
-  return res.status(404).json({ message: 'Data login tidak ditemukan' });
 }
 
 exports.updateAccount = async (req, res) => {
