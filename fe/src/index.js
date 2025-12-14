@@ -59,7 +59,10 @@ root.render(
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js').catch(() => {
+    const publicUrl = process.env.PUBLIC_URL || '';
+    const swUrl = `${publicUrl}/service-worker.js`.replace(/\/\/+/g, '/');
+    const scope = `${publicUrl}/`.replace(/\/\/+/g, '/');
+    navigator.serviceWorker.register(swUrl, { scope }).catch(() => {
     });
   });
 }

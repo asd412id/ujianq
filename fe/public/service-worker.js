@@ -1,5 +1,15 @@
-const IMG_CACHE = 'ujianq-images-v1';
-const SHELL_CACHE = 'ujianq-shell-v1';
+const IMG_CACHE = 'ujianq-images-v2';
+const SHELL_CACHE = 'ujianq-shell-v2';
+
+const getShellUrl = () => {
+  try {
+    const scope = self.registration && self.registration.scope ? self.registration.scope : '/';
+    const scopeUrl = new URL(scope);
+    return scopeUrl.pathname || '/';
+  } catch (e) {
+    return '/';
+  }
+};
 
 const shouldHandleRequest = (request) => {
   try {
@@ -28,7 +38,7 @@ self.addEventListener('install', (event) => {
     (async () => {
       try {
         const cache = await caches.open(SHELL_CACHE);
-        await cache.addAll(['/']);
+        await cache.addAll([getShellUrl()]);
       } catch (e) {
       }
       await self.skipWaiting();
@@ -37,7 +47,20 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const keep = new Set([IMG_CACHE, SHELL_CACHE]);
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((k) => {
+          if (!k.startsWith('ujianq-')) return Promise.resolve();
+          if (keep.has(k)) return Promise.resolve();
+          return caches.delete(k);
+        })
+      );
+      await self.clients.claim();
+    })()
+  );
 });
 
 self.addEventListener('message', (event) => {
@@ -81,14 +104,15 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(SHELL_CACHE);
+        const shellUrl = getShellUrl();
         try {
           const res = await fetch(request);
           if (res && res.ok) {
-            await cachePutSafe(cache, '/', res.clone());
+            await cachePutSafe(cache, shellUrl, res.clone());
           }
           return res;
         } catch (e) {
-          const cached = await cache.match('/');
+          const cached = await cache.match(shellUrl);
           return cached || Response.error();
         }
       })()
