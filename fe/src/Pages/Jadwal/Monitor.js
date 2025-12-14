@@ -32,6 +32,8 @@ export default function Monitor() {
     url: ''
   });
 
+  const hasInitialLoadedRef = React.useRef(false);
+
   const pollTimeoutRef = React.useRef(null);
   const inFlightRef = React.useRef(false);
   const ruangRef = React.useRef('');
@@ -52,22 +54,26 @@ export default function Monitor() {
       setRuangs(res.data);
       if (res.data.length) {
         setRuang(res.data[0]);
+      } else {
+        hasInitialLoadedRef.current = true;
+        setLoading(false);
       }
     } catch (error) {
       errorResponse('Tidak dapat memuat data');
+      hasInitialLoadedRef.current = true;
+      setLoading(false);
     }
   }, [id, jid]);
 
-  const getPesertas = useCallback(async (indicator = false) => {
+  const getPesertas = useCallback(async () => {
     if (inFlightRef.current) return;
     const ruangVal = ruangRef.current;
     if (!ruangVal) {
-      setLoading(false);
       return;
     }
 
     inFlightRef.current = true;
-    setLoading(indicator);
+    setLoading(!hasInitialLoadedRef.current);
     try {
       const searchVal = searchRef.current;
       const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${encodeURIComponent(ruangVal)}?search=${encodeURIComponent(searchVal || '')}`);
@@ -75,6 +81,7 @@ export default function Monitor() {
     } catch (error) {
       errorResponse('Tidak dapat memuat data');
     } finally {
+      hasInitialLoadedRef.current = true;
       setLoading(false);
       inFlightRef.current = false;
 
@@ -83,7 +90,7 @@ export default function Monitor() {
         pollTimeoutRef.current = null;
       }
       pollTimeoutRef.current = setTimeout(() => {
-        getPesertas(false);
+        getPesertas();
       }, 10000);
     }
   }, [id, jid]);
@@ -102,11 +109,7 @@ export default function Monitor() {
       pollTimeoutRef.current = null;
     }
 
-    if (ruang) {
-      getPesertas(true);
-    } else {
-      setLoading(false);
-    }
+    if (ruang) getPesertas();
 
     return () => {
       if (pollTimeoutRef.current) {

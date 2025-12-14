@@ -28,12 +28,12 @@ export default function Akun() {
   }, [])
 
   const handleChange = (e) => {
-    const newData = data;
-    let key, value;
-    key = e.target.name;
-    value = e.target.value;
-    newData[key] = value;
-    setData({ ...data, newData });
+    const key = e.target.name;
+    const value = e.target.value;
+    setData((prev) => ({
+      ...(prev || {}),
+      [key]: value
+    }));
   }
 
   const submit = (e) => {
@@ -43,10 +43,15 @@ export default function Akun() {
       .then(res => {
         setNotifSuccess(res.data.message);
         setUserData(res.data.data);
-        const resData = data;
-        resData['password'] = '';
-        resData['confirm_password'] = '';
-        setData({ ...data, resData });
+        try {
+          localStorage.setItem('userData', JSON.stringify(res.data.data));
+        } catch (e) {
+        }
+        setData((prev) => ({
+          ...(prev || {}),
+          password: '',
+          confirm_password: ''
+        }));
         setTimeout(() => {
           setNotifSuccess(null);
         }, 3000);
@@ -54,7 +59,7 @@ export default function Akun() {
       })
       .catch(err => {
         setLoading(false);
-        setError(err.response.data.message)
+        setError(err?.response?.data?.message ?? 'Gagal menyimpan data')
         setTimeout(() => {
           setError(null);
         }, 3000);

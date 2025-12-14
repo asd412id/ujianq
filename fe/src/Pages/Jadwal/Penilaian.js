@@ -27,6 +27,8 @@ export default function Penilaian() {
     url: ''
   });
 
+  const hasInitialLoadedRef = React.useRef(false);
+
   const getJadwal = useCallback(async () => {
     try {
       const res = await axios.get(`/jadwals/${jid}/${id}`);
@@ -42,9 +44,14 @@ export default function Penilaian() {
       setRuangs(res.data);
       if (res.data.length) {
         setRuang(res.data[0]);
+      } else {
+        hasInitialLoadedRef.current = true;
+        setLoading(false);
       }
     } catch (error) {
       errorResponse('Tidak dapat memuat data');
+      hasInitialLoadedRef.current = true;
+      setLoading(false);
     }
   }, [id, jid]);
 
@@ -57,6 +64,8 @@ export default function Penilaian() {
     } catch (error) {
       setLoading(false);
       errorResponse('Tidak dapat memuat data');
+    } finally {
+      hasInitialLoadedRef.current = true;
     }
   }, [id, jid, ruang, search]);
 
@@ -69,7 +78,7 @@ export default function Penilaian() {
     if (ruang) {
       getPesertas();
     } else {
-      setLoading(false);
+      if (hasInitialLoadedRef.current) setLoading(false);
     }
   }, [getPesertas, ruang, searchValue]);
 

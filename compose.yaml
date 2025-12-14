@@ -38,7 +38,7 @@ services:
     image: node:lts-slim
     restart: "no"
     working_dir: /app/fe
-    command: sh -c "(npm ci --include=dev || npm install --include=dev) && npm run build"
+    command: sh -c "if [ ! -d node_modules ]; then (npm ci --include=dev || npm install --include=dev); fi && npm run build"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
@@ -52,7 +52,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "(npm ci --omit=dev || npm install --omit=dev) && node app.js"
+    command: sh -c "if [ ! -d node_modules ]; then (npm ci --omit=dev || npm install --omit=dev); fi && node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - APP_PORT=${APP_PORT:-8000}
