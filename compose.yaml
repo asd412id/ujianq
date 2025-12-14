@@ -1,16 +1,30 @@
 services:
   db:
-    image: bitnami/mariadb:latest
+    image: mariadb:latest
     restart: always
     environment:
-      - ALLOW_EMPTY_PASSWORD=yes
-      - MARIADB_DATABASE=ujianq
-      - MARIADB_PORT_NUMBER=3309
-      - MARIADB_EXTRA_FLAGS=--max_connections=100 --innodb_buffer_pool_size=1G --innodb_log_file_size=256M --innodb_flush_log_at_trx_commit=2 --innodb_flush_method=O_DIRECT --innodb_io_capacity=1000 --innodb_read_io_threads=4 --innodb_write_io_threads=4 --innodb_thread_concurrency=8 --innodb_purge_threads=4 --innodb_lru_scan_depth=256 --innodb_max_dirty_pages_pct=75
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD?DB_ROOT_PASSWORD is required}
+      - MARIADB_ROOT_HOST=${DB_ROOT_HOST:-%}
+      - MARIADB_DATABASE=${DB_DATABASE?DB_DATABASE is required}
+      - MARIADB_USER=${DB_USERNAME?DB_USERNAME is required}
+      - MARIADB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}
+      - TZ=${TIMEZONE:-+08:00}
+    command:
+      - --port=${DB_PORT:-3309}
     volumes:
-      - ujianq_db:/bitnami/mariadb
+      - ujianq_mariadb_data:/var/lib/mysql
+      - ./mariadb.conf.d/99-ujianq.cnf:/etc/mysql/conf.d/99-ujianq.cnf:ro
     networks:
       - db_net
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"${DB_PASSWORD?DB_PASSWORD is required}\" mysqladmin ping -u\"${DB_USERNAME?DB_USERNAME is required}\" -h 127.0.0.1 -P ${DB_PORT:-3309} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     deploy:
       resources:
         limits:
@@ -25,24 +39,24 @@ services:
     working_dir: /app/be
     command: sh -c "node app.js"
     environment:
-      - NODE_ENV=production
-      - APP_PORT=8000
-      - APP_ENV=production
-      - APP_ASSETS_PATH=/app/fe/build
-      - DB_CONNECTION=mysql
-      - DB_HOST=db
-      - DB_PORT=3309
-      - DB_DATABASE=ujianq
-      - DB_USERNAME=root
-      - DB_PASSWORD=
-      - TIMEZONE=+08:00
-      - LOGIN_TIMEOUT=43200
-      - JWT_SECRET=ujianq_secretq
-      - DB_POOL_MAX=20
-      - DB_POOL_MIN=5
-      - DB_POOL_ACQUIRE=60000
-      - DB_POOL_IDLE=10000
-      - NODE_OPTIONS=--max-old-space-size=1536
+      - NODE_ENV=${NODE_ENV:-production}
+      - APP_PORT=${APP_PORT:-8000}
+      - APP_ENV=${APP_ENV:-production}
+      - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
+      - DB_CONNECTION=${DB_CONNECTION:-mysql}
+      - DB_HOST=${DB_HOST:-db}
+      - DB_PORT=${DB_PORT:-3309}
+      - DB_DATABASE=${DB_DATABASE?DB_DATABASE is required}
+      - DB_USERNAME=${DB_USERNAME?DB_USERNAME is required}
+      - DB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}
+      - TIMEZONE=${TIMEZONE:-+08:00}
+      - LOGIN_TIMEOUT=${LOGIN_TIMEOUT:-43200}
+      - JWT_SECRET=${JWT_SECRET:-ujianq_secretq}
+      - DB_POOL_MAX=${DB_POOL_MAX:-20}
+      - DB_POOL_MIN=${DB_POOL_MIN:-5}
+      - DB_POOL_ACQUIRE=${DB_POOL_ACQUIRE:-60000}
+      - DB_POOL_IDLE=${DB_POOL_IDLE:-10000}
+      - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
     volumes:
       - .:/app
     networks:
@@ -50,6 +64,15 @@ services:
       - app_net
     depends_on:
       - db
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('net').connect(process.env.APP_PORT || 8000, '127.0.0.1').on('connect', ()=>process.exit(0)).on('error', ()=>process.exit(1))\" "]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     deploy:
       replicas: 4
       resources:
@@ -60,17 +83,25 @@ services:
           cpus: '1'
           memory: '300M'
   nginx:
-    image: bitnami/nginx:latest
+    image: nginx:latest
     restart: always
     ports:
-      - 8811:80
+      - "${NGINX_PORT:-8811}:${NGINX_LISTEN_PORT:-80}"
+    environment:
+      - NGINX_LISTEN_PORT=${NGINX_LISTEN_PORT:-80}
+      - APP_PORT=${APP_PORT:-8000}
+    command: ["/bin/sh", "-c", "rm -f /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'"]
     volumes:
-      - ./nginx.conf:/opt/bitnami/nginx/conf/server_blocks/ujianq.conf:ro
-      - ./fe:/app/fe
+      - ./nginx.conf:/etc/nginx/templates/ujianq.conf.template:ro
+      - ./fe:/app/fe:ro
     networks:
       - app_net
     depends_on:
       - app
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     deploy:
       resources:
         limits:
@@ -81,11 +112,12 @@ services:
           memory: '200M'
 
 volumes:
-  ujianq_db:
-    external: true
+  ujianq_mariadb_data:
 
 networks:
   db_net:
     driver: bridge
+    internal: true
   app_net:
     driver: bridge
+
