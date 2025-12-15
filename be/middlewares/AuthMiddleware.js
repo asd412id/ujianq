@@ -31,7 +31,8 @@ const clearAuthCookie = (res) => {
 };
 
 const extractToken = (req) => {
-  const raw = req.cookies._token || req.header('Authorization');
+  const authHeader = req.header('Authorization');
+  const raw = authHeader || req.cookies._token;
   if (!raw) return null;
   const value = String(raw).trim();
   if (value.toLowerCase().startsWith('bearer ')) {

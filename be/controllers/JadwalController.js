@@ -383,7 +383,7 @@ module.exports.getRuangsSearch = async (req, res) => {
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
                 [fn('count', col('username')), 'total_soal'],
-                [literal('count(jawaban)'), 'dikerja']
+                [literal("SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)"), 'dikerja']
               ]
             }
           ]
@@ -447,7 +447,7 @@ module.exports.monitor = async (req, res) => {
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
                 [fn('count', col('username')), 'total_soal'],
-                [literal('count(jawaban)'), 'dikerja']
+                [literal("SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)"), 'dikerja']
               ]
             }
           ]

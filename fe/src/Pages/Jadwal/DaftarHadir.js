@@ -154,7 +154,7 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
               </tr>
               <tr>
                 <td colSpan={2} className={'pt-1 ' + (process && 'pt-4')}>
-                  <table className='w-full'>
+                  <table className='w-full border-collapse'>
                     <thead>
                       <tr className='bg-gray-100'>
                         <th className={'border border-black ' + (process && 'pt-1 pb-5')}>NO.</th>
@@ -166,12 +166,13 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
                     </thead>
                     <tbody>
                       {data?.pesertas?.filter(e => { return e.text === ruang }).map((v, i) => {
+                        const ttdBase = 'border border-black p-2 align-top ' + (process && 'pt-1 pb-5');
                         return <tr key={i} className='break-inside-avoid-page'>
                           <td className={'border border-black p-2 px-1 max-w-0 text-center ' + (process && 'pt-1 pb-5')}>{i + 1}.</td>
                           <td className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>{v.username}</td>
                           <td className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>{v.name}</td>
-                          <td className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>{(i + 1) % 2 !== 0 ? (i + 1) + '.' : ''}</td>
-                          <td className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>{(i + 1) % 2 === 0 ? (i + 1) + '.' : ''}</td>
+                          <td className={ttdBase + ' border-r-0'}>{(i + 1) % 2 !== 0 ? (i + 1) + '.' : ''}</td>
+                          <td className={ttdBase + ' border-l-0'}>{(i + 1) % 2 === 0 ? (i + 1) + '.' : ''}</td>
                           <td className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}></td>
                         </tr>
                       })}

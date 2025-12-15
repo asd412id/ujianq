@@ -251,7 +251,7 @@ module.exports.resetLogin = async (req, res) => {
     if (String(peserta.sekolahId) !== String(req.user.sekolahId)) {
       return sendStatus(res, 406, 'Anda tidak memiliki akses');
     }
-    peserta.update({ token: null });
+    await peserta.update({ token: null });
     return sendStatus(res, 202, 'Data login ' + peserta.name + ' berhasil direset');
   } catch (error) {
     return sendStatus(res, 500, 'Gagal mengambil data: ' + error.message);

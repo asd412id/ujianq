@@ -193,9 +193,20 @@ export default function Penilaian() {
                       </Table.Cell>
                       <Table.Cell>
                         {v?.peserta_logins.length > 0 &&
-                          <div className="flex gap-1 flex-wrap">
-                            <Badge color={(v?.peserta_logins[0]?.peserta_tests[0]?.dikerja === v?.peserta_logins[0]?.peserta_tests[0]?.total_soal) ? 'info' : 'warning'}>{v?.peserta_logins[0]?.peserta_tests[0]?.dikerja ?? 0}/{v?.peserta_logins[0]?.peserta_tests[0]?.total_soal ?? 0}</Badge>
-                          </div>
+                          (() => {
+                            const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
+                            const dikerja = Number(stats?.dikerja) || 0;
+                            const total = Number(stats?.total_soal) || 0;
+                            const done = total > 0 ? Math.min(dikerja, total) : dikerja;
+                            const isComplete = total > 0 && done >= total;
+                            return (
+                              <div className="flex gap-1 flex-wrap">
+                                <Badge color={isComplete ? 'success' : 'warning'}>
+                                  {done}/{total}
+                                </Badge>
+                              </div>
+                            );
+                          })()
                         }
                       </Table.Cell>
                       <Table.Cell>

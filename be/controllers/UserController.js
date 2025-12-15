@@ -103,7 +103,8 @@ const loginProcess = async (req, res) => {
   }
 
   if (typeUser === 'peserta') {
-    if (datauser?.token !== null) {
+    const existingToken = datauser?.token == null ? '' : String(datauser.token).trim();
+    if (existingToken) {
       if (req.cookies._token) {
         clearAuthCookie(res);
       }
@@ -144,7 +145,7 @@ exports.UserLogin = async (req, res) => {
 }
 
 exports.UserLogout = async (req, res) => {
-  if (req.user.token) {
+  if (req.user?.token != null) {
     await req.user.update({ token: null });
   }
   if (req.cookies._token) {

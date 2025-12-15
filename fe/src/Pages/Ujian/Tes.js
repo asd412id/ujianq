@@ -36,6 +36,11 @@ export default function Tes() {
   const [isBackendReachable, setIsBackendReachable] = useState(true);
   const [uiOnline, setUiOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [uiBackendReachable, setUiBackendReachable] = useState(true);
+  const [assetPrefetch, setAssetPrefetch] = useState({ visible: false, requestId: null, status: null, total: 0, done: 0 });
+  const [assetPrefetchBlocking, setAssetPrefetchBlocking] = useState(false);
+  const [transitionBlocking, setTransitionBlocking] = useState({ visible: false, text: '' });
+  const assetPrefetchTimeoutRef = useRef(null);
+  const assetPrefetchHideRef = useRef(null);
   const uiOnlineTimerRef = useRef(null);
   const uiBackendTimerRef = useRef(null);
   const [timeUp, setTimeUp] = useState(false);
@@ -58,6 +63,29 @@ export default function Tes() {
       return null;
     }
   }, []);
+
+  const stableStringify = useCallback((value) => {
+    const t = typeof value;
+    if (value == null || t === 'number' || t === 'boolean') return String(value);
+    if (t === 'string') return JSON.stringify(value);
+    if (t !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) {
+      return `[${value.map((v) => stableStringify(v)).join(',')}]`;
+    }
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
+  }, []);
+
+  const isSameAnswerEntry = useCallback((a, b) => {
+    try {
+      if (!a || !b) return false;
+      if (String(a.type || '') !== String(b.type || '')) return false;
+      if (Number(a.num) !== Number(b.num)) return false;
+      return stableStringify(a.jawaban) === stableStringify(b.jawaban);
+    } catch (e) {
+      return false;
+    }
+  }, [stableStringify]);
 
   const backendOrigin = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -87,6 +115,50 @@ export default function Tes() {
     return urls;
   }, [backendOrigin]);
 
+  useEffect(() => {
+    try {
+      if (typeof navigator === 'undefined') return;
+      if (!('serviceWorker' in navigator)) return;
+
+      const onMessage = (event) => {
+        const data = event?.data;
+        if (!data || data.type !== 'CACHE_URLS_STATUS') return;
+
+        setAssetPrefetch((prev) => {
+          if (!prev?.requestId) return prev;
+          if (String(data.requestId || '') !== String(prev.requestId || '')) return prev;
+
+          const total = Number.isFinite(data.total) ? data.total : prev.total;
+          const done = Number.isFinite(data.done) ? data.done : prev.done;
+          const status = data.status || prev.status;
+          return { ...prev, visible: true, total, done, status };
+        });
+
+        if (data.status === 'done') {
+          if (assetPrefetchTimeoutRef.current) {
+            clearTimeout(assetPrefetchTimeoutRef.current);
+            assetPrefetchTimeoutRef.current = null;
+          }
+          if (assetPrefetchHideRef.current) {
+            clearTimeout(assetPrefetchHideRef.current);
+            assetPrefetchHideRef.current = null;
+          }
+          setAssetPrefetch((prev) => {
+            if (String(prev?.requestId || '') !== String(data.requestId || '')) return prev;
+            return { ...prev, visible: false };
+          });
+          setAssetPrefetchBlocking(false);
+        }
+      };
+
+      navigator.serviceWorker.addEventListener('message', onMessage);
+      return () => {
+        navigator.serviceWorker.removeEventListener('message', onMessage);
+      };
+    } catch (e) {
+    }
+  }, []);
+
   const prefetchExamImages = useCallback((ujian) => {
     try {
       if (typeof navigator === 'undefined') return;
@@ -107,9 +179,30 @@ export default function Tes() {
       const list = Array.from(urls);
       if (!list.length) return;
 
+      const requestId = `${ujian?.id || 'ujian'}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      setAssetPrefetch({ visible: true, requestId, status: 'start', total: list.length, done: 0 });
+      setAssetPrefetchBlocking(true);
+
+      if (assetPrefetchTimeoutRef.current) {
+        clearTimeout(assetPrefetchTimeoutRef.current);
+        assetPrefetchTimeoutRef.current = null;
+      }
+      if (assetPrefetchHideRef.current) {
+        clearTimeout(assetPrefetchHideRef.current);
+        assetPrefetchHideRef.current = null;
+      }
+      assetPrefetchTimeoutRef.current = setTimeout(() => {
+        assetPrefetchTimeoutRef.current = null;
+        setAssetPrefetch((prev) => {
+          if (String(prev?.requestId || '') !== String(requestId)) return prev;
+          return { ...prev, visible: false };
+        });
+        setAssetPrefetchBlocking(false);
+      }, 45000);
+
       navigator.serviceWorker.ready
         .then((reg) => {
-          reg?.active?.postMessage({ type: 'CACHE_URLS', urls: list });
+          reg?.active?.postMessage({ type: 'CACHE_URLS', urls: list, requestId });
         })
         .catch(() => {
         });
@@ -351,9 +444,11 @@ export default function Tes() {
 
   const getUjian = useCallback(async () => {
     try {
+      setTransitionBlocking({ visible: true, text: 'Memuat Ujian...' });
       const res = await axios.get('/ujian');
       setIsBackendReachable(true);
       if (Array.isArray(res.data?.datas)) {
+        setTransitionBlocking({ visible: false, text: '' });
         navigate('/ujian');
       } else {
         cacheExamSnapshot(res.data);
@@ -390,13 +485,16 @@ export default function Tes() {
         }
         const maxIdx = Math.max(0, (res.data?.peserta_tests?.length ?? 0) - 1);
         setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
+        setTransitionBlocking({ visible: false, text: '' });
         setIsLogin(true);
       }
     } catch (error) {
+      setTransitionBlocking({ visible: false, text: '' });
       if (!error?.response) {
         setIsBackendReachable(false);
         const ok = hydrateFromOfflineCache();
         if (ok) {
+          setTransitionBlocking({ visible: false, text: '' });
           setError('Kamu sedang offline. Ujian dibuka dari cache.');
           setTimeout(() => {
             setError(null);
@@ -636,6 +734,14 @@ export default function Tes() {
     return isSyncing ? 'Online • Mengirim...' : 'Online';
   }, [isSyncing, uiBackendReachable, uiOnline]);
 
+  const assetPrefetchProgress = useMemo(() => {
+    const total = Number(assetPrefetch?.total) || 0;
+    const doneRaw = Number(assetPrefetch?.done) || 0;
+    const done = Math.min(Math.max(0, doneRaw), total);
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    return { total, done, pct };
+  }, [assetPrefetch?.done, assetPrefetch?.total]);
+
   const unansweredNumbers = useMemo(() => {
     const tests = Array.isArray(dataUjian?.peserta_tests) ? dataUjian.peserta_tests : [];
     const missing = [];
@@ -704,16 +810,19 @@ export default function Tes() {
     try {
       await axios.put('/ujian/' + dataUjian.id, filter);
       setIsBackendReachable(true);
-      const f = {};
-      Object.keys(filter).forEach(k => {
-        f[k] = {
-          num: filter[k].num,
-          type: filter[k].type,
-          jawaban: filter[k].jawaban,
-          sent: true
-        }
+      setJawaban((prev) => {
+        const next = { ...(prev || {}) };
+        Object.keys(filter).forEach((k) => {
+          const current = prev?.[k];
+          const sentPayload = filter?.[k];
+          if (!current || !sentPayload) return;
+
+          if (isSameAnswerEntry(current, sentPayload)) {
+            next[k] = { ...current, sent: true };
+          }
+        });
+        return next;
       });
-      setJawaban({ ...jawaban, ...f });
     } catch (error) {
       const status = error?.response?.status;
       if (!error?.response || (typeof status === 'number' && status >= 500)) {
@@ -738,7 +847,7 @@ export default function Tes() {
       syncInFlightRef.current = false;
       setIsSyncing(false);
     }
-  }, [dataUjian?.id, isOnline, jawaban, navigate, setJawaban]);
+  }, [dataUjian?.id, isOnline, isSameAnswerEntry, jawaban, navigate, setJawaban]);
 
   useEffect(() => {
     updateAnswerRef.current = updateAnswer;
@@ -785,6 +894,14 @@ export default function Tes() {
 
   useEffect(() => {
     return () => {
+      if (assetPrefetchTimeoutRef.current) {
+        clearTimeout(assetPrefetchTimeoutRef.current);
+        assetPrefetchTimeoutRef.current = null;
+      }
+      if (assetPrefetchHideRef.current) {
+        clearTimeout(assetPrefetchHideRef.current);
+        assetPrefetchHideRef.current = null;
+      }
       if (syncRetryTimeoutRef.current) {
         clearTimeout(syncRetryTimeoutRef.current);
         syncRetryTimeoutRef.current = null;
@@ -950,25 +1067,30 @@ export default function Tes() {
 
   useEffect(() => {
     if (stopUjian) {
+      setTransitionBlocking({ visible: true, text: 'Menyelesaikan Ujian...' });
       if (endMs && Date.now() >= endMs) {
         setTimeUp(true);
         setTimeUpDialog(true);
         setStopUjian(false);
+        setTransitionBlocking({ visible: false, text: '' });
         return;
       }
       if (!isOnline) {
         setStopUjian(false);
         setError('Sedang offline. Pastikan online sebelum menyelesaikan ujian.');
+        setTransitionBlocking({ visible: false, text: '' });
         return;
       }
       if (!isBackendReachable) {
         setStopUjian(false);
         setError('Tidak dapat terhubung ke server. Coba lagi setelah jaringan/server membaik.');
+        setTransitionBlocking({ visible: false, text: '' });
         return;
       }
       if (pendingCount > 0) {
         setStopUjian(false);
         setError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
+        setTransitionBlocking({ visible: false, text: '' });
         return;
       }
       updateAnswer();
@@ -977,6 +1099,7 @@ export default function Tes() {
           setIsBackendReachable(true);
           clearLocalCache(dataUjian.id);
           setStopUjian(false);
+          setTransitionBlocking({ visible: false, text: '' });
           navigate('/ujian');
         }).catch(err => {
           if (!err?.response) {
@@ -984,6 +1107,7 @@ export default function Tes() {
           }
           setError('Gagal menghentikan ujian');
           setStopUjian(false);
+          setTransitionBlocking({ visible: false, text: '' });
         })
     }
   }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian, stopUjian, updateAnswer]);
@@ -993,151 +1117,210 @@ export default function Tes() {
       <AuthPeserta title={'Mengerjakan Soal: ' + (dataUjian ? dataUjian?.jadwal?.name : '...')} error={error}>
 
         <Modal
-          show={timeUpDialog}
+          show={transitionBlocking.visible}
           size='md'
           popup={true}
           onClose={() => {
-            setTimeUpDialog(true);
           }}
         >
           <Modal.Header />
           <Modal.Body>
             <div className='text-center'>
-              <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-amber-600 dark:text-amber-200' />
-              <h3 className='mb-2 text-lg font-semibold text-slate-900'>Waktu Ujian Habis</h3>
-              <p className='mb-4 text-sm text-slate-600'>
-                Jawaban kamu sudah tersimpan di perangkat.
-              </p>
-              <div className='mb-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200'>
-                {timeUpReasonText}
+              <div className='mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-50 ring-1 ring-slate-200'>
+                <span className='h-6 w-6 animate-spin rounded-full border-[3px] border-slate-700 border-t-transparent' />
               </div>
-              <div className='flex flex-col justify-center gap-2 sm:flex-row'>
-                <Button
-                  color='gray'
-                  onClick={() => {
-                    manualSync();
-                  }}
-                  disabled={!isOnline || pendingCount === 0 || isSyncing}
-                >
-                  Kirim Jawaban
-                </Button>
-                <Button
-                  color='success'
-                  onClick={() => {
-                    finalizeUjian();
-                  }}
-                  disabled={!isOnline || !isBackendReachable || pendingCount > 0 || isSyncing}
-                >
-                  Selesaikan
-                </Button>
+              <h3 className='mb-2 text-lg font-semibold text-slate-900'>{transitionBlocking.text || 'Memproses...'}</h3>
+              <div className='mt-2 text-xs font-medium text-slate-500'>
+                Tunggu sebentar.
               </div>
             </div>
           </Modal.Body>
         </Modal>
-
-        <TestConfirmationModal
-          open={openDialog}
-          onClose={() => setOpenDialog(false)}
-          onSubmit={() => {
-            setStopUjian(true);
-          }}
-          onError={() => window.location.reload()}
-          confirmText='Ya, Selesai'
-          cancelText='Lanjutkan'
-          confirmColor='failure'
-          icon={HiOutlineExclamationCircle}
-          iconClassName='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200'
-        >
-          <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
-          <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
-          {unansweredNumbers.length > 0 && (
-            <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-xs font-semibold text-amber-800 ring-1 ring-amber-200'>
-              Masih ada {unansweredNumbers.length} soal belum dijawab. Cek kembali nomor:
-              <div className='mt-1 break-words font-bold text-amber-900'>
-                {unansweredNumbersText}
-              </div>
-            </div>
-          )}
-        </TestConfirmationModal>
 
         <Modal
-          show={leaveGuard.open}
+          show={assetPrefetchBlocking}
           size='md'
           popup={true}
           onClose={() => {
-            setLeaveGuard((p) => ({ ...p, open: false }));
           }}
         >
           <Modal.Header />
           <Modal.Body>
             <div className='text-center'>
-              <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200' />
-              <h3 className='mb-2 text-lg font-semibold text-slate-900'>Peringatan Kunci Halaman</h3>
-              <p className='mb-4 text-sm text-slate-600'>
-                {leaveGuard.reason || 'Kamu mencoba meninggalkan halaman ujian.'}
-              </p>
-              <div className='mb-5 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700'>
-                Ujian akan diakhiri otomatis dalam {leaveGuard.secondsLeft} detik.
+              <div className='mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 ring-1 ring-sky-200'>
+                <span className='h-6 w-6 animate-spin rounded-full border-[3px] border-sky-600 border-t-transparent' />
               </div>
-              <div className='flex justify-center gap-2'>
-                <Button
-                  color='gray'
-                  onClick={() => {
-                    clearLeaveGuard();
-                  }}
-                >
-                  Tetap di Halaman
-                </Button>
-                <Button
-                  color='failure'
-                  onClick={() => {
-                    forceStopNow();
-                  }}
-                >
-                  Keluar & Akhiri
-                </Button>
+              <h3 className='mb-2 text-lg font-semibold text-slate-900'>Menyiapkan Soal</h3>
+              <div className='mb-4 text-sm font-semibold text-slate-600 tabular-nums'>
+                {assetPrefetchProgress.done}/{assetPrefetchProgress.total}
+                <span className='ml-2 text-sky-700'>{assetPrefetchProgress.pct}%</span>
+              </div>
+              <div className='h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200'>
+                <div
+                  className='h-full rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-500 transition-[width] duration-300'
+                  style={{ width: `${assetPrefetchProgress.pct}%` }}
+                />
+              </div>
+              <div className='mt-4 text-xs font-medium text-slate-500'>
+                Tunggu sebentar, soal sedang dipersiapkan.
               </div>
             </div>
           </Modal.Body>
         </Modal>
 
-        <div className="flex w-full flex-col gap-3">
-          <div className='rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm shadow-slate-900/5 backdrop-blur'>
-            <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-              <div className='min-w-0'>
-                <div className='text-sm font-semibold text-sky-700'>Semangat mengerjakan!</div>
-                <div className='mt-0.5 truncate text-lg font-bold tracking-tight text-slate-900'>{dataUjian?.jadwal?.name}</div>
-                <div className='mt-1 text-xs font-medium text-slate-500'>Fokus, kerjakan satu per satu. Kamu pasti bisa.</div>
+        {!assetPrefetchBlocking && (
+          <>
+            <Modal
+              show={timeUpDialog}
+              size='md'
+              popup={true}
+              onClose={() => {
+                setTimeUpDialog(true);
+              }}
+            >
+              <Modal.Header />
+              <Modal.Body>
+                <div className='text-center'>
+                  <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-amber-600 dark:text-amber-200' />
+                  <h3 className='mb-2 text-lg font-semibold text-slate-900'>Waktu Ujian Habis</h3>
+                  <p className='mb-4 text-sm text-slate-600'>
+                    Jawaban kamu sudah tersimpan di perangkat.
+                  </p>
+                  <div className='mb-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200'>
+                    {timeUpReasonText}
+                  </div>
+                  <div className='flex flex-col justify-center gap-2 sm:flex-row'>
+                    <Button
+                      color='gray'
+                      onClick={() => {
+                        manualSync();
+                      }}
+                      disabled={!isOnline || pendingCount === 0 || isSyncing}
+                    >
+                      Kirim Jawaban
+                    </Button>
+                    <Button
+                      color='success'
+                      onClick={async () => {
+                        setTransitionBlocking({ visible: true, text: 'Menyelesaikan Ujian...' });
+                        const ok = await finalizeUjian();
+                        if (!ok) {
+                          setTransitionBlocking({ visible: false, text: '' });
+                        }
+                      }}
+                      disabled={!isOnline || !isBackendReachable || pendingCount > 0 || isSyncing}
+                    >
+                      Selesaikan
+                    </Button>
+                  </div>
+                </div>
+              </Modal.Body>
+            </Modal>
+
+            <TestConfirmationModal
+              open={openDialog}
+              onClose={() => setOpenDialog(false)}
+              onSubmit={() => {
+                setTransitionBlocking({ visible: true, text: 'Menyelesaikan Ujian...' });
+                setStopUjian(true);
+              }}
+              onError={() => window.location.reload()}
+              confirmText='Ya, Selesai'
+              cancelText='Lanjutkan'
+              confirmColor='failure'
+              icon={HiOutlineExclamationCircle}
+              iconClassName='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200'
+            >
+              <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
+              <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+              {unansweredNumbers.length > 0 && (
+                <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-xs font-semibold text-amber-800 ring-1 ring-amber-200'>
+                  Masih ada {unansweredNumbers.length} soal belum dijawab. Cek kembali nomor:
+                  <div className='mt-1 break-words font-bold text-amber-900'>
+                    {unansweredNumbersText}
+                  </div>
+                </div>
+              )}
+            </TestConfirmationModal>
+
+            <Modal
+              show={leaveGuard.open}
+              size='md'
+              popup={true}
+              onClose={() => {
+                setLeaveGuard((p) => ({ ...p, open: false }));
+              }}
+            >
+              <Modal.Header />
+              <Modal.Body>
+                <div className='text-center'>
+                  <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200' />
+                  <h3 className='mb-2 text-lg font-semibold text-slate-900'>Peringatan Kunci Halaman</h3>
+                  <p className='mb-4 text-sm text-slate-600'>
+                    {leaveGuard.reason || 'Kamu mencoba meninggalkan halaman ujian.'}
+                  </p>
+                  <div className='mb-5 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700'>
+                    Ujian akan diakhiri otomatis dalam {leaveGuard.secondsLeft} detik.
+                  </div>
+                  <div className='flex justify-center gap-2'>
+                    <Button
+                      color='gray'
+                      onClick={() => {
+                        clearLeaveGuard();
+                      }}
+                    >
+                      Tetap di Halaman
+                    </Button>
+                    <Button
+                      color='failure'
+                      onClick={() => {
+                        forceStopNow();
+                      }}
+                    >
+                      Keluar & Akhiri
+                    </Button>
+                  </div>
+                </div>
+              </Modal.Body>
+            </Modal>
+
+            <div className="flex w-full flex-col gap-3">
+              <div className='rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm shadow-slate-900/5 backdrop-blur'>
+                <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+                  <div className='min-w-0'>
+                    <div className='text-sm font-semibold text-sky-700'>Semangat mengerjakan!</div>
+                    <div className='mt-0.5 truncate text-lg font-bold tracking-tight text-slate-900'>{dataUjian?.jadwal?.name}</div>
+                    <div className='mt-1 text-xs font-medium text-slate-500'>Fokus, kerjakan satu per satu. Kamu pasti bisa.</div>
+                  </div>
+                  <div className='flex flex-col items-stretch gap-2 sm:items-end'>
+                    <div className='inline-flex items-center justify-between gap-3 rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200'>
+                      <span>Soal</span>
+                      <span className='text-sky-700'>{number + 1} / {dataUjian?.peserta_tests?.length ?? 0}</span>
+                    </div>
+                    <div className='flex items-center gap-2 rounded-xl bg-white/60 px-3 py-2 ring-1 ring-slate-200 sm:justify-end overflow-x-auto'>
+                      <span className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap ${!uiOnline ? 'bg-rose-50 text-rose-700 ring-rose-200' : (!uiBackendReachable ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200')}`}>
+                        {uiStatusText}{pendingCount > 0 ? ` • Pending ${pendingCount}` : ''}
+                      </span>
+                      <Button
+                        color='gray'
+                        className='shrink-0 !h-7 !py-0.5 !px-2 !text-[11px]'
+                        onClick={manualSync}
+                        disabled={!isOnline || pendingCount === 0 || isSyncing}
+                      >
+                        Kirim
+                      </Button>
+                    </div>
+                    <div className='h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200 sm:w-56'>
+                      <div
+                        className='h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-[width] duration-300'
+                        style={{
+                          width: `${((number + 1) / Math.max(1, (dataUjian?.peserta_tests?.length ?? 0))) * 100}%`
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className='flex flex-col items-stretch gap-2 sm:items-end'>
-                <div className='inline-flex items-center justify-between gap-3 rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200'>
-                  <span>Soal</span>
-                  <span className='text-sky-700'>{number + 1} / {dataUjian?.peserta_tests?.length ?? 0}</span>
-                </div>
-                <div className='flex items-center gap-2 rounded-xl bg-white/60 px-3 py-2 ring-1 ring-slate-200 sm:justify-end overflow-x-auto'>
-                  <span className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap ${!uiOnline ? 'bg-rose-50 text-rose-700 ring-rose-200' : (!uiBackendReachable ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200')}`}>
-                    {uiStatusText}{pendingCount > 0 ? ` • Pending ${pendingCount}` : ''}
-                  </span>
-                  <Button
-                    color='gray'
-                    className='shrink-0 !h-7 !py-0.5 !px-2 !text-[11px]'
-                    onClick={manualSync}
-                    disabled={!isOnline || pendingCount === 0 || isSyncing}
-                  >
-                    Kirim
-                  </Button>
-                </div>
-                <div className='h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200 sm:w-56'>
-                  <div
-                    className='h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-[width] duration-300'
-                    style={{
-                      width: `${((number + 1) / Math.max(1, (dataUjian?.peserta_tests?.length ?? 0))) * 100}%`
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
 
           <Card className='ck-content rounded-2xl border border-slate-200/70 bg-white/70 shadow-sm shadow-slate-900/5'>
             <div className="flex flex-col items-start">
@@ -1158,7 +1341,7 @@ export default function Tes() {
                         answer: e.target.value
                       }
                     };
-                    setJawaban({ ...jawaban, ...jawab });
+                    setJawaban((prev) => ({ ...(prev || {}), ...jawab }));
                   }} />
                   : soal.type === 'U' ?
                     <Textarea key={soal.id} disabled={timeUp} rows={5} placeholder='Masukkan jawaban disini' value={jawaban?.[soal.id]?.jawaban?.answer ?? ''} onChange={(e) => {
@@ -1172,7 +1355,7 @@ export default function Tes() {
                           answer: e.target.value
                         }
                       };
-                      setJawaban({ ...jawaban, ...jawab });
+                      setJawaban((prev) => ({ ...(prev || {}), ...jawab }));
                     }} />
                     : soal.type === 'PG' ?
                       <div className="flex flex-col gap-1">
@@ -1193,7 +1376,7 @@ export default function Tes() {
                                   corrects: crts
                                 }
                               };
-                              setJawaban({ ...jawaban, ...jawab });
+                              setJawaban((prev) => ({ ...(prev || {}), ...jawab }));
                             }} />
                             <SafeHtml html={v.text} />
                           </label>
@@ -1204,18 +1387,24 @@ export default function Tes() {
                             return <label key={v.key} className={`flex gap-2 items-start`}>
                               <Checkbox className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
                                 if (timeUp) return;
-                                const jawab = {};
-                                crts[v.key] = e.target.checked;
-                                setCrts({ ...crts });
-                                jawab[soal.id] = {
-                                  num: number,
-                                  type: soal.type,
-                                  sent: false,
-                                  jawaban: {
-                                    corrects: crts
-                                  }
-                                };
-                                setJawaban({ ...jawaban, ...jawab });
+                                const checked = Boolean(e.target.checked);
+                                setCrts((prev) => ({ ...(prev || {}), [v.key]: checked }));
+                                setJawaban((prev) => {
+                                  const prevEntry = prev?.[soal.id];
+                                  const prevCorrects = prevEntry?.jawaban?.corrects && typeof prevEntry.jawaban.corrects === 'object' ? prevEntry.jawaban.corrects : {};
+                                  const nextCorrects = { ...prevCorrects, [v.key]: checked };
+                                  return {
+                                    ...(prev || {}),
+                                    [soal.id]: {
+                                      num: number,
+                                      type: soal.type,
+                                      sent: false,
+                                      jawaban: {
+                                        corrects: nextCorrects
+                                      }
+                                    }
+                                  };
+                                });
                               }} />
                               <SafeHtml html={v.text} />
                             </label>
@@ -1248,19 +1437,24 @@ export default function Tes() {
                                       <div className='flex justify-center'>
                                         <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
                                           if (timeUp) return;
-                                          const jawab = {};
-                                          jawab[soal.id] = {
-                                            num: number,
-                                            type: soal.type,
-                                            sent: false,
-                                            jawaban: {
-                                              corrects: {
-                                                ...jawaban[soal.id]?.jawaban?.corrects,
-                                                [v.key]: true
+                                          setJawaban((prev) => {
+                                            const prevEntry = prev?.[soal.id];
+                                            const prevCorrects = prevEntry?.jawaban?.corrects && typeof prevEntry.jawaban.corrects === 'object' ? prevEntry.jawaban.corrects : {};
+                                            return {
+                                              ...(prev || {}),
+                                              [soal.id]: {
+                                                num: number,
+                                                type: soal.type,
+                                                sent: false,
+                                                jawaban: {
+                                                  corrects: {
+                                                    ...prevCorrects,
+                                                    [v.key]: true
+                                                  }
+                                                }
                                               }
-                                            }
-                                          };
-                                          setJawaban({ ...jawaban, ...jawab });
+                                            };
+                                          });
                                         }} />
                                       </div>
                                     </td>
@@ -1268,19 +1462,24 @@ export default function Tes() {
                                       <div className='flex justify-center'>
                                         <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === false} onChange={e => {
                                           if (timeUp) return;
-                                          const jawab = {};
-                                          jawab[soal.id] = {
-                                            num: number,
-                                            type: soal.type,
-                                            sent: false,
-                                            jawaban: {
-                                              corrects: {
-                                                ...jawaban[soal.id]?.jawaban?.corrects,
-                                                [v.key]: false
+                                          setJawaban((prev) => {
+                                            const prevEntry = prev?.[soal.id];
+                                            const prevCorrects = prevEntry?.jawaban?.corrects && typeof prevEntry.jawaban.corrects === 'object' ? prevEntry.jawaban.corrects : {};
+                                            return {
+                                              ...(prev || {}),
+                                              [soal.id]: {
+                                                num: number,
+                                                type: soal.type,
+                                                sent: false,
+                                                jawaban: {
+                                                  corrects: {
+                                                    ...prevCorrects,
+                                                    [v.key]: false
+                                                  }
+                                                }
                                               }
-                                            }
-                                          };
-                                          setJawaban({ ...jawaban, ...jawab });
+                                            };
+                                          });
                                         }} />
                                       </div>
                                     </td>
@@ -1306,19 +1505,25 @@ export default function Tes() {
                                             <SafeHtml className="bg-blue-50 p-2 rounded shadow" html={v.text} />
                                             <span id={`opt-${v.key}`} className={`cursor-pointer ` + (v.key === ready && 'ring-2 rounded-full ring-yellow-300 bg-yellow-200')} onClick={() => {
                                               if (timeUp) return;
-                                              const jawab = {};
-                                              crts[v.key] = null;
-                                              setCrts({ ...crts });
-                                              setReady(v.key);
-                                              jawab[soal.id] = {
-                                                num: number,
-                                                type: soal.type,
-                                                sent: false,
-                                                jawaban: {
-                                                  corrects: crts
-                                                }
-                                              };
-                                              setJawaban({ ...jawaban, ...jawab });
+                                              const optionKey = v.key;
+                                              setCrts((prev) => ({ ...(prev || {}), [optionKey]: null }));
+                                              setReady(optionKey);
+                                              setJawaban((prev) => {
+                                                const prevEntry = prev?.[soal.id];
+                                                const prevCorrects = prevEntry?.jawaban?.corrects && typeof prevEntry.jawaban.corrects === 'object' ? prevEntry.jawaban.corrects : {};
+                                                const nextCorrects = { ...prevCorrects, [optionKey]: null };
+                                                return {
+                                                  ...(prev || {}),
+                                                  [soal.id]: {
+                                                    num: number,
+                                                    type: soal.type,
+                                                    sent: false,
+                                                    jawaban: {
+                                                      corrects: nextCorrects
+                                                    }
+                                                  }
+                                                };
+                                              });
                                             }}>
                                               <TbCircleDot className='w-7 h-7 text-blue-700' />
                                             </span>
@@ -1333,19 +1538,26 @@ export default function Tes() {
                                             <span id={`rel-${v.key}`} className='cursor-pointer' onClick={() => {
                                               if (timeUp) return;
                                               if (ready !== null) {
-                                                const jawab = {};
-                                                crts[ready] = v.key;
-                                                setCrts({ ...crts });
+                                                const leftKey = ready;
+                                                const rightKey = v.key;
+                                                setCrts((prev) => ({ ...(prev || {}), [leftKey]: rightKey }));
                                                 setReady(null);
-                                                jawab[soal.id] = {
-                                                  num: number,
-                                                  type: soal.type,
-                                                  sent: false,
-                                                  jawaban: {
-                                                    corrects: crts
-                                                  }
-                                                };
-                                                setJawaban({ ...jawaban, ...jawab });
+                                                setJawaban((prev) => {
+                                                  const prevEntry = prev?.[soal.id];
+                                                  const prevCorrects = prevEntry?.jawaban?.corrects && typeof prevEntry.jawaban.corrects === 'object' ? prevEntry.jawaban.corrects : {};
+                                                  const nextCorrects = { ...prevCorrects, [leftKey]: rightKey };
+                                                  return {
+                                                    ...(prev || {}),
+                                                    [soal.id]: {
+                                                      num: number,
+                                                      type: soal.type,
+                                                      sent: false,
+                                                      jawaban: {
+                                                        corrects: nextCorrects
+                                                      }
+                                                    }
+                                                  };
+                                                });
                                               }
                                             }}>
                                               <TbCircleDot className='w-7 h-7 text-red-700' />
@@ -1410,7 +1622,23 @@ export default function Tes() {
             </Button>
           </div>
         </div>
+          </>
+        )}
       </AuthPeserta>
     )
   }
+
+  return (
+    <AuthPeserta title={'Memuat Ujian...'} error={error}>
+      <div className='flex min-h-[50vh] w-full items-center justify-center'>
+        <div className='text-center'>
+          <div className='mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-50 ring-1 ring-slate-200'>
+            <span className='h-6 w-6 animate-spin rounded-full border-[3px] border-slate-700 border-t-transparent' />
+          </div>
+          <h3 className='mb-1 text-base font-semibold text-slate-900'>{transitionBlocking.text || 'Menyiapkan Ujian...'}</h3>
+          <div className='text-xs font-medium text-slate-500'>Tunggu sebentar.</div>
+        </div>
+      </div>
+    </AuthPeserta>
+  );
 }

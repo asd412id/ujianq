@@ -69,9 +69,40 @@ self.addEventListener('message', (event) => {
   const urls = Array.isArray(data.urls) ? data.urls : [];
   if (!urls.length) return;
 
+  const requestId = data.requestId;
+  const client = event?.source;
+
+  const notify = (payload) => {
+    try {
+      if (!requestId) return;
+      if (client && typeof client.postMessage === 'function') {
+        client.postMessage(payload);
+        return;
+      }
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clients) => {
+          clients.forEach((c) => {
+            try {
+              c.postMessage(payload);
+            } catch (e) {
+            }
+          });
+        })
+        .catch(() => {
+        });
+    } catch (e) {
+    }
+  };
+
   event.waitUntil(
     (async () => {
       const cache = await caches.open(IMG_CACHE);
+      const total = urls.length;
+      let done = 0;
+
+      notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'start', total, done });
+
       await Promise.all(
         urls.map(async (u) => {
           try {
@@ -83,9 +114,14 @@ self.addEventListener('message', (event) => {
             if (!res) return;
             await cachePutSafe(cache, req, res.clone());
           } catch (e) {
+          } finally {
+            done += 1;
+            notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'progress', total, done });
           }
         })
       );
+
+      notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'done', total, done });
     })()
   );
 });
