@@ -1,4 +1,4 @@
-import { Button, Modal } from 'flowbite-react';
+import { Button, Modal, Spinner } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -14,6 +14,7 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
   const [data, setData] = useState(null);
   const userData = useRecoilValue(userDataAtom);
   const [process, setProcess] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [ruangs, setRuangs] = useState([]);
   const [ruang, setRuang] = useState('');
   const [datas, setDatas] = useState([]);
@@ -22,6 +23,10 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
   useEffect(() => {
     setShow(open);
     setData(jadwal);
+    if (!open) {
+      setDatas([]);
+      setFetching(false);
+    }
     const r = [];
     jadwal.pesertas?.forEach((v) => {
       if (!r.includes(v.text)) {
@@ -35,20 +40,21 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
   }, [jadwal, open]);
 
   const getPesertas = useCallback(async () => {
-    setProcess(true);
+    setFetching(true);
+    setDatas([]);
     try {
-      const res = await axios.get(`/nilais/${jadwal.id}/${ruang}`);
+      const res = await axios.get(`/nilais/${jadwal?.id}/${ruang}`);
       setDatas(res.data);
-      setProcess(false);
     } catch (error) {
       console.log(error?.response?.data?.message ?? error.message);
-      setProcess(false);
+    } finally {
+      setFetching(false);
     }
   }, [jadwal?.id, ruang]);
 
   useEffect(() => {
-    if (ruang !== '' && jadwal?.id) getPesertas();
-  }, [getPesertas, jadwal?.id, ruang]);
+    if (show && ruang !== '' && jadwal?.id) getPesertas();
+  }, [getPesertas, jadwal?.id, ruang, show]);
 
   const downloadPdf = () => {
     setProcess(true);
@@ -145,6 +151,11 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
         Daftar Nilai {data?.name}{ruang ? ' (' + ruang + ')' : ''}
       </Modal.Header>
       <Modal.Body>
+        {fetching && (
+          <div className="flex justify-center py-10">
+            <Spinner size="xl" />
+          </div>
+        )}
         <div className="flex flex-col gap-5">
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
@@ -152,9 +163,9 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
                 setRuang(e.id);
               }} />
             </div>
-            <Button size='sm' onClick={() => downloadPdf()} disabled={process} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
-            <Button size='sm' onClick={() => downloadExcel()} disabled={process} className='flex items-center' color={'gray'}><BsFileExcel className='w-4 h-4 text-green-600 mr-1' /> Download Excel</Button>
-            <Button size='sm' onClick={() => printData()} disabled={process} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+            <Button size='sm' onClick={() => downloadPdf()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
+            <Button size='sm' onClick={() => downloadExcel()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsFileExcel className='w-4 h-4 text-green-600 mr-1' /> Download Excel</Button>
+            <Button size='sm' onClick={() => printData()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
           </div>
           <table ref={pdf} className='w-full' style={{ lineHeight: '0.95em' }}>
             <tbody>

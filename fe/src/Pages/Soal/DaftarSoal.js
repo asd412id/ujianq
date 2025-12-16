@@ -1,4 +1,4 @@
-import { Badge, Button, Modal, Table } from 'flowbite-react';
+import { Badge, Button, Modal, Spinner, Table } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -22,28 +22,37 @@ export default function DaftarSoal({ data, open, onClose }) {
   const userData = useRecoilValue(userDataAtom);
   const [process, setProcess] = useState(false);
   const [print, setPrint] = useState(false);
+  const [loading, setLoading] = useState(false);
   const pdf = useRef(null);
   const intervalRef = useRef(null);
   const updateXarrow = useXarrow();
 
   useEffect(() => {
     setShow(open);
+    if (!open) {
+      setSoal(null);
+      setLoading(false);
+    }
   }, [open, data]);
 
   const getSoal = useCallback(async () => {
     try {
+      setLoading(true);
       const res = await axios.get(`/soals/${data.soalKategoryId}/${data.id}`);
       setSoal(res.data);
     } catch (error) {
       console.log(error.response.data.message);
+    } finally {
+      setLoading(false);
     }
   }, [data?.id, data?.soalKategoryId]);
 
   useEffect(() => {
-    if (data !== null) {
+    if (show && data !== null) {
+      setSoal(null);
       getSoal();
     }
-  }, [data, getSoal]);
+  }, [show, data, getSoal]);
 
   useEffect(() => {
     const hasJD = (soal?.soal_items?.some(v => v.type === 'JD')) ?? false;
@@ -120,11 +129,17 @@ export default function DaftarSoal({ data, open, onClose }) {
         Soal {data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')}
       </Modal.Header>
       <Modal.Body>
-        <div className="flex flex-col gap-5 !w-full">
-          <div className="flex justify-center gap-2 items-center">
-            <Button size='sm' onClick={() => downloadPdf()} disabled={process} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
-            <Button size='sm' onClick={() => printData()} disabled={process} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+        {loading && (
+          <div className="flex justify-center py-10">
+            <Spinner size="xl" />
           </div>
+        )}
+        {!loading && (
+          <div className="flex flex-col gap-5 !w-full">
+            <div className="flex justify-center gap-2 items-center">
+              <Button size='sm' onClick={() => downloadPdf()} disabled={process || loading} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
+              <Button size='sm' onClick={() => printData()} disabled={process || loading} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+            </div>
           <table ref={pdf} className='!w-full' style={{ lineHeight: '0.95em' }}>
             <tbody>
               {userData.sekolah?.opt?.kop &&
@@ -329,7 +344,8 @@ export default function DaftarSoal({ data, open, onClose }) {
               </tr>
             </tbody>
           </table>
-        </div>
+          </div>
+        )}
       </Modal.Body>
       <Modal.Footer className='px-3 py-2 justify-end'>
         <Button color='gray' onClick={onClose}>Tutup</Button>

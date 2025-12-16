@@ -20,6 +20,14 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
 
   useEffect(() => {
     setShow(open);
+    if (!open) {
+      setData(null);
+      setRuangs([]);
+      setRuang('');
+      setPengawas(1);
+      setCountPengawas([1]);
+      return;
+    }
     setData(jadwal);
     const r = [];
     jadwal.pesertas?.forEach((v) => {
@@ -33,7 +41,7 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
     }
     setPengawas(1);
     setCountPengawas([1]);
-  }, [jadwal, open]);
+  }, [open]);
 
   const downloadPdf = () => {
     setProcess(true);

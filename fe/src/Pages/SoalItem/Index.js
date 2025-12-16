@@ -34,6 +34,7 @@ export default function Index() {
   const [view, setView] = useState({
     show: false,
     data: {},
+    loading: false,
   })
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
@@ -411,10 +412,9 @@ export default function Index() {
       <View
         open={view.show}
         data={view.data}
+        loading={view.loading}
         onClose={() => {
-          view.show = false;
-          view.data = {};
-          setView({ ...view });
+          setView({ show: false, data: {}, loading: false });
         }}
       />
 
@@ -514,10 +514,12 @@ export default function Index() {
                           <Button className='py-1 px-0' pill={true} size={`xs`} color='info' title='Tampilkan Soal' onClick={async () => {
                             if (status.disabled) return;
                             setStatus((s) => ({ ...s, disabled: true }));
+                            setView({ show: true, data: {}, loading: true });
                             try {
                               const full = await getSoalItem(v.id);
-                              setView({ show: true, data: full });
+                              setView({ show: true, data: full, loading: false });
                             } catch (e) {
+                              setView({ show: false, data: {}, loading: false });
                               errorResponse(e);
                             } finally {
                               setStatus((s) => ({ ...s, disabled: false }));
