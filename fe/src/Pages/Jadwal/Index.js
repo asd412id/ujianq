@@ -261,7 +261,7 @@ export default function Index() {
         </div>
         <div className="relative">
           <TableCard
-            loading={!status.loaded || loading}
+            loading={!status.loaded}
             empty={!datas?.datas?.length}
             emptyTitle='Belum ada jadwal ujian'
             emptyDescription='Tambahkan jadwal untuk mulai menyelenggarakan ujian.'

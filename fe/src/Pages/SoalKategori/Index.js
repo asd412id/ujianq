@@ -171,7 +171,7 @@ export default function Index() {
           </div>
         </div>
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!datas?.datas?.length}
           emptyTitle='Belum ada kategori soal'
           emptyDescription='Buat kategori terlebih dahulu sebelum menambahkan soal.'

@@ -196,7 +196,7 @@ export default function Index() {
         </div>
 
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!(Array.isArray(datas?.datas) && datas.datas.length)}
           emptyTitle='Belum ada user'
           emptyDescription='Data user belum tersedia atau pencarian tidak menemukan hasil.'

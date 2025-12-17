@@ -188,7 +188,7 @@ export default function Index() {
         </div>
 
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!datas?.datas?.length}
           emptyTitle='Belum ada sekolah'
           emptyDescription='Silakan tambahkan sekolah baru atau ubah pencarian.'

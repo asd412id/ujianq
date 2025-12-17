@@ -166,7 +166,7 @@ export default function Index() {
         </div>
 
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!datas?.datas?.length}
           emptyTitle='Belum ada penilai'
           emptyDescription='Tambahkan penilai untuk mulai mengelola ujian.'

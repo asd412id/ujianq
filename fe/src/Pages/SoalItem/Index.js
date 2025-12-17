@@ -464,7 +464,7 @@ export default function Index() {
         </div>
 
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!datas?.datas?.length}
           emptyTitle='Belum ada item soal'
           emptyDescription='Tambahkan pertanyaan pada soal ini untuk mulai digunakan di ujian.'

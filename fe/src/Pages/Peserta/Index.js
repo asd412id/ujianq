@@ -361,7 +361,7 @@ export default function Index() {
         </div>
 
         <TableCard
-          loading={!status.loaded || loading}
+          loading={!status.loaded}
           empty={!datas?.datas?.length}
           emptyTitle='Belum ada peserta'
           emptyDescription='Tambahkan peserta baru atau impor dari Excel.'
