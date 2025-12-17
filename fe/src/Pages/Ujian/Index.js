@@ -297,6 +297,7 @@ export default function Index() {
                     dataLength={dataLogin?.datas?.length ?? 0}
                     next={fetchMore}
                     hasMore={(Array.isArray(dataLogin?.datas) ? dataLogin.datas.length : 0) < (Number(dataLogin?.totalItems) || 0)}
+                    scrollableTarget='app-scroll-container'
                     className='mt-4 w-full grid grid-cols-1 gap-2 sm:grid-cols-2'
                     loader={null}
                   >

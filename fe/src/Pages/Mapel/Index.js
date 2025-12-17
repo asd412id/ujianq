@@ -172,6 +172,7 @@ export default function Index() {
             dataLength={Array.isArray(datas?.datas) ? datas.datas.length : 0}
             next={fetchMore}
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
+            scrollableTarget='app-scroll-container'
             className='w-full'
             loader={<div className='flex justify-center p-3'><Spinner /></div>}
           >

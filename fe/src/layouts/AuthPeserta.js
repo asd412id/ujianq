@@ -81,7 +81,7 @@ export default function AuthPeserta({ title, children, success = null, error = n
             />
           )}
           <SidebarMenu />
-          <main className={'w-full overflow-y-auto pt-20 transition-[padding] duration-200 ease-out ' + (sidebarToggle ? 'md:pl-72' : 'md:pl-0')}>
+          <main id='app-scroll-container' className={'w-full overflow-y-auto pt-20 transition-[padding] duration-200 ease-out ' + (sidebarToggle ? 'md:pl-72' : 'md:pl-0')}>
             <div className='px-4 sm:px-6 lg:px-10 py-6 flex flex-col gap-6'>
               <div className="relative">{children}</div>
             </div>
