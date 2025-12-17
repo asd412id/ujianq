@@ -8,165 +8,6 @@ import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import SearchSelect from '../../components/SearchSelect';
 import { prepareHtml2PdfElement } from '../../utils/Helpers';
 
- const getPdfPageHeightPx = (sourceWidthPx, opt) => {
-   const fmt = opt?.jsPDF?.format;
-   const margin = Number(opt?.margin ?? 0);
-   const pageWmm = Array.isArray(fmt) ? Number(fmt[0]) : 210;
-   const pageHmm = Array.isArray(fmt) ? Number(fmt[1]) : 297;
-   const innerWmm = Math.max(1, pageWmm - (margin * 2));
-   const innerHmm = Math.max(1, pageHmm - (margin * 2));
-   return sourceWidthPx * (innerHmm / innerWmm);
- };
-
- const buildPagedPdfSource = (rootTable, opt) => {
-   if (!rootTable) return null;
-
-   const rootTbody = rootTable.querySelector(':scope > tbody');
-   if (!rootTbody) return null;
-
-   const rootRows = Array.from(rootTbody.children || []);
-   const pesertaRow = rootRows.find((tr) => tr.querySelector('table.border-collapse thead'));
-   if (!pesertaRow) return null;
-
-   const pesertaTable = pesertaRow.querySelector('table.border-collapse');
-   const pesertaTbody = pesertaTable?.querySelector('tbody');
-   const pesertaTrs = Array.from(pesertaTbody?.children || []);
-   if (!pesertaTrs.length) return null;
-
-   const pesertaRowIndex = rootRows.indexOf(pesertaRow);
-   const headerRows = rootRows.slice(0, Math.max(0, pesertaRowIndex));
-
-   const signatureRowIndex = rootRows.findIndex((tr, idx) => {
-     if (idx <= pesertaRowIndex) return false;
-     const txt = (tr.textContent || '').toLowerCase();
-     return txt.includes('pengawas') && txt.includes('ujian');
-   });
-   const footerRows = signatureRowIndex >= 0 ? rootRows.slice(signatureRowIndex) : [];
-
-   const sourceWidthPx = rootTable.getBoundingClientRect().width || rootTable.offsetWidth || 0;
-   if (!sourceWidthPx) return null;
-
-   const pageHeightPx = getPdfPageHeightPx(sourceWidthPx, opt);
-   if (!pageHeightPx) return null;
-
-   const sandbox = document.createElement('div');
-   sandbox.style.position = 'fixed';
-   sandbox.style.left = '-100000px';
-   sandbox.style.top = '0';
-   sandbox.style.width = `${sourceWidthPx}px`;
-   sandbox.style.background = 'white';
-   sandbox.style.zIndex = '-1';
-   document.body.appendChild(sandbox);
-
-   const cloneOuterTable = (rowsToInclude) => {
-     const pageTable = rootTable.cloneNode(false);
-     pageTable.style.width = '100%';
-     const tbody = document.createElement('tbody');
-     pageTable.appendChild(tbody);
-     rowsToInclude.forEach((tr) => tbody.appendChild(tr.cloneNode(true)));
-     return pageTable;
-   };
-
-   const makePesertaRowWithEmptyBody = () => {
-     const pr = pesertaRow.cloneNode(true);
-     const t = pr.querySelector('table.border-collapse');
-     const tb = t?.querySelector('tbody');
-     if (tb) tb.innerHTML = '';
-     return { pesertaRowEl: pr, pesertaTbodyEl: tb };
-   };
-
-   const pesertaClones = pesertaTrs.map((tr) => tr.cloneNode(true));
-
-   const pages = [];
-   let cursor = 0;
-   let pageIndex = 0;
-   while (cursor < pesertaClones.length) {
-     const includeHeader = pageIndex === 0;
-     const pageRows = includeHeader ? headerRows : [];
-     const pageTable = cloneOuterTable(pageRows);
-     const pageTbody = pageTable.querySelector(':scope > tbody');
-     const { pesertaRowEl, pesertaTbodyEl } = makePesertaRowWithEmptyBody();
-     pageTbody.appendChild(pesertaRowEl);
-
-     sandbox.appendChild(pageTable);
-     let added = 0;
-     while (cursor < pesertaClones.length) {
-       pesertaTbodyEl.appendChild(pesertaClones[cursor]);
-       const h = pageTable.getBoundingClientRect().height;
-       if (h > pageHeightPx && pesertaTbodyEl.childElementCount > 1) {
-         pesertaTbodyEl.removeChild(pesertaTbodyEl.lastChild);
-         break;
-       }
-       cursor += 1;
-       added += 1;
-       const h2 = pageTable.getBoundingClientRect().height;
-       if (h2 > pageHeightPx && pesertaTbodyEl.childElementCount === 1) {
-         break;
-       }
-     }
-     sandbox.removeChild(pageTable);
-
-     if (!added && cursor < pesertaClones.length) {
-       pesertaTbodyEl.appendChild(pesertaClones[cursor]);
-       cursor += 1;
-     }
-
-     pages.push(pageTable);
-     pageIndex += 1;
-   }
-
-   if (footerRows.length && pages.length) {
-     const last = pages[pages.length - 1];
-     const lastTbody = last.querySelector(':scope > tbody');
-     const appended = footerRows.map((tr) => tr.cloneNode(true));
-     appended.forEach((tr) => lastTbody.appendChild(tr));
-     sandbox.appendChild(last);
-     const overflow = last.getBoundingClientRect().height > pageHeightPx;
-     sandbox.removeChild(last);
-
-     if (overflow) {
-       appended.forEach(() => {
-         if (lastTbody.lastChild) lastTbody.removeChild(lastTbody.lastChild);
-       });
-       pages.push(cloneOuterTable(footerRows));
-     }
-   }
-
-   document.body.removeChild(sandbox);
-
-   const host = document.createElement('div');
-   host.style.position = 'fixed';
-   host.style.left = '-100000px';
-   host.style.top = '0';
-   host.style.width = `${sourceWidthPx}px`;
-   host.style.background = 'white';
-   host.style.zIndex = '-1';
-
-   pages.forEach((tbl, idx) => {
-     const pageWrap = document.createElement('div');
-     pageWrap.style.width = '100%';
-     if (idx < pages.length - 1) {
-       pageWrap.style.pageBreakAfter = 'always';
-       pageWrap.style.breakAfter = 'page';
-     }
-     pageWrap.appendChild(tbl);
-     host.appendChild(pageWrap);
-   });
-
-   document.body.appendChild(host);
-
-   return {
-     element: host,
-     destroy: () => {
-       try {
-         host.remove();
-       } catch {
-         void 0;
-       }
-     }
-   };
- };
-
 export default function DaftarHadir({ jadwal, open, onClose }) {
   const [show, setShow] = useState(false);
   const [data, setData] = useState(null);
@@ -207,21 +48,16 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
     setProcess(true);
     var opt = {
       margin: 10,
-      filename: ((('daftar hadir ' + data?.name + ' (' + ruang + ')').toUpperCase()) + '.pdf'),
+      filename: (((('daftar hadir ' + data?.name + ' (' + ruang + ')').toUpperCase()) + '.pdf')),
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true, imageTimeout: 15000 },
-      jsPDF: { unit: 'mm', format: [215, 330], orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] }
+      jsPDF: { unit: 'mm', format: [215, 330], orientation: 'portrait' }
     };
-    let paged = null;
     try {
       await new Promise((r) => setTimeout(r, 50));
-      paged = buildPagedPdfSource(pdf.current, opt);
-      const sourceEl = paged?.element || pdf.current;
-      await prepareHtml2PdfElement(sourceEl);
-      await html2pdf().set(opt).from(sourceEl).save();
+      await prepareHtml2PdfElement(pdf.current);
+      await html2pdf().set(opt).from(pdf.current).save();
     } finally {
-      if (paged?.destroy) paged.destroy();
       setProcess(false);
     }
   }

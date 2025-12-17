@@ -8,6 +8,8 @@ import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
 import { useNavigate } from 'react-router-dom';
+import BackupSekolahModal from '../../components/BackupSekolahModal';
+import RestoreSekolahModal from '../../components/RestoreSekolahModal';
 
 const formatBytes = (bytes) => {
   const b = Number(bytes) || 0;
@@ -44,6 +46,27 @@ export default function Index() {
     operatorPassword: ''
   };
 
+  const initInclude = {
+    sekolah: true,
+    users: true,
+    mapel: true,
+    peserta: true,
+    soal: true,
+    jadwal: true,
+    history: true,
+    assets: true
+  };
+
+  const openRestore = (sekolah) => {
+    setRestoreSekolah({ id: sekolah?.id ?? null, name: String(sekolah?.name || '') });
+    setRestoreModal(true);
+  };
+
+  const openBackup = (sekolah) => {
+    setBackupSekolah({ id: sekolah?.id ?? null, name: String(sekolah?.name || '') });
+    setBackupModal(true);
+  };
+
   const [form, setForm] = useState({
     show: false,
     title: 'Sekolah Baru',
@@ -55,6 +78,11 @@ export default function Index() {
     title: '',
     link: null
   });
+
+  const [backupModal, setBackupModal] = useState(false);
+  const [backupSekolah, setBackupSekolah] = useState({ id: null, name: '' });
+  const [restoreModal, setRestoreModal] = useState(false);
+  const [restoreSekolah, setRestoreSekolah] = useState({ id: null, name: '' });
 
   const getDatas = useCallback(async (page, search, append) => {
     if (inFlightRef.current) return;
@@ -105,9 +133,11 @@ export default function Index() {
   };
 
   const successResponse = (res) => {
-    setStatus((s) => ({ ...s, success: res.data.message }));
+    setStatus((s) => ({ ...s, success: res.data?.message ?? 'Berhasil' }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
+    setBackupModal(false);
+    setRestoreModal(false);
     setDatas(null);
     setFilters((p) => ({ ...p, page: 0 }));
     setStatus((s) => ({ ...s, loaded: false }));
@@ -140,6 +170,37 @@ export default function Index() {
 
   return (
     <Auth title='Superadmin: Sekolah' success={status.success} error={status.error}>
+      <BackupSekolahModal
+        open={backupModal}
+        onClose={() => setBackupModal(false)}
+        sekolahName={backupSekolah?.name}
+        downloadUrl={backupSekolah?.id ? `/superadmin/sekolahs/${backupSekolah.id}/backup` : null}
+        defaultInclude={initInclude}
+        onSuccess={(msg) => {
+          setStatus((s) => ({ ...s, success: msg }));
+          setTimeout(() => setStatus((s) => ({ ...s, success: null })), 3000);
+        }}
+        onError={(msg) => {
+          setStatus((s) => ({ ...s, error: msg }));
+          setTimeout(() => setStatus((s) => ({ ...s, error: null })), 4000);
+        }}
+      />
+
+      <RestoreSekolahModal
+        open={restoreModal}
+        onClose={() => setRestoreModal(false)}
+        sekolahName={restoreSekolah?.name}
+        restoreUrl={restoreSekolah?.id ? `/superadmin/sekolahs/${restoreSekolah.id}/restore` : null}
+        defaultInclude={initInclude}
+        onSuccess={(msg) => {
+          successResponse({ data: { message: msg } });
+        }}
+        onError={(msg) => {
+          setStatus((s) => ({ ...s, error: msg }));
+          setTimeout(() => setStatus((s) => ({ ...s, error: null })), 4000);
+        }}
+      />
+
       <Form
         open={form.show}
         onClose={() => {
@@ -206,6 +267,7 @@ export default function Index() {
                 <Table.HeadCell className='whitespace-nowrap'>Kuota</Table.HeadCell>
                 <Table.HeadCell className='whitespace-nowrap'>Terpakai</Table.HeadCell>
                 <Table.HeadCell className='whitespace-nowrap'>Kelola</Table.HeadCell>
+                <Table.HeadCell className='whitespace-nowrap'>Backup</Table.HeadCell>
                 <Table.HeadCell>
                   <span className='sr-only'>Edit</span>
                 </Table.HeadCell>
@@ -253,6 +315,26 @@ export default function Index() {
                         >
                           Kelola
                         </Button>
+                      </Table.Cell>
+                      <Table.Cell className='whitespace-nowrap'>
+                        <div className='flex flex-wrap gap-1'>
+                          <Button
+                            size='xs'
+                            color='info'
+                            disabled={false}
+                            onClick={() => openBackup(v)}
+                          >
+                            Backup
+                          </Button>
+                          <Button
+                            size='xs'
+                            color='failure'
+                            disabled={false}
+                            onClick={() => openRestore(v)}
+                          >
+                            Restore
+                          </Button>
+                        </div>
                       </Table.Cell>
                       <Table.Cell>
                         <div className='flex justify-end gap-1 whitespace-nowrap'>

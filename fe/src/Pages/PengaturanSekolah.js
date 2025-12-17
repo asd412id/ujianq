@@ -3,6 +3,8 @@ import { Button, Label, Spinner, Textarea, TextInput } from 'flowbite-react'
 import React, { useEffect, useRef, useState } from 'react'
 import { MdCloudUpload } from 'react-icons/md';
 import Auth from '../layouts/Auth'
+import BackupSekolahModal from '../components/BackupSekolahModal'
+import RestoreSekolahModal from '../components/RestoreSekolahModal'
 
 export default function PengaturanSekolah() {
   const [data, setData] = useState(null);
@@ -14,6 +16,20 @@ export default function PengaturanSekolah() {
   const [kopPreview, setKopPreview] = useState(null);
   const [file, setFile] = useState(null);
   const inputFile = useRef(null);
+
+  const [backupModal, setBackupModal] = useState(false);
+  const [restoreModal, setRestoreModal] = useState(false);
+
+  const initInclude = {
+    sekolah: true,
+    users: true,
+    mapel: true,
+    peserta: true,
+    soal: true,
+    jadwal: true,
+    history: true,
+    assets: true
+  };
 
   useEffect(() => {
     const getData = async () => {
@@ -32,10 +48,11 @@ export default function PengaturanSekolah() {
         setError(error.response.data.message)
         setLoading(false);
       }
-
     }
+
     getData();
   }, [])
+
 
   const formatBytes = (bytes) => {
     const b = Number(bytes) || 0;
@@ -53,6 +70,7 @@ export default function PengaturanSekolah() {
     const parts = raw.split(' ').filter(Boolean);
     return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
   };
+
 
   const handleChange = (e) => {
     const newData = data;
@@ -124,6 +142,37 @@ export default function PengaturanSekolah() {
       {!loaded && <div className="flex inset-0 justify-center h-60 items-center">
         <Spinner size={`xl`} />
       </div>}
+      <BackupSekolahModal
+        open={backupModal}
+        onClose={() => setBackupModal(false)}
+        sekolahName={data?.name}
+        downloadUrl='/sekolah/backup'
+        defaultInclude={initInclude}
+        onSuccess={(msg) => {
+          setNotifSuccess(msg);
+          setTimeout(() => setNotifSuccess(null), 3000);
+        }}
+        onError={(msg) => {
+          setError(msg);
+          setTimeout(() => setError(null), 3000);
+        }}
+      />
+
+      <RestoreSekolahModal
+        open={restoreModal}
+        onClose={() => setRestoreModal(false)}
+        sekolahName={data?.name}
+        restoreUrl='/sekolah/restore'
+        defaultInclude={initInclude}
+        onSuccess={(msg) => {
+          setNotifSuccess(msg);
+          setTimeout(() => setNotifSuccess(null), 3000);
+        }}
+        onError={(msg) => {
+          setError(msg);
+          setTimeout(() => setError(null), 4000);
+        }}
+      />
       {loaded && <form onSubmit={submit} className='flex flex-col gap-2 bg-white rounded-lg shadow p-5'>
         <div className='mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2'>
           <div className='rounded-lg border border-slate-200 bg-slate-50/70 p-3'>
@@ -148,6 +197,36 @@ export default function PengaturanSekolah() {
                   </div>
                 );
               })()}
+            </div>
+          </div>
+          <div className='rounded-lg border border-slate-200 bg-slate-50/70 p-3'>
+            <div className='text-xs font-semibold tracking-wider text-slate-500'>BACKUP / RESTORE</div>
+            <div className='mt-2 flex flex-wrap gap-2'>
+              <Button
+                type='button'
+                size='sm'
+                color='info'
+                disabled={loading}
+                onClick={() => {
+                  setBackupModal(true);
+                }}
+              >
+                UNDUH BACKUP
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                color='failure'
+                disabled={loading}
+                onClick={() => {
+                  setRestoreModal(true);
+                }}
+              >
+                RESTORE
+              </Button>
+            </div>
+            <div className='mt-2 text-xs text-slate-500'>
+              Restore akan meminta konfirmasi mode: hapus data lama atau append data (dengan validasi).
             </div>
           </div>
         </div>
