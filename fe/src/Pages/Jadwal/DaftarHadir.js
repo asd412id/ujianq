@@ -41,7 +41,7 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
     }
     setPengawas(1);
     setCountPengawas([1]);
-  }, [open]);
+  }, [open, jadwal]);
 
   const downloadPdf = () => {
     setProcess(true);

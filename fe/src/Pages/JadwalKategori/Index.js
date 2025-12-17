@@ -21,7 +21,6 @@ export default function Index() {
     success: null,
     error: null,
   })
-  const [loading, setLoading] = useState(false);
   const inFlightRef = useRef(false);
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
@@ -49,7 +48,6 @@ export default function Index() {
   const getDatas = useCallback(async (page, search, append) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
-    setLoading(true);
     try {
       const res = await axios.get(`/jadwal-kategories?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
       const newData = res.data;
@@ -73,7 +71,6 @@ export default function Index() {
         error: err.response?.data?.message ?? 'Tidak dapat memuat data'
       }));
     } finally {
-      setLoading(false);
       inFlightRef.current = false;
     }
   }, [filters.size]);

@@ -16,7 +16,6 @@ export default function Index() {
   const navigate = useNavigate();
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({
     loaded: false,
     success: null,
@@ -56,7 +55,6 @@ export default function Index() {
   const getDatas = useCallback(async (page, search, append) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
-    setLoading(true);
     try {
       const res = await axios.get(`/superadmin/users?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
       const newData = res.data;
@@ -80,7 +78,6 @@ export default function Index() {
         error: err.response?.data?.message ?? 'Tidak dapat memuat data'
       }));
     } finally {
-      setLoading(false);
       inFlightRef.current = false;
     }
   }, [filters.size]);
