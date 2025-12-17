@@ -8,6 +8,7 @@ import dateFormat from 'dateformat';
 import { i18n } from 'dateformat';
 import SearchSelect from '../../components/SearchSelect';
 import EmptyState from '../../components/EmptyState';
+import { prepareHtml2PdfElement } from '../../utils/Helpers';
 i18n.monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 export default function KartuPeserta({ open, onClose }) {
@@ -52,16 +53,22 @@ export default function KartuPeserta({ open, onClose }) {
     }
   }, [fetchPeserta, ruang]);
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     setProcess(true);
     var opt = {
       margin: 3,
       filename: (('Kartu Peserta (' + ruang + ')').toUpperCase()) + '.pdf',
       image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2 },
+      html2canvas: { scale: 2, useCORS: true, imageTimeout: 15000 },
       jsPDF: { unit: 'mm', format: [215, 330], orientation: 'portrait' }
     };
-    html2pdf().set(opt).from(pdf.current).save().then(() => setProcess(false));
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      await prepareHtml2PdfElement(pdf.current);
+      await html2pdf().set(opt).from(pdf.current).save();
+    } finally {
+      setProcess(false);
+    }
   }
 
   const printData = () => {

@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "autoprefixer": "^10.4.13",
-    "html2pdf.js": "^0.10.1",
+    "html2pdf.js": "^0.12.1",
     "lodash": "^4.17.21",
     "postcss": "^8.4.19",
     "print-html-element": "^0.5.1",

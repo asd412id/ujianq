@@ -161,3 +161,50 @@ export const extractImageFromExcel = (workbook, worksheet) => {
   }
   return images;
 }
+
+export const prepareHtml2PdfElement = async (rootEl, { timeoutMs = 15000, forceReloadCrossOriginImages = true } = {}) => {
+  if (!rootEl) return;
+
+  const imgs = Array.from(rootEl.querySelectorAll('img'));
+  await Promise.all(imgs.map((img) => {
+    return new Promise((resolve) => {
+      const src = img?.getAttribute('src') || '';
+
+      if (src && !src.startsWith('data:') && !src.startsWith('blob:')) {
+        const hasCrossOrigin = img.getAttribute('crossorigin') || img.getAttribute('crossOrigin');
+        if (!hasCrossOrigin) {
+          img.setAttribute('crossorigin', 'anonymous');
+          if (forceReloadCrossOriginImages) {
+            try {
+              const abs = img.currentSrc || img.src;
+              if (abs) img.src = abs;
+            } catch {
+              void 0;
+            }
+          }
+        }
+      }
+
+      if (img.complete && img.naturalWidth > 0) {
+        resolve();
+        return;
+      }
+
+      let done = false;
+      const cleanup = () => {
+        if (done) return;
+        done = true;
+        img.removeEventListener('load', onDone);
+        img.removeEventListener('error', onDone);
+        clearTimeout(timer);
+        resolve();
+      };
+
+      const onDone = () => cleanup();
+      const timer = setTimeout(() => cleanup(), timeoutMs);
+
+      img.addEventListener('load', onDone);
+      img.addEventListener('error', onDone);
+    });
+  }));
+};

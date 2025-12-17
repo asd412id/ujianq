@@ -6,6 +6,7 @@ import html2pdf from 'html2pdf.js';
 import printElement from 'print-html-element';
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import SearchSelect from '../../components/SearchSelect';
+import { prepareHtml2PdfElement } from '../../utils/Helpers';
 
 export default function DaftarHadir({ jadwal, open, onClose }) {
   const [show, setShow] = useState(false);
@@ -43,16 +44,22 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
     setCountPengawas([1]);
   }, [open, jadwal]);
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     setProcess(true);
     var opt = {
       margin: 10,
       filename: (('daftar hadir ' + data?.name + ' (' + ruang + ')').toUpperCase()) + '.pdf',
       image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2 },
+      html2canvas: { scale: 2, useCORS: true, imageTimeout: 15000 },
       jsPDF: { unit: 'mm', format: [215, 330], orientation: 'portrait' }
     };
-    html2pdf().set(opt).from(pdf.current).save().then(() => setProcess(false));
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      await prepareHtml2PdfElement(pdf.current);
+      await html2pdf().set(opt).from(pdf.current).save();
+    } finally {
+      setProcess(false);
+    }
   }
 
   const printData = () => {
