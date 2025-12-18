@@ -11,6 +11,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const [form, setForm] = useState(data);
   const [mapels, setMapels] = useState([]);
   const [penilais, setPenilais] = useState([]);
+  const [fetchError, setFetchError] = useState(null);
   const [status, setStatus] = useState({
     show: open,
     title: title,
@@ -21,20 +22,22 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   useEffect(() => {
     const getMapels = async () => {
       try {
+        setFetchError(null);
         const res = await axios.get(`/mapels?search=&page=0&size=1000`);
         setMapels(res.data.datas);
       } catch (error) {
-        console.log(error.response.data.message);
+        setFetchError(error?.response?.data?.message ?? error?.message);
       }
     }
     getMapels();
 
     const getPenilais = async () => {
       try {
+        setFetchError(null);
         const res = await axios.get(`/penilais?search=&page=0&size=1000`);
         setPenilais(res.data.datas);
       } catch (error) {
-        console.log(error.response.data.message);
+        setFetchError(error?.response?.data?.message ?? error?.message);
       }
     }
     if (operatorLike) {
@@ -90,6 +93,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       </Modal.Header>
       <form onSubmit={submit}>
         <Modal.Body className='flex flex-col gap-2'>
+          {fetchError && <Alert color={'failure'}>{fetchError}</Alert>}
           {status.error && <Alert color={`failure`}>{status.error}</Alert>}
           <div className="flex flex-col">
             <Label>Mata Pelajaran</Label>

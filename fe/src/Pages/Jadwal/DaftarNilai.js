@@ -1,4 +1,4 @@
-import { Button, Modal, Spinner } from 'flowbite-react';
+import { Alert, Button, Modal, Spinner } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -13,6 +13,7 @@ import { prepareHtml2PdfElement } from '../../utils/Helpers';
 export default function DaftarNilai({ jadwal, open, onClose }) {
   const [show, setShow] = useState(false);
   const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
   const userData = useRecoilValue(userDataAtom);
   const [process, setProcess] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -27,6 +28,7 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
     if (!open) {
       setDatas([]);
       setFetching(false);
+      setError(null);
     }
     const r = [];
     jadwal.pesertas?.forEach((v) => {
@@ -44,10 +46,11 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
     setFetching(true);
     setDatas([]);
     try {
+      setError(null);
       const res = await axios.get(`/nilais/${jadwal?.id}/${ruang}`);
       setDatas(res.data);
     } catch (error) {
-      console.log(error?.response?.data?.message ?? error.message);
+      setError(error?.response?.data?.message ?? error?.message);
     } finally {
       setFetching(false);
     }
@@ -165,6 +168,7 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
             </div>
           )}
           <div className={"flex flex-col gap-5 " + ((fetching || process) ? 'pointer-events-none select-none opacity-60' : '')}>
+          {error && <Alert color={'failure'}>{error}</Alert>}
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
               <SearchSelect value={ruang ? { id: ruang, text: ruang } : null} options={ruangs.map(v => { return { id: v, text: v } })} placeholder='Pilih Ruang' onChange={e => {

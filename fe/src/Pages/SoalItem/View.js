@@ -187,7 +187,7 @@ export default function View({ open = false, data = {}, loading = false, onClose
                             </Table>
                             <Xwrapper>
                               {Object.keys(dta.corrects || {}).map(k => {
-                                return dta.corrects?.[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${dta.corrects?.[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}}`)} />
+                                return dta.corrects?.[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${dta.corrects?.[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(md5('7' + k))} />
                               })}
                             </Xwrapper>
                           </>

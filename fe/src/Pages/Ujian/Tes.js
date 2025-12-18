@@ -1571,7 +1571,7 @@ export default function Tes() {
                                 </tbody>
                               </table>
                               {jawaban[soal.id]?.jawaban?.corrects !== undefined && Object.keys(jawaban[soal.id]?.jawaban?.corrects).map(k => {
-                                return jawaban[soal.id]?.jawaban?.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}}`)} />
+                                return jawaban[soal.id]?.jawaban?.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
                               })}
                             </div>
                             : null}

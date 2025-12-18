@@ -1,4 +1,4 @@
-import { Badge, Button, Modal, Spinner, Table } from 'flowbite-react';
+import { Alert, Badge, Button, Modal, Spinner, Table } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -77,7 +77,7 @@ const JdPdfOverlay = ({ containerRef, s }) => {
         const dy = l.y2 - l.y1;
         const len = Math.sqrt(dx * dx + dy * dy) || 1;
         const angle = Math.atan2(dy, dx);
-        const color = generateColor(`${md5('7' + l.k)}}`);
+        const color = generateColor(`${md5('7' + l.k)}`);
 
         const arrow = Math.max(9, Math.min(13, len * 0.16));
         const head1 = angle + Math.PI - Math.PI / 6;
@@ -172,7 +172,7 @@ const JdBlock = ({ s, process, print, lineId }) => {
       {process && <JdPdfOverlay containerRef={containerRef} s={s} />}
       <Xwrapper>
         {Object.keys(s.corrects).map(k => {
-          return s.corrects[k] !== null && <Xarrow key={k + (lineId || '')} startAnchor='right' endAnchor='left' start={`opt-${s.num}-${k}`} end={`rel-${s.num}-${s.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}}`)} />
+          return s.corrects[k] !== null && <Xarrow key={k + (lineId || '')} startAnchor='right' endAnchor='left' start={`opt-${s.num}-${k}`} end={`rel-${s.num}-${s.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
         })}
       </Xwrapper>
     </div>
@@ -182,6 +182,7 @@ const JdBlock = ({ s, process, print, lineId }) => {
 export default function DaftarSoal({ data, open, onClose }) {
   const [show, setShow] = useState(false);
   const [soal, setSoal] = useState(null);
+  const [error, setError] = useState(null);
   const [lint, setLint] = useRecoilState(lInterval)
   const [lineId, setLineId] = useRecoilState(lID);
   const userData = useRecoilValue(userDataAtom);
@@ -197,16 +198,18 @@ export default function DaftarSoal({ data, open, onClose }) {
     if (!open) {
       setSoal(null);
       setLoading(false);
+      setError(null);
     }
   }, [open, data]);
 
   const getSoal = useCallback(async () => {
     try {
+      setError(null);
       setLoading(true);
       const res = await axios.get(`/soals/${data.soalKategoryId}/${data.id}`);
       setSoal(res.data);
     } catch (error) {
-      console.log(error.response.data.message);
+      setError(error?.response?.data?.message ?? error?.message);
     } finally {
       setLoading(false);
     }
@@ -301,6 +304,11 @@ export default function DaftarSoal({ data, open, onClose }) {
         Soal {data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')}
       </Modal.Header>
       <Modal.Body>
+        {error && (
+          <div className="mb-3">
+            <Alert color={'failure'}>{error}</Alert>
+          </div>
+        )}
         {loading && (
           <div className="flex justify-center py-10">
             <Spinner size="xl" />

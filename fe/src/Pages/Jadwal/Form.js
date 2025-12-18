@@ -92,7 +92,6 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   value={form.start}
                   onChange={v => {
                     form.start = v;
-                    console.log(v);
                     setForm({ ...form });
                   }}
                   showTime={true}

@@ -215,7 +215,7 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
         </Table.Body>
       </Table>
       {Object.keys(crts).map(k => {
-        return crts[k] !== null && <Xarrow key={k + lineIdRef.current} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${crts[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}}`)} />
+        return crts[k] !== null && <Xarrow key={k + lineIdRef.current} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${crts[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
       })}
     </div>
   )

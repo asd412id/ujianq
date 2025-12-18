@@ -1,4 +1,4 @@
-import { Button, Modal } from 'flowbite-react';
+import { Alert, Button, Modal } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import html2pdf from 'html2pdf.js';
 import printElement from 'print-html-element';
@@ -15,28 +15,31 @@ export default function KartuPeserta({ open, onClose }) {
   const [show, setShow] = useState(false);
   const [data, setData] = useState(null);
   const [process, setProcess] = useState(false);
+  const [error, setError] = useState(null);
   const [ruangs, setRuangs] = useState([]);
   const [ruang, setRuang] = useState('');
   const pdf = useRef(null);
 
   const fetchRuang = useCallback(async () => {
     try {
+      setError(null);
       const res = await axios.get('/pesertas/ruangs');
       setRuangs(res.data);
       if (res.data.length) {
         setRuang(res.data[0]);
       }
     } catch (error) {
-      console.log(error.message);
+      setError(error?.response?.data?.message ?? error?.message);
     }
   }, []);
 
   const fetchPeserta = useCallback(async () => {
     try {
+      setError(null);
       const res = await axios.get('/pesertas/ruangs/' + ruang);
       setData(res.data);
     } catch (error) {
-      console.log(error.message);
+      setError(error?.response?.data?.message ?? error?.message);
     }
   }, [ruang]);
 
@@ -44,6 +47,8 @@ export default function KartuPeserta({ open, onClose }) {
     setShow(open);
     if (open) {
       fetchRuang();
+    } else {
+      setError(null);
     }
   }, [fetchRuang, open]);
 
@@ -90,6 +95,7 @@ export default function KartuPeserta({ open, onClose }) {
       </Modal.Header>
       <Modal.Body>
         <div className="flex flex-col gap-5">
+          {error && <Alert color={'failure'}>{error}</Alert>}
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
               <SearchSelect value={ruang ? { id: ruang, text: ruang } : null} options={ruangs.map(v => { return { id: v, text: v } })} placeholder='Pilih Ruang' onChange={e => {
@@ -101,7 +107,7 @@ export default function KartuPeserta({ open, onClose }) {
           </div>
           <div className={"w-full gap-1 " + (data?.length ? 'grid grid-cols-2' : '')} ref={pdf}>
             {data?.length ? data?.map((v, i) => {
-              return <div>
+              return <div key={v?.id ?? v?.username ?? i}>
                 <div className={'border border-black px-3 py-2 break-inside-avoid-page ' + ((i + 1) % 10 === 0 && 'break-after-page')}>
                   <table className="card w-full">
                     <tbody>

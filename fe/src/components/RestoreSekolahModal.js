@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Button, Label, Modal } from 'flowbite-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
 
@@ -34,16 +34,18 @@ export default function RestoreSekolahModal({
   onSuccess,
   onError
 }) {
-  const initInclude = defaultInclude || {
-    sekolah: true,
-    users: true,
-    mapel: true,
-    peserta: true,
-    soal: true,
-    jadwal: true,
-    history: true,
-    assets: true
-  };
+  const initInclude = useMemo(() => {
+    return defaultInclude || {
+      sekolah: true,
+      users: true,
+      mapel: true,
+      peserta: true,
+      soal: true,
+      jadwal: true,
+      history: true,
+      assets: true
+    };
+  }, [defaultInclude]);
 
   const [mode, setMode] = useState('replace');
   const [include, setInclude] = useState(initInclude);
@@ -65,7 +67,7 @@ export default function RestoreSekolahModal({
       setMismatchInfo({ fromSekolahId: null, toSekolahId: null });
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [open]);
+  }, [open, initInclude]);
 
   const formatFileSize = (f) => {
     if (!f) return '';

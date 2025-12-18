@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Button, Modal } from 'flowbite-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
 
@@ -14,16 +14,18 @@ export default function BackupSekolahModal({
   onSuccess,
   onError
 }) {
-  const initInclude = defaultInclude || {
-    sekolah: true,
-    users: true,
-    mapel: true,
-    peserta: true,
-    soal: true,
-    jadwal: true,
-    history: true,
-    assets: true
-  };
+  const initInclude = useMemo(() => {
+    return defaultInclude || {
+      sekolah: true,
+      users: true,
+      mapel: true,
+      peserta: true,
+      soal: true,
+      jadwal: true,
+      history: true,
+      assets: true
+    };
+  }, [defaultInclude]);
 
   const [include, setInclude] = useState(initInclude);
   const [loading, setLoading] = useState(false);
@@ -32,7 +34,7 @@ export default function BackupSekolahModal({
     if (open) {
       setInclude(initInclude);
     }
-  }, [open]);
+  }, [open, initInclude]);
 
   const buildInclude = (obj) => {
     return Object.entries(obj)
@@ -61,7 +63,7 @@ export default function BackupSekolahModal({
       const a = document.createElement('a');
 
       const dispo = res.headers?.['content-disposition'] || '';
-      const match = dispo.match(/filename=\"?([^\";]+)\"?/i);
+      const match = dispo.match(/filename="?([^";]+)"?/i);
       const filename = match?.[1] || `backup-${Date.now()}.zip`;
 
       a.href = url;
