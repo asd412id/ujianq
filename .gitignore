@@ -19,6 +19,7 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+.github/
 
 # Build output
 fe/build/
