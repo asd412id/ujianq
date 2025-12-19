@@ -42,7 +42,11 @@ export default function Index() {
     try {
       setUjians((p) => (p.loaded ? p : { ...p, loading: true }));
       const res = await axios.get('/ujian');
-      if (Array.isArray(res.data?.datas)) {
+      const payload = res?.data;
+      const isListResponse = payload && typeof payload === 'object' && Array.isArray(payload?.datas);
+      const isActiveExamResponse = payload && typeof payload === 'object' && !Array.isArray(payload) && payload?.jadwal && Array.isArray(payload?.peserta_tests);
+
+      if (isListResponse) {
         setUjians({ loading: false, datas: [...res.data.datas], loaded: true });
         setIsLogin(false);
         setDataUjian(null);
@@ -50,12 +54,24 @@ export default function Index() {
           if (prev) clearTimeout(prev);
           return setTimeout(() => getUjian(), 10000);
         });
+      } else if (isActiveExamResponse) {
+        setTm((prev) => {
+          if (prev) clearTimeout(prev);
+          return null;
+        });
+        navigate('/ujian/tes', { replace: true });
       } else {
         setTm((prev) => {
           if (prev) clearTimeout(prev);
           return null;
         });
-        navigate('/ujian/tes');
+        setUjians((p) => ({ ...p, loading: false, loaded: true }));
+        setIsLogin(false);
+        setDataUjian(null);
+        setError('Gagal memuat data ujian. Respon server tidak valid.');
+        setTimeout(() => {
+          setError(null);
+        }, 3000);
       }
     } catch (error) {
       const status = error?.response?.status;

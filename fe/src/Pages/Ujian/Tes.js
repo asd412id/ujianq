@@ -447,15 +447,19 @@ export default function Tes() {
       setTransitionBlocking({ visible: true, text: 'Memuat Ujian...' });
       const res = await axios.get('/ujian');
       setIsBackendReachable(true);
-      if (Array.isArray(res.data?.datas)) {
+      const payload = res?.data;
+      const isListResponse = payload && typeof payload === 'object' && Array.isArray(payload?.datas);
+      const isActiveExamResponse = payload && typeof payload === 'object' && !Array.isArray(payload) && payload?.jadwal && Array.isArray(payload?.peserta_tests);
+
+      if (isListResponse) {
         setTransitionBlocking({ visible: false, text: '' });
         navigate('/ujian');
-      } else {
-        cacheExamSnapshot(res.data);
-        prefetchExamImages(res.data);
-        setDataUjian(res.data);
+      } else if (isActiveExamResponse) {
+        cacheExamSnapshot(payload);
+        prefetchExamImages(payload);
+        setDataUjian(payload);
         const jawab = {};
-        res.data.peserta_tests.forEach(v => {
+        payload.peserta_tests.forEach(v => {
           jawab[v.id] = {
             num: v.num,
             type: v.type,
@@ -475,18 +479,35 @@ export default function Tes() {
 
         setJawaban({ ...mergedJawaban });
 
-        let nextNumber = res.data.current_number;
+        let nextNumber = payload.current_number;
         try {
-          const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${res.data.id}:progress`));
+          const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${payload.id}:progress`));
           if (cachedProgress && Number.isInteger(cachedProgress.number)) {
             nextNumber = cachedProgress.number;
           }
         } catch (e) {
         }
-        const maxIdx = Math.max(0, (res.data?.peserta_tests?.length ?? 0) - 1);
+        const maxIdx = Math.max(0, (payload?.peserta_tests?.length ?? 0) - 1);
         setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
         setTransitionBlocking({ visible: false, text: '' });
         setIsLogin(true);
+      } else {
+        setTransitionBlocking({ visible: false, text: '' });
+        setError('Gagal memuat data ujian. Respon server tidak valid.');
+        setTimeout(() => {
+          setError(null);
+        }, 3000);
+        setIsLogin(false);
+        setDataUjian(null);
+        setJawaban({});
+        setNumber(0);
+        setStopUjian(false);
+
+        setTm((prev) => {
+          if (prev) clearTimeout(prev);
+          return null;
+        });
+        navigate('/ujian', { replace: true });
       }
     } catch (error) {
       setTransitionBlocking({ visible: false, text: '' });
