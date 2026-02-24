@@ -34,18 +34,36 @@ services:
         reservations:
           cpus: '1'
           memory: '300M'
-  app:
+  fe_build:
     image: node:lts-slim
-    restart: always
-    working_dir: /app/be
-    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
+    restart: "no"
+    working_dir: /app/fe
+    command: sh -c "set -e; if [ ! -d node_modules ]; then npm install --include=dev; fi; if [ ! -f build/.build_done ]; then npm run build && touch build/.build_done; fi"
     environment:
-      - NODE_ENV=${NODE_ENV:-production}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
       - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
       - REACT_APP_URL=${REACT_APP_URL:-/}
       - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
       - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
+      - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
+    volumes:
+      - ./fe:/app/fe
+      - ujianq_fe_build:/app/fe/build
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: '2G'
+        reservations:
+          cpus: '1'
+          memory: '300M'
+  app:
+    image: node:lts-slim
+    restart: always
+    working_dir: /app/be
+    command: sh -c "set -e; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
       - APP_PORT=${APP_PORT:-8000}
       - APP_ENV=${APP_ENV:-production}
       - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/uploads}
@@ -67,8 +85,7 @@ services:
       - DB_POOL_IDLE=${DB_POOL_IDLE:-10000}
       - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
     volumes:
-      - .:/app
-      - ujianq_fe_build:/app/fe/build
+      - ./be:/app/be
     networks:
       - db_net
       - app_net
@@ -84,7 +101,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
-      start_period: 90s
+      start_period: 30s
     deploy:
       replicas: 4
       resources:
