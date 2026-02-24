@@ -38,7 +38,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; if [ -d /app/fe/build/assets ] && [ ! -L /app/fe/build/assets ]; then cp -rn /app/fe/build/assets/. /app/uploads/assets/ 2>/dev/null || true; fi; node app.js"
+    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
@@ -69,7 +69,6 @@ services:
     volumes:
       - .:/app
       - ujianq_fe_build:/app/fe/build
-      - ujianq_assets:/app/uploads/assets
     networks:
       - db_net
       - app_net
@@ -106,7 +105,6 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
       - ujianq_fe_build:/app/fe/build:ro
-      - ujianq_assets:/app/uploads/assets:ro
     networks:
       - app_net
     depends_on:
@@ -134,7 +132,6 @@ services:
 volumes:
   ujianq_mariadb_data:
   ujianq_fe_build:
-  ujianq_assets:
 
 networks:
   db_net:
