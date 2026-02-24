@@ -38,7 +38,7 @@ services:
     image: node:lts-slim
     restart: always
     working_dir: /app/be
-    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
+    command: sh -c "set -e; if [ ! -d /app/fe/build ]; then if [ ! -d /app/fe/node_modules ]; then (cd /app/fe && npm install --include=dev); fi; (cd /app/fe && npm run build); fi; if [ ! -d node_modules ]; then npm install --omit=dev; fi; if [ -d /app/fe/build/assets ] && [ ! -L /app/fe/build/assets ]; then cp -rn /app/fe/build/assets/. /app/storage/assets/ 2>/dev/null || true; fi; node app.js"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
@@ -48,7 +48,7 @@ services:
       - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
       - APP_PORT=${APP_PORT:-8000}
       - APP_ENV=${APP_ENV:-production}
-      - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/fe/build}
+      - APP_ASSETS_PATH=${APP_ASSETS_PATH:-/app/storage}
       - DB_CONNECTION=${DB_CONNECTION:-mysql}
       - DB_HOST=${DB_HOST:-db}
       - DB_PORT=${DB_PORT:-3306}
@@ -68,7 +68,8 @@ services:
       - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
     volumes:
       - .:/app
-      - ujianq_assets:/app/fe/build/assets
+      - ujianq_fe_build:/app/fe/build
+      - ujianq_assets:/app/storage/assets
     networks:
       - db_net
       - app_net
@@ -104,8 +105,8 @@ services:
       - APP_PORT=${APP_PORT:-8000}
     volumes:
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
-      - ./fe:/app/fe:ro
-      - ujianq_assets:/app/fe/build/assets:ro
+      - ujianq_fe_build:/app/fe/build:ro
+      - ujianq_assets:/app/storage/assets:ro
     networks:
       - app_net
     depends_on:
@@ -132,6 +133,7 @@ services:
 
 volumes:
   ujianq_mariadb_data:
+  ujianq_fe_build:
   ujianq_assets:
 
 networks:
