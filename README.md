@@ -1,88 +1,134 @@
 # UjianQ
 
-Monorepo untuk aplikasi ujian:
+Monorepo aplikasi ujian online yang terdiri dari backend, frontend, dan deployment stack berbasis Docker.
 
-- `be/` = Backend (Node.js + Express + Sequelize + MariaDB)
-- `fe/` = Frontend (React / CRA) + PWA (manifest + service worker)
-- `nginx.conf` = Reverse proxy (API) + static hosting build frontend
-- `compose.yaml` = Orkestrasi service (db, app, nginx)
+## Ringkasan
+
+- `be/` — Backend (`Node.js`, `Express`, `Sequelize`, `MariaDB`)
+- `fe/` — Frontend (`React`/CRA) + PWA (`manifest`, `service worker`)
+- `nginx.conf` — Reverse proxy API + static hosting frontend build
+- `compose.yaml` — Orkestrasi service: `db`, `fe_build`, `app`, `nginx`
 
 ## Prasyarat
 
-- Node.js (LTS) + npm
-- Docker + Docker Compose (untuk mode production/container)
+- `Node.js` (LTS) dan `npm`
+- `Docker` + `Docker Compose` (untuk mode container/production)
 
 ## Struktur Project
 
 - `be/`
-  - `app.js` entrypoint backend
-  - `.env.example` contoh environment
+  - `app.js` (entrypoint backend)
+  - `.env.example` (contoh environment backend)
 - `fe/`
-  - `src/` source React
-  - `public/manifest.json` metadata PWA
-  - `public/service-worker.js` service worker
+  - `src/` (source code React)
+  - `public/manifest.json` (metadata PWA)
+  - `public/service-worker.js` (service worker)
 
 ## Konfigurasi Environment
 
 ### Backend (`be`)
 
-- Copy file contoh:
-  - `be/.env.example` -> `be/.env`
-- Isi variabel sesuai kebutuhan (DB, JWT, dll).
+1. Salin file environment:
+   - `be/.env.example` -> `be/.env`
+2. Sesuaikan variabel penting (DB, JWT, dll).
 
-Catatan: backend akan membuat user **SUPERADMIN** pertama otomatis jika tabel user masih kosong.
+Catatan: backend membuat user **SUPERADMIN** pertama otomatis jika tabel user masih kosong.
 
 ### Frontend (`fe`)
 
-- Copy file contoh:
-  - `fe/.env.example` -> `fe/.env.local` (development)
-  - `fe/.env.example` -> `fe/.env.production` (build)
+1. Salin file environment:
+   - `fe/.env.example` -> `fe/.env.local` (development)
+   - `fe/.env.example` -> `fe/.env.production` (build production)
 
 ## Menjalankan Secara Lokal (Development)
 
 ### Backend
+
+Jalankan dari folder `be/`:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Jalankan dari folder `be/`.
-
 ### Frontend
+
+Jalankan dari folder `fe/`:
 
 ```bash
 npm install
 npm start
 ```
 
-Jalankan dari folder `fe/`.
+## Menjalankan Dengan Docker
 
-## Menjalankan Dengan Docker (disarankan untuk production)
+### 1. Build frontend
 
-### 1) Build frontend
-
-Karena Nginx akan melayani file dari `fe/build`, lakukan build terlebih dahulu:
+Karena `nginx` melayani file dari `fe/build`, build frontend terlebih dahulu dari folder `fe/`:
 
 ```bash
 npm install
 npm run build
 ```
 
-Jalankan dari folder `fe/`.
+### 2. Jalankan stack
 
-### 2) Jalankan stack
-
-Dari root project:
+Jalankan dari root project:
 
 ```bash
 docker compose -f compose.yaml up -d
 ```
 
-Akses aplikasi via:
+Akses aplikasi:
 
 - Frontend (Nginx): `http://localhost:8811/`
 - API: `http://localhost:8811/api/v1/`
+
+## Arsitektur Flow Request
+
+Alur request dari browser ke service di dalam stack:
+
+```text
+                    +----------------------+
+                    |     User/Browser     |
+                    |  http://localhost:8811
+                    +----------+-----------+
+                               |
+                               v
+                    +----------------------+
+                    |        Nginx         |
+                    |   (reverse proxy)    |
+                    +----+------------+----+
+                         |            |
+            request "/"  |            | request "/api/v1/*"
+            (frontend)   |            | (API)
+                         v            v
+              +----------------+   +----------------------+
+              |  React Build   |   |   Backend (Node.js) |
+              |  /app/fe/build |   |      service: app   |
+              +----------------+   +----------+-----------+
+                                              |
+                                              | DB query
+                                              v
+                                    +----------------------+
+                                    |   MariaDB service    |
+                                    |        (db)          |
+                                    +----------------------+
+
+Response path:
+MariaDB -> Backend -> Nginx -> Browser
+
+Static frontend:
+Nginx -> Browser
+```
+
+Contoh alur login:
+
+1. Browser mengirim `POST /api/v1/auth/login`
+2. Nginx meneruskan request ke backend (`app`)
+3. Backend memvalidasi user ke MariaDB (`db`)
+4. Backend mengembalikan hasil (token/error) ke Nginx
+5. Nginx meneruskan response ke browser
 
 ## PWA
 
@@ -90,10 +136,10 @@ Frontend sudah memiliki:
 
 - `manifest.json`
 - `service-worker.js`
-- registrasi SW di `fe/src/index.js`
+- Registrasi service worker di `fe/src/index.js`
 
-Catatan untuk deploy: server diset agar `service-worker.js` dan `manifest.json` tidak di-cache terlalu lama (supaya update PWA tidak nyangkut).
+Catatan deploy: server dikonfigurasi agar `service-worker.js` dan `manifest.json` tidak di-cache terlalu lama supaya update PWA tidak tertahan.
 
 ## Git
 
-Repo Git sudah di-init di root (bukan nested), dan file yang tidak perlu dipush sudah ditangani oleh `.gitignore` di root.
+Repository Git diinisialisasi di root (bukan nested), dan file yang tidak perlu dipush ditangani oleh `.gitignore` root.
