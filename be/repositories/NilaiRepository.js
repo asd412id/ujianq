@@ -1,0 +1,90 @@
+const BaseRepository = require('./BaseRepository');
+const { Op, fn, col } = require('sequelize');
+
+class NilaiRepository extends BaseRepository {
+  constructor(pesertaLoginModel, pesertaModel, jadwalModel, pesertaTestModel, soalItemModel) {
+    super(pesertaLoginModel);
+    this.Peserta = pesertaModel;
+    this.Jadwal = jadwalModel;
+    this.PesertaTest = pesertaTestModel;
+    this.SoalItem = soalItemModel;
+  }
+
+  async findLoginWithDetails(loginId, sekolahId) {
+    return this.findOne({
+      where: { id: loginId },
+      include: [
+        {
+          model: this.Peserta,
+          required: true,
+          where: { sekolahId },
+          attributes: ['id', 'name', 'ruang']
+        },
+        { model: this.Jadwal, attributes: ['name'] },
+        {
+          model: this.PesertaTest,
+          separate: true,
+          order: [['num', 'asc']],
+          include: [this.SoalItem]
+        }
+      ]
+    });
+  }
+
+  async findLoginBySekolah(loginId, sekolahId) {
+    return this.findOne({
+      where: { id: loginId },
+      include: [{
+        model: this.Peserta,
+        required: true,
+        attributes: [],
+        where: { sekolahId }
+      }]
+    });
+  }
+
+  async findPesertaTestWithOwnership(testId, loginId, sekolahId) {
+    return this.PesertaTest.findOne({
+      where: { id: testId },
+      include: [{
+        model: this.model,
+        required: true,
+        attributes: [],
+        where: { id: loginId },
+        include: [{
+          model: this.Peserta,
+          required: true,
+          attributes: [],
+          where: { sekolahId }
+        }]
+      }]
+    });
+  }
+
+  async findNilaiByJadwalAndRuang(jid, ruang) {
+    return this.Peserta.findAll({
+      where: { ruang },
+      include: [
+        {
+          model: this.Jadwal,
+          required: true,
+          where: { id: jid },
+          attributes: []
+        },
+        {
+          model: this.model,
+          required: false,
+          where: { jadwalId: jid },
+          include: [{
+            model: this.PesertaTest,
+            attributes: [[fn('sum', col('nilai')), 'nilai']]
+          }]
+        }
+      ],
+      group: ['id'],
+      order: [['username', 'asc'], ['name', 'asc']]
+    });
+  }
+}
+
+module.exports = NilaiRepository;

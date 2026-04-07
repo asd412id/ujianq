@@ -1,0 +1,61 @@
+const { existsSync, rmSync } = require('fs');
+const path = require('path');
+const SoalRepository = require('../repositories/SoalRepository');
+const Soal = require('../models/SoalModel');
+const SoalItem = require('../models/SoalItemModel');
+const Mapel = require('../models/MapelModel');
+const SoalKategori = require('../models/SoalKategoriModel');
+const { isOperatorLike } = require('../utils/ResponseHelper');
+const { syncSekolahStorageUsedBytes } = require('../utils/StorageUsage');
+
+const repo = new SoalRepository(Soal, SoalItem, Mapel, SoalKategori);
+
+async function list({ user, katId, page, size, search }) {
+  if (isOperatorLike(user)) {
+    return repo.findAllPaginated({ katId, search, page, size });
+  }
+  return repo.findAllPaginatedByUser({ katId, userId: user.id, search, page, size });
+}
+
+async function findOne(id, katId) {
+  return repo.findByIdAndKategori(id, katId);
+}
+
+async function save({ id, katId, name, desc, mapelId, userId, user }) {
+  if (!name || !mapelId) {
+    return { error: 'Data yang dikirim tidak lengkap', status: 406 };
+  }
+
+  const isOp = isOperatorLike(user);
+
+  if (id) {
+    if (!isOp) {
+      await repo.updateByIdAndKategori(id, katId, { name, desc, mapelId, userId: user.id });
+    } else {
+      await repo.updateByIdAndKategori(id, katId, { name, desc, mapelId, userId: (userId !== '' ? userId : null) });
+    }
+  } else {
+    if (!isOp) {
+      await repo.createForKategori({ name, desc, mapelId, userId: user.id }, katId);
+    } else {
+      await repo.createForKategori({ name, desc, mapelId, userId: (userId !== '' ? userId : null) }, katId);
+    }
+  }
+  return { message: 'Data berhasil disimpan', status: 201 };
+}
+
+async function remove(id, katId, sekolahId) {
+  const basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
+  if (basePath) {
+    const assetsBase = path.resolve(basePath, 'assets');
+    const targetDir = path.resolve(assetsBase, String(id));
+    if ((targetDir.startsWith(assetsBase + path.sep) || targetDir === assetsBase) && existsSync(targetDir)) {
+      rmSync(targetDir, { recursive: true, force: true });
+    }
+  }
+  await repo.destroyByIdAndKategori(id, katId);
+  await syncSekolahStorageUsedBytes(sekolahId);
+  return { message: 'Data berhasil dihapus', status: 202 };
+}
+
+module.exports = { list, findOne, save, remove };
