@@ -1,7 +1,13 @@
 const getClientIp = (req) => {
-  return String(req.ip || req.headers['x-forwarded-for'] || req.connection?.remoteAddress || '')
-    .split(',')[0]
-    .trim();
+  const xRealIp = req.headers['x-real-ip'];
+  if (xRealIp) return String(xRealIp).trim();
+
+  if (req.ip) return String(req.ip).trim();
+
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+
+  return String(req.connection?.remoteAddress || '').trim();
 };
 
 const createRateLimiter = ({ windowMs, max, message }) => {
