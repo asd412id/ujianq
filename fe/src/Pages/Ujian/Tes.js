@@ -5,6 +5,7 @@ import { useRecoilState } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
 import { useNavigate } from 'react-router-dom';
 import { DataUjian } from '../../recoil/atom/DataUjian';
+import { ServerTimeOffset } from '../../recoil/atom/ServerTimeOffset';
 import { NomorSoal } from '../../recoil/atom/nomorSoal';
 import { Jawaban } from '../../recoil/atom/Jawaban';
 import { TbCircleDot } from 'react-icons/tb';
@@ -28,6 +29,8 @@ export default function Tes() {
   const [crts, setCrts] = useState({});
   const navigate = useNavigate();
   const [stopUjian, setStopUjian] = useRecoilState(StopUjian);
+  const [serverTimeOffset, setServerTimeOffset] = useRecoilState(ServerTimeOffset);
+  const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
   const [, setTm] = useRecoilState(MonitoringInterval);
   const [ready, setReady] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
@@ -249,6 +252,9 @@ export default function Tes() {
       const cached = safeJsonParse(raw);
       if (!cached || !cached?.id) return false;
 
+      if (cached.server_time) {
+        setServerTimeOffset(cached.server_time - Date.now());
+      }
       setDataUjian(cached);
 
       let mergedJawaban = {};
@@ -293,7 +299,7 @@ export default function Tes() {
     } catch (e) {
       return false;
     }
-  }, [safeJsonParse, setDataUjian, setJawaban, setNumber]);
+  }, [safeJsonParse, setDataUjian, setJawaban, setNumber, setServerTimeOffset]);
 
   const strictPage = Boolean(dataUjian?.jadwal?.strict_page);
   const leaveDeadlineRef = useRef(null);
@@ -455,6 +461,9 @@ export default function Tes() {
         setTransitionBlocking({ visible: false, text: '' });
         navigate('/ujian');
       } else if (isActiveExamResponse) {
+        if (payload.server_time) {
+          setServerTimeOffset(payload.server_time - Date.now());
+        }
         cacheExamSnapshot(payload);
         prefetchExamImages(payload);
         setDataUjian(payload);
@@ -539,7 +548,7 @@ export default function Tes() {
       });
       navigate('/ujian');
     }
-  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, safeJsonParse, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, safeJsonParse, setDataUjian, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
 
   const pollUjianStatus = useCallback(async () => {
     if (!isLogin || !dataUjian?.id) return;
@@ -661,13 +670,13 @@ export default function Tes() {
 
     const seconds = 10;
     leaveArmedRef.current = true;
-    leaveDeadlineRef.current = Date.now() + seconds * 1000;
+    leaveDeadlineRef.current = serverNow() + seconds * 1000;
     setLeaveGuard({ open: !document.hidden, secondsLeft: seconds, reason: reason || '' });
 
     leaveIntervalRef.current = setInterval(() => {
       const deadline = leaveDeadlineRef.current;
       if (!deadline) return;
-      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const remaining = Math.max(0, Math.ceil((deadline - serverNow()) / 1000));
 
       setLeaveGuard((p) => ({
         ...p,
@@ -685,7 +694,7 @@ export default function Tes() {
         }
       }
     }, 250);
-  }, [dataUjian?.id, forceStopNow, isLogin, strictPage]);
+  }, [dataUjian?.id, forceStopNow, isLogin, serverNow, strictPage]);
 
   useEffect(() => {
     if (!strictPage || !isLogin || !dataUjian?.id) {
@@ -981,7 +990,7 @@ export default function Tes() {
     if (timeUp) return;
 
     const t = setInterval(() => {
-      if (Date.now() >= endMs) {
+      if (serverNow() >= endMs) {
         setTimeUp(true);
         setTimeUpDialog(true);
       }
@@ -990,15 +999,15 @@ export default function Tes() {
     return () => {
       clearInterval(t);
     };
-  }, [endMs, isLogin, timeUp]);
+  }, [endMs, isLogin, serverNow, timeUp]);
 
   useEffect(() => {
     if (!isLogin || !endMs) return;
     if (timeUp) return;
-    if (Date.now() < endMs) return;
+    if (serverNow() < endMs) return;
     setTimeUp(true);
     setTimeUpDialog(true);
-  }, [endMs, isLogin, timeUp]);
+  }, [endMs, isLogin, serverNow, timeUp]);
 
   useEffect(() => {
     if (!timeUp || !dataUjian?.id) return;
@@ -1089,7 +1098,7 @@ export default function Tes() {
   useEffect(() => {
     if (stopUjian) {
       setTransitionBlocking({ visible: true, text: 'Menyelesaikan Ujian...' });
-      if (endMs && Date.now() >= endMs) {
+      if (endMs && serverNow() >= endMs) {
         setTimeUp(true);
         setTimeUpDialog(true);
         setStopUjian(false);
@@ -1131,7 +1140,7 @@ export default function Tes() {
           setTransitionBlocking({ visible: false, text: '' });
         })
     }
-  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian, stopUjian, updateAnswer]);
+  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, pendingCount, serverNow, setStopUjian, stopUjian, updateAnswer]);
 
   if (isLogin) {
     return (

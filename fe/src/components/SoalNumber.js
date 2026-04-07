@@ -6,11 +6,14 @@ import { DataUjian } from '../recoil/atom/DataUjian'
 import { Jawaban } from '../recoil/atom/Jawaban';
 import { NomorSoal } from '../recoil/atom/nomorSoal';
 import { StopUjian } from '../recoil/atom/StopUjian';
+import { ServerTimeOffset } from '../recoil/atom/ServerTimeOffset';
 import Timer from './Timer';
 import { HiOutlineExclamationCircle } from 'react-icons/hi';
 
 export default function SoalNumber() {
   const dataUjian = useRecoilValue(DataUjian);
+  const serverTimeOffset = useRecoilValue(ServerTimeOffset);
+  const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
   const [number, setNumber] = useRecoilState(NomorSoal);
   const jawaban = useRecoilValue(Jawaban);
   const [openDialog, setOpenDialog] = useState(false)
@@ -96,7 +99,7 @@ export default function SoalNumber() {
             {endMs && (
               <div className='mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700'>
                 <span className='h-2 w-2 rounded-full bg-emerald-500' />
-                <Timer endMs={endMs} onComplete={() => setStopUjian(true)} />
+                <Timer endMs={endMs} onComplete={() => setStopUjian(true)} now={serverNow} />
               </div>
             )}
           </div>

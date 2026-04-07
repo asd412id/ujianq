@@ -56,7 +56,7 @@ module.exports.ujianMiddleware = async (req, res, next) => {
         await login.update({ end: now });
         return res.status(406).json({ message: 'Ujian telah selesai' });
       }
-      return res.json(login);
+      return res.json({ ...login.toJSON(), server_time: Date.now() });
     }
     next();
   } catch (error) {

@@ -1,9 +1,10 @@
 import axios from 'axios'
 import { Dropdown } from 'flowbite-react'
-import React, { useMemo } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRecoilState, useRecoilValue } from 'recoil'
 import { DataUjian } from '../recoil/atom/DataUjian'
+import { ServerTimeOffset } from '../recoil/atom/ServerTimeOffset'
 import { expandSidebar } from '../recoil/atom/navigation'
 import { userDataAtom } from '../recoil/atom/userAtom'
 import Timer from '../components/Timer'
@@ -16,6 +17,8 @@ export default function NavbarMenu() {
   const [userData, setUserData] = useRecoilState(userDataAtom);
   const [sidebarToggle, setSidebarToggle] = useRecoilState(expandSidebar);
   const dataUjian = useRecoilValue(DataUjian);
+  const serverTimeOffset = useRecoilValue(ServerTimeOffset);
+  const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
   const [, setStopUjian] = useRecoilState(StopUjian);
   const navigate = useNavigate();
   const activeSekolahId = localStorage.getItem('activeSekolahId');
@@ -79,7 +82,7 @@ export default function NavbarMenu() {
           <>
             <div className='hidden sm:flex'>
               <div className='font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg shadow-sm px-3 text-lg'>
-                {endMs && <Timer endMs={endMs} onComplete={setEndUjian} />}
+                {endMs && <Timer endMs={endMs} onComplete={setEndUjian} now={serverNow} />}
               </div>
             </div>
           </>
@@ -90,7 +93,7 @@ export default function NavbarMenu() {
             <div className='flex sm:hidden'>
               <div className='inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-sm font-bold tabular-nums text-emerald-700 shadow-sm shadow-slate-900/5'>
                 <span className='h-2.5 w-2.5 rounded-full bg-emerald-500' />
-                {endMs && <Timer endMs={endMs} onComplete={setEndUjian} />}
+                {endMs && <Timer endMs={endMs} onComplete={setEndUjian} now={serverNow} />}
               </div>
             </div>
           )}

@@ -2,8 +2,9 @@ import axios from 'axios';
 import { Button, Modal } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useSetRecoilState } from 'recoil';
 import { DataUjian } from '../../recoil/atom/DataUjian';
+import { ServerTimeOffset } from '../../recoil/atom/ServerTimeOffset';
 
 export default function TestConfirmationModal({
   open = false,
@@ -22,6 +23,7 @@ export default function TestConfirmationModal({
   const [id, setId] = useState(jid)
   const [disabled, setDisabled] = useState(false);
   const [, setDataUjian] = useRecoilState(DataUjian);
+  const setServerTimeOffset = useSetRecoilState(ServerTimeOffset);
 
   const IconComp = Icon ?? HiOutlineQuestionMarkCircle;
   const computedIconClassName = iconClassName ?? (Icon ? 'mx-auto mb-4 h-14 w-14 text-sky-600 dark:text-sky-200' : 'mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200');
@@ -37,6 +39,9 @@ export default function TestConfirmationModal({
     try {
       if (id !== undefined && id !== null) {
         const res = await axios.post('/ujian/tes', { id: id });
+        if (res.data?.server_time) {
+          setServerTimeOffset(res.data.server_time - Date.now());
+        }
         setDataUjian(res.data);
       }
       onSubmit?.();

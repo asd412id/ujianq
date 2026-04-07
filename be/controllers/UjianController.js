@@ -333,7 +333,7 @@ module.exports.getTes = async (req, res) => {
           [PesertaTest, 'id', 'asc']
         ]
       });
-      return res.json(plogin);
+      return res.json({ ...plogin.toJSON(), server_time: Date.now() });
     } catch (error) {
       await tr.rollback();
       if (error?.name === 'SequelizeUniqueConstraintError') {
