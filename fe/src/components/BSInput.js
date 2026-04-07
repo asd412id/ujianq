@@ -18,8 +18,11 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
   }, [options, corrects, labels]);
 
   const showElement = (i) => {
-    hideElement[i] = { hide: !hideElement[i]?.hide };
-    setHideElement([...hideElement]);
+    setHideElement((prev) => {
+      const next = [...prev];
+      next[i] = { hide: !next[i]?.hide };
+      return next;
+    });
   }
 
   return (
@@ -27,30 +30,29 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
       <div className="flex">
         <Button size={`xs`} onClick={() => {
           const k = alphabetRange('A', 'Z')[opts.length];
-          opts.push({
-            key: k,
-            text: null
-          });
-          crts[k] = false;
-          setCrts({ ...crts });
-          setOpts([...opts]);
-          onChange(opts, crts, lbls);
+          const newOpts = [...opts, { key: k, text: null }];
+          const newCrts = { ...crts, [k]: false };
+          setCrts(newCrts);
+          setOpts(newOpts);
+          onChange(newOpts, newCrts, lbls);
         }}>Tambah Pilihan</Button>
       </div>
       <Table className='!text-base'>
         <Table.Head>
           <Table.HeadCell>
             <TextInput value={lbls[0]} onChange={e => {
-              lbls[0] = e.target.value;
-              setLbls({ ...lbls });
-              onChange(opts, crts, lbls);
+              const newLbls = [...lbls];
+              newLbls[0] = e.target.value;
+              setLbls(newLbls);
+              onChange(opts, crts, newLbls);
             }} placeholder='Label Pernyataan' />
           </Table.HeadCell>
           <Table.HeadCell colSpan={2}>
             <TextInput value={lbls[1]} onChange={e => {
-              lbls[1] = e.target.value;
-              setLbls({ ...lbls });
-              onChange(opts, crts, lbls);
+              const newLbls = [...lbls];
+              newLbls[1] = e.target.value;
+              setLbls(newLbls);
+              onChange(opts, crts, newLbls);
             }} placeholder='Label Pernyataan Benar/Salah' />
           </Table.HeadCell>
         </Table.Head>
@@ -63,35 +65,35 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
                   <SafeHtml onDoubleClick={() => showElement(i)} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={v.text ?? '<p><i>Pilihan belum diisi</i></p>'} />
                   :
                   <Editor value={v.text} onChange={e => {
-                    opts[i].text = e;
-                    setOpts([...opts]);
-                    onChange(opts, crts, lbls);
+                    const newOpts = opts.map((o, idx) => idx === i ? { ...o, text: e } : o);
+                    setOpts(newOpts);
+                    onChange(newOpts, crts, lbls);
                   }} />
                 }
               </Table.Cell>
               <Table.Cell className="text-gray-900 dark:text-white">
                 <div className="flex justify-center">
                   <ToggleSwitch label={crts[v.key] ? 'Benar' : 'Salah'} checked={crts[v.key]} onChange={e => {
-                    crts[v.key] = e;
-                    setCrts({ ...crts });
-                    onChange(opts, crts, lbls);
+                    const newCrts = { ...crts, [v.key]: e };
+                    setCrts(newCrts);
+                    onChange(opts, newCrts, lbls);
                   }} />
                 </div>
               </Table.Cell>
               <Table.Cell className="text-gray-900 dark:text-white">
                 <div className="flex justify-center">
                   <Button size={'xs'} color='failure' pill={true} onClick={() => {
-                    opts.splice(i, 1);
-                    Object.keys(crts).forEach(k => delete crts[k]);
-                    opts.forEach((v, i) => {
-                      opts[i].key = alphabetRange('A', 'Z')[i];
-                      crts[v.key] = false;
-                    });
-                    hideElement.splice(i, 1);
-                    setHideElement([...hideElement]);
-                    setOpts([...opts]);
-                    setCrts({ ...crts });
-                    onChange(opts, crts, lbls);
+                    const newOpts = opts.filter((_, idx) => idx !== i).map((v, idx) => ({
+                      ...v,
+                      key: alphabetRange('A', 'Z')[idx]
+                    }));
+                    const newCrts = {};
+                    newOpts.forEach((v) => { newCrts[v.key] = false; });
+                    const newHide = hideElement.filter((_, idx) => idx !== i);
+                    setHideElement(newHide);
+                    setOpts(newOpts);
+                    setCrts(newCrts);
+                    onChange(newOpts, newCrts, lbls);
                   }}>Hapus</Button>
                 </div>
               </Table.Cell>

@@ -94,7 +94,8 @@ exports.store = async (req, res) => {
         where: {
           id: req.params.id,
           sekolahId: req.user.sekolahId
-        }
+        },
+        transaction: tr
       });
       const jk = await JadwalKategori.findOne({
         where: {
@@ -106,16 +107,16 @@ exports.store = async (req, res) => {
         await tr.rollback();
         return sendStatus(res, 404, 'Data tidak ditemukan');
       }
-      await jk.setSoal_kategories(sk);
+      await jk.setSoal_kategories(sk, { transaction: tr });
     } else {
-      const jk = await JadwalKategori.create({ name, desc, sekolahId: req.user.sekolahId });
-      await jk.addSoal_kategories(sk);
+      const jk = await JadwalKategori.create({ name, desc, sekolahId: req.user.sekolahId }, { transaction: tr });
+      await jk.addSoal_kategories(sk, { transaction: tr });
     }
 
-    tr.commit();
+    await tr.commit();
     return sendStatus(res, 201, 'Data berhasil disimpan');
   } catch (error) {
-    tr.rollback();
+    await tr.rollback();
     return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
   }
 }

@@ -371,7 +371,14 @@ const assertAppendNoAssetConflicts = (tmpDir, backup) => {
 const assertAppendNoDbConflicts = async (backup, tr) => {
   const tables = backup?.tables || {};
 
+  const ALLOWED_TABLES = new Set([
+    'users', 'mapels', 'pesertas', 'soal_kategories', 'soals',
+    'soal_items', 'jadwal_kategories', 'jadwals', 'peserta_logins', 'peserta_tests'
+  ]);
   const assertNoExistingIds = async (table, rows) => {
+    if (!ALLOWED_TABLES.has(table)) {
+      throw new Error('Nama tabel tidak valid: ' + table);
+    }
     const ids = readIds(rows);
     if (!ids.length) return;
     const existing = await db.query(`SELECT id FROM ${table} WHERE id IN (:ids)`, {

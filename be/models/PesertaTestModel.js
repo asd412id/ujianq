@@ -32,7 +32,7 @@ const PesertaTest = db.define('peserta_tests', {
   options: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('options'));
+      try { return JSON.parse(this.getDataValue('options')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('options', JSON.stringify(value));
@@ -41,7 +41,7 @@ const PesertaTest = db.define('peserta_tests', {
   corrects: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('corrects'));
+      try { return JSON.parse(this.getDataValue('corrects')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('corrects', JSON.stringify(value));
@@ -50,7 +50,7 @@ const PesertaTest = db.define('peserta_tests', {
   relations: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('relations'));
+      try { return JSON.parse(this.getDataValue('relations')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('relations', JSON.stringify(value));
@@ -59,7 +59,7 @@ const PesertaTest = db.define('peserta_tests', {
   labels: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('labels'));
+      try { return JSON.parse(this.getDataValue('labels')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('labels', JSON.stringify(value));
@@ -71,7 +71,7 @@ const PesertaTest = db.define('peserta_tests', {
   jawaban: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('jawaban'));
+      try { return JSON.parse(this.getDataValue('jawaban')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('jawaban', JSON.stringify(value));

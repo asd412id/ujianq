@@ -22,6 +22,7 @@ const db = require('./configs/Database.js');
 const User = require('./models/UserModel.js');
 const SuperadminSekolahRoutes = require('./routes/SuperadminSekolahRoutes.js');
 const SuperadminUserRoutes = require('./routes/SuperadminUserRoutes.js');
+const { startExamScheduler } = require('./services/ExamScheduler.js');
 
 const PORT = process.env.APP_PORT || 8000;
 
@@ -49,11 +50,11 @@ app.use((req, res, next) => {
 });
 app.use(cookie());
 
-const bodyLimit = process.env.BODY_LIMIT || '50mb';
+const bodyLimit = process.env.BODY_LIMIT || '10mb';
 const uploadMaxBytes = Number(process.env.UPLOAD_MAX_BYTES || 10 * 1024 * 1024);
 
 app.use(bodyParser.json({ limit: bodyLimit }));
-app.use(bodyParser.urlencoded({ extended: true, limit: bodyLimit, parameterLimit: 50000 }));
+app.use(bodyParser.urlencoded({ extended: true, limit: bodyLimit, parameterLimit: 5000 }));
 app.use(fileUpload({
   limits: { fileSize: uploadMaxBytes },
   abortOnLimit: true
@@ -118,4 +119,5 @@ app.listen(PORT, () => {
   if (process.env.APP_ENV !== 'production') {
     console.log(`Listening Port ` + PORT);
   }
+  startExamScheduler();
 });

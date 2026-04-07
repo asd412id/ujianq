@@ -4,6 +4,7 @@ const db = require('../configs/Database.js');
 const Jadwal = require('./JadwalModel.js');
 const PesertaLogin = require('./PesertaLoginModel.js');
 const JadwalPeserta = require('./JadwalPesertaModel.js');
+const { encrypt, decrypt } = require('../utils/Crypto.js');
 
 const { hashSync } = bcryptjs;
 
@@ -41,12 +42,21 @@ const Peserta = db.define('pesertas', {
   },
   token: {
     type: DataTypes.STRING
+  },
+  password_plain: {
+    type: DataTypes.TEXT,
+    set(value) {
+      this.setDataValue('password_plain', encrypt(value));
+    },
+    get() {
+      return decrypt(this.getDataValue('password_plain'));
+    }
   }
 }, {
   scopes: {
     hidePassword: {
       attributes: {
-        exclude: ['password']
+        exclude: ['password', 'password_plain']
       }
     }
   },

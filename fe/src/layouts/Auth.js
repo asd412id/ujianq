@@ -56,12 +56,15 @@ export default function Auth({ title, children, success = null, error = null }) 
     }
   }, [setSidebarToggle]);
 
-  if (userData?.role) {
-    return (
-      <>
-        {notifSuccess && <Notifications message={notifSuccess} />}
-        {notifError && <Notifications message={notifError} type='error' />}
-        <NavbarMenu />
+  if (!userData?.role) {
+    return null;
+  }
+
+  return (
+    <>
+      {notifSuccess && <Notifications message={notifSuccess} />}
+      {notifError && <Notifications message={notifError} type='error' />}
+      <NavbarMenu />
         <div className='relative flex h-[100dvh] overflow-hidden bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100 text-slate-700'>
           <div className='pointer-events-none absolute inset-0'>
             <div className='absolute -top-24 -left-24 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl' />
@@ -98,7 +101,6 @@ export default function Auth({ title, children, success = null, error = null }) 
             </div>
           </main>
         </div>
-      </>
-    )
-  }
+    </>
+  )
 }

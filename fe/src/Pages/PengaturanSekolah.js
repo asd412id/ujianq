@@ -45,7 +45,7 @@ export default function PengaturanSekolah() {
         setLoading(false);
         setLoaded(true);
       } catch (error) {
-        setError(error.response.data.message)
+        setError(error?.response?.data?.message ?? 'Gagal memuat data')
         setLoading(false);
       }
     }
@@ -73,20 +73,17 @@ export default function PengaturanSekolah() {
 
 
   const handleChange = (e) => {
-    const newData = data;
-    let key, value, akey;
+    const { name, value: inputValue } = e.target;
 
-    if (e.target.name.startsWith('opt.')) {
-      key = 'opt';
-      akey = e.target.name.split('.')[1];
-      value = {};
-      value[akey] = e.target.value;
+    if (name.startsWith('opt.')) {
+      const akey = name.split('.')[1];
+      setData((prev) => ({
+        ...prev,
+        opt: { ...(prev?.opt || {}), [akey]: inputValue }
+      }));
     } else {
-      key = e.target.name;
-      value = e.target.value;
+      setData((prev) => ({ ...prev, [name]: inputValue }));
     }
-    newData[key] = value;
-    setData({ ...data, ...newData });
   }
 
   const handleImage = (e) => {
@@ -130,7 +127,7 @@ export default function PengaturanSekolah() {
       setLoading(false);
     } catch (error) {
       setLoading(false);
-      setError(error.response.data.message)
+      setError(error?.response?.data?.message ?? 'Gagal menyimpan data')
       setTimeout(() => {
         setError(null);
       }, 3000);

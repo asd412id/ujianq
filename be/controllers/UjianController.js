@@ -48,9 +48,18 @@ const getCachedSoalItemIdsForJadwal = async (jadwalId, jadwalEnd) => {
   const endTs = jadwalEnd ? new Date(jadwalEnd).getTime() : NaN;
   const expiresAt = Number.isFinite(endTs) ? endTs : (now + 10 * 60 * 1000);
   soalItemIdCacheByJadwal.set(key, { expiresAt, ids });
+
+  // Evict expired entries + cap at 200
   if (soalItemIdCacheByJadwal.size > 200) {
-    const firstKey = soalItemIdCacheByJadwal.keys().next().value;
-    if (firstKey) soalItemIdCacheByJadwal.delete(firstKey);
+    for (const [k, v] of soalItemIdCacheByJadwal) {
+      if (v.expiresAt <= now) soalItemIdCacheByJadwal.delete(k);
+    }
+    // If still over limit, remove oldest
+    while (soalItemIdCacheByJadwal.size > 200) {
+      const firstKey = soalItemIdCacheByJadwal.keys().next().value;
+      if (firstKey) soalItemIdCacheByJadwal.delete(firstKey);
+      else break;
+    }
   }
 
   return ids;
@@ -135,42 +144,31 @@ module.exports.getUjians = async (req, res) => {
 }
 
 const populateSoal = (data) => {
-  return new Promise(resolve => {
-    const items = [];
-    const loop = (i) => {
-      const v = data[i];
-      if (v.shuffle) {
-        v.options = [...(shuffle(v.options))];
-        v.relations = [...(shuffle(v.relations))];
-      }
-      const itemdata = {
-        type: v.type,
-        num: i,
-        text: v.text,
-        options: v.options,
-        labels: v.labels,
-        corrects: v.corrects,
-        relations: v.relations,
-        answer: v.answer,
-        bobot: v.bobot,
-        jawaban: null,
-        soalItemId: v.id
-      };
-      items.push(itemdata);
-
-      if (i < data.length - 1) {
-        setTimeout(() => {
-          loop(i + 1);
-        }, 0);
-      } else {
-        resolve(items);
-        return;
-      }
+  if (!Array.isArray(data) || !data.length) {
+    return Promise.resolve([]);
+  }
+  const items = [];
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i];
+    if (v.shuffle) {
+      v.options = [...(shuffle(v.options || []))];
+      v.relations = [...(shuffle(v.relations || []))];
     }
-    setTimeout(() => {
-      loop(0);
-    }, 0);
-  });
+    items.push({
+      type: v.type,
+      num: i,
+      text: v.text,
+      options: v.options,
+      labels: v.labels,
+      corrects: v.corrects,
+      relations: v.relations,
+      answer: v.answer,
+      bobot: v.bobot,
+      jawaban: null,
+      soalItemId: v.id
+    });
+  }
+  return Promise.resolve(items);
 }
 
 module.exports.getTes = async (req, res) => {
@@ -346,7 +344,14 @@ module.exports.getTes = async (req, res) => {
   }
 }
 
-const saveJawabanProc = async (data, loginId, pesertaId) => {
+// Small tolerance (ms) for client-server clock skew on answeredAt validation
+const CLOCK_SKEW_TOLERANCE_MS = 5000;
+
+// Window (ms) after exam close during which late submissions are accepted.
+// Client may have been offline when cron auto-closed the exam.
+const LATE_SUBMIT_WINDOW_MS = parseInt(process.env.LATE_SUBMIT_WINDOW_MS, 10) || 30 * 60 * 1000;
+
+const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) => {
   const payload = data && typeof data === 'object' ? data : {};
   const keys = Object.keys(payload);
   if (!keys.length) {
@@ -355,14 +360,13 @@ const saveJawabanProc = async (data, loginId, pesertaId) => {
 
   const tr = await db.transaction();
   try {
+    // opts.allowClosed: skip end-null check (for late submissions after cron cleanup)
+    const whereClause = { id: loginId, pesertaId: pesertaId };
+    if (!opts.allowClosed) {
+      whereClause.end = { [Op.eq]: null };
+    }
     const login = await PesertaLogin.findOne({
-      where: {
-        id: loginId,
-        pesertaId: pesertaId,
-        end: {
-          [Op.eq]: null
-        }
-      },
+      where: whereClause,
       attributes: ['id', 'current_number'],
       transaction: tr,
       lock: tr.LOCK.UPDATE
@@ -390,6 +394,14 @@ const saveJawabanProc = async (data, loginId, pesertaId) => {
       const v = payload[String(test.id)];
       if (!v || typeof v !== 'object') {
         continue;
+      }
+
+      // Validate answeredAt: skip answers given after exam timer expired
+      if (typeof examEndMs === 'number' && examEndMs > 0) {
+        const answeredAt = typeof v.answeredAt === 'number' ? v.answeredAt : 0;
+        if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) {
+          continue; // Answer was given after timer expired — reject silently
+        }
       }
 
       const safeType = test.type;
@@ -473,14 +485,13 @@ const saveJawabanProc = async (data, loginId, pesertaId) => {
     }
 
     if (maxTouchedNum !== null) {
-      await PesertaLogin.update({ current_number: literal(`GREATEST(current_number, ${maxTouchedNum})`) }, {
-        where: {
-          id: loginId,
-          pesertaId: pesertaId,
-          end: {
-            [Op.eq]: null
-          }
-        },
+      const safeNum = Number.isFinite(maxTouchedNum) ? maxTouchedNum : 0;
+      const updateWhere = { id: loginId, pesertaId: pesertaId };
+      if (!opts.allowClosed) {
+        updateWhere.end = { [Op.eq]: null };
+      }
+      await PesertaLogin.update({ current_number: fn('GREATEST', col('current_number'), safeNum) }, {
+        where: updateWhere,
         transaction: tr
       });
     }
@@ -492,27 +503,93 @@ const saveJawabanProc = async (data, loginId, pesertaId) => {
   }
 };
 
-module.exports.saveJawaban = (req, res) => {
-  const data = req.body;
-  const loginId = req.login?.id ?? req.params.loginId;
-  saveJawabanProc(data, loginId, req.user.id)
-    .then(() => {
-      return sendStatus(res, 202, 'Data berhasil disimpan');
-    })
-    .catch(error => {
-      return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
-    })
+module.exports.saveJawaban = async (req, res) => {
+  try {
+    const data = req.body;
+    const loginId = req.login?.id ?? req.params.loginId;
+
+    // Compute exam end time for answeredAt validation
+    let examEndMs = 0;
+    if (req.login) {
+      const start = new Date(req.login.start);
+      const duration = req.login.jadwal?.duration ?? 0;
+      examEndMs = start.getTime() + (duration * 60 * 1000);
+    }
+
+    await saveJawabanProc(data, loginId, req.user.id, examEndMs);
+    // Auto-close expired exam after saving the final jawaban
+    if (req.autoClose) {
+      await PesertaLogin.update({ end: new Date() }, { where: { id: loginId } });
+      return sendStatus(res, 202, 'Data disimpan, ujian ditutup otomatis (waktu habis)');
+    }
+    return sendStatus(res, 202, 'Data berhasil disimpan');
+  } catch (error) {
+    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+  }
 }
 
 module.exports.stopUjian = async (req, res) => {
-  const loginId = req.login?.id ?? req.params.loginId;
-  await PesertaLogin.update({ end: new Date() }, {
-    where: {
-      id: loginId,
-      pesertaId: req.user.id
+  try {
+    const loginId = req.login?.id ?? req.params.loginId;
+    // No grace period needed — answeredAt validation in saveJawabanProc
+    // handles per-answer timing. stopUjian simply closes the exam.
+    await PesertaLogin.update({ end: new Date() }, {
+      where: {
+        id: loginId,
+        pesertaId: req.user.id
+      }
+    });
+    return sendStatus(res, 202, 'Ujian berhasil dihentikan');
+  } catch (error) {
+    return sendStatus(res, 500, 'Gagal menghentikan ujian: ' + error.message);
+  }
+}
+
+// Late-submit: accepts answers for exams already closed by cron.
+// Validates that the exam belongs to the user and was closed recently.
+module.exports.lateSubmitJawaban = async (req, res) => {
+  try {
+    const { loginId } = req.params;
+    const pesertaId = req.user.id;
+
+    // Find the login even if end is set — it must belong to this user
+    const login = await PesertaLogin.findOne({
+      where: {
+        id: loginId,
+        pesertaId: pesertaId,
+        end: { [Op.ne]: null }
+      },
+      include: [{
+        model: Jadwal,
+        required: true,
+        attributes: ['duration']
+      }],
+      attributes: ['id', 'start', 'end']
+    });
+
+    if (!login) {
+      return sendStatus(res, 404, 'Ujian tidak ditemukan');
     }
-  });
-  return sendStatus(res, 202, 'Ujian berhasil dihentikan');
+
+    // Check that the exam was closed recently (within late-submit window)
+    const closedAt = new Date(login.end).getTime();
+    const now = Date.now();
+    if (now - closedAt > LATE_SUBMIT_WINDOW_MS) {
+      return sendStatus(res, 410, 'Batas waktu pengiriman jawaban telah habis');
+    }
+
+    // Compute exam end time for answeredAt validation
+    const start = new Date(login.start);
+    const duration = login.jadwal?.duration ?? 0;
+    const examEndMs = start.getTime() + (duration * 60 * 1000);
+
+    const data = req.body;
+    await saveJawabanProc(data, loginId, pesertaId, examEndMs, { allowClosed: true });
+
+    return sendStatus(res, 202, 'Jawaban terlambat berhasil disimpan');
+  } catch (error) {
+    return sendStatus(res, 500, 'Gagal menyimpan jawaban: ' + error.message);
+  }
 }
 
 module.exports.getSelesai = async (req, res) => {

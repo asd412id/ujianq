@@ -66,6 +66,7 @@ module.exports.store = async (req, res) => {
     const checkUsername = await Peserta.findOne({
       where: {
         username,
+        sekolahId: req.user.sekolahId,
         id: {
           [Op.ne]: req.params?.id
         }
@@ -75,7 +76,7 @@ module.exports.store = async (req, res) => {
       return sendStatus(res, 406, `Email "${username}" sudah digunakan`);
     }
   } catch (error) {
-    console.log(`Error: ${error.message}`);
+    return sendStatus(res, 500, `Error: ${error.message}`);
   }
 
   try {
@@ -90,13 +91,15 @@ module.exports.store = async (req, res) => {
 
       if (password) {
         data.password = password;
+        data.password_plain = password;
       }
 
       await Peserta.update(data, {
         where: {
           id: req.params.id,
           sekolahId: req.user.sekolahId
-        }
+        },
+        individualHooks: true
       });
     } else {
       if (!name || !username || !password) {
@@ -107,6 +110,7 @@ module.exports.store = async (req, res) => {
       data.jk = jk;
       data.username = username;
       data.password = password;
+      data.password_plain = password;
       data.ruang = ruang;
       data.sekolahId = req.user.sekolahId;
 
@@ -115,77 +119,68 @@ module.exports.store = async (req, res) => {
 
     return sendStatus(res, 201, 'Data berhasil disimpan');
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan');
+    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
   }
 }
 
 module.exports.destroy = async (req, res) => {
-  let destroy = null;
-  if (req.params.id === 'all') {
-    const ruang = req.query?.ruang;
-    if (ruang) {
+  try {
+    let destroy = null;
+    if (req.params.id === 'all') {
+      const ruang = req.query?.ruang;
+      if (ruang) {
+        destroy = await Peserta.destroy({
+          where: {
+            ruang: ruang,
+            sekolahId: req.user.sekolahId
+          }
+        });
+      } else {
+        destroy = await Peserta.destroy({ where: { sekolahId: req.user.sekolahId } });
+      }
+    } else {
       destroy = await Peserta.destroy({
         where: {
-          ruang: ruang,
+          id: req.params.id,
           sekolahId: req.user.sekolahId
         }
       });
-    } else {
-      destroy = await Peserta.destroy({ where: { sekolahId: req.user.sekolahId } });
     }
-  } else {
-    destroy = await Peserta.destroy({
-      where: {
-        id: req.params.id,
-        sekolahId: req.user.sekolahId
-      }
-    });
+    if (destroy) {
+      return sendStatus(res, 202, 'Data berhasil dihapus');
+    }
+    return sendStatus(res, 500, 'Data gagal dihapus');
+  } catch (error) {
+    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
   }
-  if (destroy) {
-    return sendStatus(res, 202, 'Data berhasil dihapus');
-  }
-  return sendStatus(res, 500, 'Data gagal dihapus');
 }
 
-const importProcess = (data, req) => {
-  return new Promise((resolve, eject) => {
-    const loop = async (i) => {
-      if (i == data.length) {
-        resolve(i);
-        return;
-      }
-      const v = data[i];
-      try {
-        if (v.username != '' && v.name != '' && v.password != '') {
-          const checkUsername = await Peserta.findOne({
-            where: {
-              username: {
-                [Op.eq]: v.username
-              }
-            }
-          });
-          if (checkUsername) {
-            if (checkUsername.sekolahId === req.user.sekolahId) {
-              await Peserta.update({ ...v, token: null }, { where: { id: checkUsername.id } });
-            }
-          } else {
-            await Peserta.create({ ...v, sekolahId: req.user.sekolahId }, {
-              include: [Sekolah]
-            });
+const importProcess = async (data, req) => {
+  let count = 0;
+  for (const v of data) {
+    if (v.username != '' && v.name != '' && v.password != '') {
+      const { username, name, jk, password, ruang } = v;
+      const checkUsername = await Peserta.findOne({
+        where: {
+          username: {
+            [Op.eq]: username
           }
         }
-        setTimeout(() => {
-          loop(i + 1);
-        }, 0);
-      } catch (error) {
-        console.log(`Error: ${error.message}`);
-        eject(error.message);
+      });
+      if (checkUsername) {
+        if (checkUsername.sekolahId === req.user.sekolahId) {
+          await Peserta.update({ username, name, jk, password, password_plain: password, ruang, token: null }, { where: { id: checkUsername.id }, individualHooks: true });
+        }
+      } else {
+        await Peserta.create({ username, name, jk, password, password_plain: password, ruang, sekolahId: req.user.sekolahId }, {
+          include: [Sekolah]
+        });
       }
+      count++;
     }
-    let i = 0;
-    loop(i);
-  });
-}
+  }
+  return count;
+};
 
 module.exports.importExcel = async (req, res) => {
   const arr = Array.isArray(req.body) ? req.body : [];
@@ -224,7 +219,8 @@ module.exports.getRuangs = async (req, res) => {
 module.exports.getPesertasByRuang = async (req, res) => {
   const { ruang } = req.params;
   try {
-    const data = await Peserta.scope('hidePassword').findAll({
+    const data = await Peserta.findAll({
+      attributes: { exclude: ['password'] },
       where: {
         ruang: {
           [Op.eq]: ruang

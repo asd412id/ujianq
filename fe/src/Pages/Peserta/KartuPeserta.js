@@ -141,7 +141,7 @@ export default function KartuPeserta({ open, onClose }) {
                               <tr className='text-sm' valign="top">
                                 <td className='w-4/12'>PASSWORD</td>
                                 <td className='w-1'>:</td>
-                                <td className='font-semibold'>-</td>
+                                <td className='font-semibold'>{v?.password_plain || '-'}</td>
                               </tr>
                               <tr className='text-sm'>
                                 <td className="text-right pt-2" colSpan={3}>

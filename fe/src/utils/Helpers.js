@@ -59,19 +59,20 @@ export const parseNumber = (number) => {
 }
 
 export const handleDownload = (path, name) => {
-  const url = path;
   const fileName = name;
-  fetch(url)
+  fetch(path)
     .then(response => response.blob())
     .then(blob => {
-      const url = window.URL.createObjectURL(new Blob([blob]));
+      const blobUrl = window.URL.createObjectURL(new Blob([blob]));
       const link = document.createElement('a');
-      link.href = url;
+      link.href = blobUrl;
       link.setAttribute('download', fileName);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-    });
+      window.URL.revokeObjectURL(blobUrl);
+    })
+    .catch(() => {});
 };
 
 export const argbToRgb = (argb) => {

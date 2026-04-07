@@ -132,7 +132,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       setLineId(null);
       onSubmit(res);
     } catch (error) {
-      status.error = error.response.data.message;
+      status.error = error?.response?.data?.message || error.message;
       status.disabled = false;
       setStatus({ ...status });
     }

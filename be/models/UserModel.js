@@ -39,8 +39,10 @@ const User = db.define('users', {
   role: {
     type: DataTypes.STRING,
     defaultValue: 'OPERATOR',
-    comment: 'SUPERADMIN, OPERATOR, PENILAI',
-    allowNull: false
+    allowNull: false,
+    validate: {
+      isIn: [['SUPERADMIN', 'OPERATOR', 'ADMIN', 'PENILAI']]
+    }
   }
 }, {
   scopes: {

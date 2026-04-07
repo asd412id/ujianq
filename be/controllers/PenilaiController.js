@@ -81,7 +81,7 @@ module.exports.store = async (req, res) => {
       return sendStatus(res, 406, `Email "${email}" sudah digunakan`);
     }
   } catch (error) {
-    console.log(`Error: ${error.message}`);
+    return sendStatus(res, 500, `Error: ${error.message}`);
   }
 
   if (password !== confirm_password) {
@@ -111,7 +111,8 @@ module.exports.store = async (req, res) => {
         where: {
           id: req.params.id,
           sekolahId: req.user.sekolahId
-        }
+        },
+        individualHooks: true
       });
       const penilai = await User.findOne({
         where: {
@@ -141,21 +142,25 @@ module.exports.store = async (req, res) => {
 
     return sendStatus(res, 201, 'Data berhasil disimpan');
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan');
+    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
   }
 }
 
 module.exports.destroy = async (req, res) => {
-  const destroy = await User.destroy({
-    where: {
-      id: req.params.id,
-      sekolahId: req.user.sekolahId
+  try {
+    const destroy = await User.destroy({
+      where: {
+        id: req.params.id,
+        sekolahId: req.user.sekolahId
+      }
+    });
+    if (destroy) {
+      return sendStatus(res, 202, 'Data berhasil dihapus');
     }
-  });
-  if (destroy) {
-    return sendStatus(res, 202, 'Data berhasil dihapus');
+    return sendStatus(res, 500, 'Data gagal dihapus');
+  } catch (error) {
+    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
   }
-  return sendStatus(res, 500, 'Data gagal dihapus');
 }
 
 const sendStatus = (res, status, text) => {

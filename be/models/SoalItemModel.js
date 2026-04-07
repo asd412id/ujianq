@@ -34,7 +34,7 @@ const SoalItem = db.define('soal_items', {
   options: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('options'));
+      try { return JSON.parse(this.getDataValue('options')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('options', JSON.stringify(value));
@@ -43,7 +43,7 @@ const SoalItem = db.define('soal_items', {
   corrects: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('corrects'));
+      try { return JSON.parse(this.getDataValue('corrects')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('corrects', JSON.stringify(value));
@@ -52,7 +52,7 @@ const SoalItem = db.define('soal_items', {
   relations: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('relations'));
+      try { return JSON.parse(this.getDataValue('relations')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('relations', JSON.stringify(value));
@@ -61,7 +61,7 @@ const SoalItem = db.define('soal_items', {
   labels: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('labels'));
+      try { return JSON.parse(this.getDataValue('labels')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('labels', JSON.stringify(value));
@@ -70,7 +70,7 @@ const SoalItem = db.define('soal_items', {
   assets: {
     type: DataTypes.TEXT,
     get: function () {
-      return JSON.parse(this.getDataValue('assets'));
+      try { return JSON.parse(this.getDataValue('assets')); } catch { return null; }
     },
     set: function (value) {
       this.setDataValue('assets', JSON.stringify(value));

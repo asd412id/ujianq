@@ -40,6 +40,18 @@ module.exports.tesMiddleware = async (req, res, next) => {
     const now = new Date();
 
     if (total.getTime() < now.getTime()) {
+      // On PUT (save jawaban), let the request proceed so answers are saved before auto-close
+      if (req.method === 'PUT') {
+        req.login = login;
+        req.autoClose = true;
+        return next();
+      }
+      // On PATCH (stop ujian), also allow through - exam is already expired, just close it
+      if (req.method === 'PATCH') {
+        req.login = login;
+        req.autoClose = true;
+        return next();
+      }
       await login.update({ end: now });
       return res.status(406).json({ message: 'Ujian telah selesai' });
     }

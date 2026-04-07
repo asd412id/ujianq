@@ -195,7 +195,7 @@ module.exports.getJadwal = async (req, res) => {
 
 module.exports.store = async (req, res) => {
   const { name, desc, start, end, duration, soal_count, shuffle, show_score, strict_page, active, soals, ruangs, penilais } = req.body;
-  if (!name || !start || !end || !duration || !soal_count || !soals.length || !ruangs.length) {
+  if (!name || !start || !end || !duration || !soal_count || !Array.isArray(soals) || !soals.length || !Array.isArray(ruangs) || !ruangs.length) {
     return sendStatus(res, 406, 'Data yang dikirim tidak lengkap');
   }
 
@@ -250,7 +250,8 @@ module.exports.store = async (req, res) => {
           where: {
             id: req.params.id,
             jadwalKategoryId: req.params.jid
-          }
+          },
+          transaction: tr
         }
       );
       const jadwal = await Jadwal.findOne({
@@ -263,10 +264,10 @@ module.exports.store = async (req, res) => {
         await tr.rollback();
         return sendStatus(res, 404, 'Data tidak ditemukan');
       }
-      jadwal.setSoals(s);
-      jadwal.setPesertas(pesertas);
+      await jadwal.setSoals(s, { transaction: tr });
+      await jadwal.setPesertas(pesertas, { transaction: tr });
       if (req.user.role === 'OPERATOR' || req.user.role === 'SUPERADMIN') {
-        jadwal.setUsers(u);
+        await jadwal.setUsers(u, { transaction: tr });
       }
     } else {
       const jadwal = await Jadwal.create({
@@ -281,15 +282,15 @@ module.exports.store = async (req, res) => {
         strict_page,
         active,
         jadwalKategoryId: req.params.jid,
-      });
-      jadwal.addPesertas(pesertas);
-      jadwal.addSoals(s);
-      jadwal.addUsers(u);
+      }, { transaction: tr });
+      await jadwal.addPesertas(pesertas, { transaction: tr });
+      await jadwal.addSoals(s, { transaction: tr });
+      await jadwal.addUsers(u, { transaction: tr });
     }
-    tr.commit();
+    await tr.commit();
     return sendStatus(res, 201, 'Data berhasil disimpan');
   } catch (error) {
-    tr.rollback();
+    await tr.rollback();
     return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
   }
 }

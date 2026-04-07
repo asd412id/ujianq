@@ -75,16 +75,18 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
         <Table.Head>
           <Table.HeadCell className='w-6/12'>
             <TextInput value={lbls[0]} onChange={e => {
-              lbls[0] = e.target.value;
-              setLbls({ ...lbls });
-              onChange(opts, rlts, crts, lbls);
+              const newLbls = [...lbls];
+              newLbls[0] = e.target.value;
+              setLbls(newLbls);
+              onChange(opts, rlts, crts, newLbls);
             }} placeholder='Label Pernyataan Pilihan Kiri' />
           </Table.HeadCell>
           <Table.HeadCell className='w-6/12'>
             <TextInput value={lbls[1]} onChange={e => {
-              lbls[1] = e.target.value;
-              setLbls({ ...lbls });
-              onChange(opts, rlts, crts, lbls);
+              const newLbls = [...lbls];
+              newLbls[1] = e.target.value;
+              setLbls(newLbls);
+              onChange(opts, rlts, crts, newLbls);
             }} placeholder='Label Pernyataan Pilihan Kanan' />
           </Table.HeadCell>
         </Table.Head>
@@ -96,14 +98,11 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   <div className="flex">
                     <Button size={`xs`} onClick={() => {
                       const k = alphabetRange('A', 'Z')[opts.length];
-                      opts.push({
-                        key: k,
-                        text: null
-                      });
-                      crts[k] = null;
-                      setCrts({ ...crts });
-                      setOpts([...opts]);
-                      onChange(opts, rlts, crts, lbls);
+                      const newOpts = [...opts, { key: k, text: null }];
+                      const newCrts = { ...crts, [k]: null };
+                      setCrts(newCrts);
+                      setOpts(newOpts);
+                      onChange(newOpts, rlts, newCrts, lbls);
                     }}>Tambah Pilihan</Button>
                   </div>
                 </div>
@@ -113,17 +112,17 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                       <div className="flex gap-1">
                         <Button size={'xs'} color='dark' pill={true} onClick={() => showElement(i, 'A')}>{hideElementA[i]?.hide ? 'Edit' : 'Selesai'}</Button>
                         <Button size={'xs'} color='failure' pill={true} onClick={() => {
-                          opts.splice(i, 1);
-                          Object.keys(crts).forEach(k => delete crts[k]);
-                          opts.forEach((v, i) => {
-                            opts[i].key = alphabetRange('A', 'Z')[i];
-                            crts[v.key] = null;
-                          });
-                          hideElementA.splice(i, 1);
-                          setHideElementA([...hideElementA]);
-                          setOpts([...opts]);
-                          setCrts({ ...crts });
-                          onChange(opts, rlts, crts, lbls);
+                          const newOpts = opts.filter((_, idx) => idx !== i).map((v, idx) => ({
+                            ...v,
+                            key: alphabetRange('A', 'Z')[idx]
+                          }));
+                          const newCrts = {};
+                          newOpts.forEach((v) => { newCrts[v.key] = null; });
+                          const newHide = hideElementA.filter((_, idx) => idx !== i);
+                          setHideElementA(newHide);
+                          setOpts(newOpts);
+                          setCrts(newCrts);
+                          onChange(newOpts, rlts, newCrts, lbls);
                         }}>Hapus</Button>
                       </div>
                     </div>
@@ -132,17 +131,16 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                         <SafeHtml onDoubleClick={() => showElement(i, 'A')} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={v.text ?? '<p><i>Pilihan belum diisi</i></p>'} />
                         :
                         <Editor value={v.text} onChange={e => {
-                          opts[i].text = e;
-                          setCrts({ ...crts });
-                          setOpts([...opts]);
-                          onChange(opts, rlts, crts, lbls);
+                          const newOpts = opts.map((o, idx) => idx === i ? { ...o, text: e } : o);
+                          setOpts(newOpts);
+                          onChange(newOpts, rlts, crts, lbls);
                         }} />
                       }
                       <span id={`opt-${v.key}`} className={`cursor-pointer ` + (v.key === ready && 'ring-2 rounded-full ring-yellow-300 bg-yellow-200')} onClick={() => {
-                        crts[v.key] = null;
-                        setCrts({ ...crts });
+                        const newCrts = { ...crts, [v.key]: null };
+                        setCrts(newCrts);
                         setReady(v.key);
-                        onChange(opts, rlts, crts, lbls);
+                        onChange(opts, rlts, newCrts, lbls);
                       }}>
                         <TbCircleDot className='w-7 h-7 text-blue-700' />
                       </span>
@@ -157,12 +155,9 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   <div className="flex">
                     <Button size={`xs`} onClick={() => {
                       const k = alphabetRange('A', 'Z')[rlts.length];
-                      rlts.push({
-                        key: k,
-                        text: null
-                      });
-                      setRlts([...rlts]);
-                      onChange(opts, rlts, crts, lbls);
+                      const newRlts = [...rlts, { key: k, text: null }];
+                      setRlts(newRlts);
+                      onChange(opts, newRlts, crts, lbls);
                     }}>Tambah Pilihan</Button>
                   </div>
                 </div>
@@ -172,27 +167,24 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                       <div className="flex gap-1">
                         <Button size={'xs'} color='dark' pill={true} onClick={() => showElement(i, 'B')}>{hideElementB[i]?.hide ? 'Edit' : 'Selesai'}</Button>
                         <Button size={'xs'} color='failure' pill={true} onClick={() => {
-                          rlts.splice(i, 1);
-                          Object.keys(crts).forEach(k => delete crts[k]);
-                          opts.forEach((v, i) => {
-                            opts[i].key = alphabetRange('A', 'Z')[i];
-                            crts[v.key] = null;
-                          });
-                          hideElementB.splice(i, 1);
-                          setHideElementB([...hideElementB]);
-                          setRlts([...rlts]);
-                          setCrts({ ...crts });
-                          onChange(opts, rlts, crts, lbls);
+                          const newRlts = rlts.filter((_, idx) => idx !== i);
+                          const newCrts = {};
+                          opts.forEach((v) => { newCrts[v.key] = null; });
+                          const newHide = hideElementB.filter((_, idx) => idx !== i);
+                          setHideElementB(newHide);
+                          setRlts(newRlts);
+                          setCrts(newCrts);
+                          onChange(opts, newRlts, newCrts, lbls);
                         }}>Hapus</Button>
                       </div>
                     </div>
                     <div className="flex gap-2 items-center">
                       <span id={`rel-${v.key}`} className='cursor-pointer' onClick={() => {
                         if (ready !== null) {
-                          crts[ready] = v.key;
-                          setCrts({ ...crts });
+                          const newCrts = { ...crts, [ready]: v.key };
+                          setCrts(newCrts);
                           setReady(null);
-                          onChange(opts, rlts, crts, lbls);
+                          onChange(opts, rlts, newCrts, lbls);
                         }
                       }}>
                         <TbCircleDot className='w-7 h-7 text-red-700' />
@@ -201,9 +193,9 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                         <SafeHtml onDoubleClick={() => showElement(i, 'B')} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={v.text ?? '<p><i>Pilihan belum diisi</i></p>'} />
                         :
                         <Editor value={v.text} onChange={e => {
-                          rlts[i].text = e;
-                          setRlts([...rlts]);
-                          onChange(opts, rlts, crts, lbls);
+                          const newRlts = rlts.map((o, idx) => idx === i ? { ...o, text: e } : o);
+                          setRlts(newRlts);
+                          onChange(opts, newRlts, crts, lbls);
                         }} />
                       }
                     </div>

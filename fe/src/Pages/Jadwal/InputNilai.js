@@ -50,7 +50,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
       setTitle(`${res.data?.peserta?.name} (${res.data?.peserta?.ruang}) - ${res.data?.jadwal?.name}`);
       setLoaded(true);
     } catch (error) {
-      setError(error.response.data.message);
+      setError(error?.response?.data?.message || error.message);
     }
   }, [lId]);
 

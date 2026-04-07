@@ -395,7 +395,7 @@ export default function Index() {
                   </Table.HeadCell>
                 </Table.Head>
                 <Table.Body className="divide-y">
-                  {datas?.datas.length && datas?.datas.map((v, i) => {
+                  {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
                     return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
                       <Table.Cell>
                         {i + 1}.

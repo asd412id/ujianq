@@ -8,6 +8,70 @@ import { useRecoilValue } from 'recoil'
 import Auth from '../layouts/Auth'
 import { userDataAtom } from '../recoil/atom/userAtom'
 
+const accentMap = {
+  emerald: {
+    iconBg: 'bg-emerald-500',
+    glow: 'from-emerald-500/10 via-transparent to-transparent',
+    ring: 'ring-emerald-100'
+  },
+  violet: {
+    iconBg: 'bg-violet-500',
+    glow: 'from-violet-500/10 via-transparent to-transparent',
+    ring: 'ring-violet-100'
+  },
+  amber: {
+    iconBg: 'bg-amber-500',
+    glow: 'from-amber-500/10 via-transparent to-transparent',
+    ring: 'ring-amber-100'
+  },
+  fuchsia: {
+    iconBg: 'bg-fuchsia-500',
+    glow: 'from-fuchsia-500/10 via-transparent to-transparent',
+    ring: 'ring-fuchsia-100'
+  },
+  rose: {
+    iconBg: 'bg-rose-500',
+    glow: 'from-rose-500/10 via-transparent to-transparent',
+    ring: 'ring-rose-100'
+  },
+  sky: {
+    iconBg: 'bg-sky-500',
+    glow: 'from-sky-500/10 via-transparent to-transparent',
+    ring: 'ring-sky-100'
+  }
+};
+
+function StatCard({ label, value, icon: Icon, accent = 'sky', loading: cardLoading = false }) {
+  const a = accentMap[accent] ?? accentMap.sky;
+
+  return (
+    <div className="group relative overflow-hidden rounded-2xl border border-slate-200/60 bg-white/70 backdrop-blur shadow-sm shadow-slate-900/5 transition hover:shadow-md">
+      <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${a.glow}`} />
+      <div className="relative flex items-center gap-4 p-5">
+        <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${a.iconBg} ring-4 ${a.ring} ring-opacity-60`}
+        >
+          <Icon className="h-7 w-7 fill-white" />
+        </div>
+        <div className="flex-1">
+          <div className="text-xs font-semibold tracking-wider text-slate-500">
+            {label}
+          </div>
+          <div className="mt-1 flex items-baseline gap-2">
+            {cardLoading ? (
+              <div className="flex flex-col gap-2">
+                <div className="h-7 w-24 animate-pulse rounded-lg bg-slate-200/80 dark:bg-slate-700/70" />
+                <div className="h-3 w-16 animate-pulse rounded bg-slate-200/60 dark:bg-slate-700/50" />
+              </div>
+            ) : (
+              <div className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-800">{value}</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const userData = useRecoilValue(userDataAtom);
   const [error, setError] = useState(null);
@@ -41,69 +105,6 @@ export default function Dashboard() {
     if (raw === '∞') return { num: '∞', unit: '' };
     const parts = raw.split(' ').filter(Boolean);
     return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
-  };
-
-  const StatCard = ({ label, value, icon: Icon, accent = 'sky', loading: cardLoading = false }) => {
-    const accentMap = {
-      emerald: {
-        iconBg: 'bg-emerald-500',
-        glow: 'from-emerald-500/10 via-transparent to-transparent',
-        ring: 'ring-emerald-100'
-      },
-      violet: {
-        iconBg: 'bg-violet-500',
-        glow: 'from-violet-500/10 via-transparent to-transparent',
-        ring: 'ring-violet-100'
-      },
-      amber: {
-        iconBg: 'bg-amber-500',
-        glow: 'from-amber-500/10 via-transparent to-transparent',
-        ring: 'ring-amber-100'
-      },
-      fuchsia: {
-        iconBg: 'bg-fuchsia-500',
-        glow: 'from-fuchsia-500/10 via-transparent to-transparent',
-        ring: 'ring-fuchsia-100'
-      },
-      rose: {
-        iconBg: 'bg-rose-500',
-        glow: 'from-rose-500/10 via-transparent to-transparent',
-        ring: 'ring-rose-100'
-      },
-      sky: {
-        iconBg: 'bg-sky-500',
-        glow: 'from-sky-500/10 via-transparent to-transparent',
-        ring: 'ring-sky-100'
-      }
-    };
-    const a = accentMap[accent] ?? accentMap.sky;
-
-    return (
-      <div className="group relative overflow-hidden rounded-2xl border border-slate-200/60 bg-white/70 backdrop-blur shadow-sm shadow-slate-900/5 transition hover:shadow-md">
-        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${a.glow}`} />
-        <div className="relative flex items-center gap-4 p-5">
-          <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${a.iconBg} ring-4 ${a.ring} ring-opacity-60`}
-          >
-            <Icon className="h-7 w-7 fill-white" />
-          </div>
-          <div className="flex-1">
-            <div className="text-xs font-semibold tracking-wider text-slate-500">
-              {label}
-            </div>
-            <div className="mt-1 flex items-baseline gap-2">
-              {cardLoading ? (
-                <div className="flex flex-col gap-2">
-                  <div className="h-7 w-24 animate-pulse rounded-lg bg-slate-200/80 dark:bg-slate-700/70" />
-                  <div className="h-3 w-16 animate-pulse rounded bg-slate-200/60 dark:bg-slate-700/50" />
-                </div>
-              ) : (
-                <div className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-800">{value}</div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
   };
 
   const getStatus = useCallback(async () => {

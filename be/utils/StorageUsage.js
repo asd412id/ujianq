@@ -108,13 +108,14 @@ const syncSekolahStorageUsedBytes = async (sekolahId) => {
 };
 
 const applySekolahStorageDelta = async (sekolahId, deltaBytes) => {
+  const { fn, col, literal } = Sekolah.sequelize;
   const delta = Math.trunc(Number(deltaBytes) || 0);
   if (!delta) {
     return;
   }
 
   await Sekolah.update({
-    storageUsedBytes: Sekolah.sequelize.literal(`GREATEST(storageUsedBytes + ${delta}, 0)`)
+    storageUsedBytes: fn('GREATEST', literal('storageUsedBytes + ' + String(Number.isFinite(delta) ? delta : 0)), 0)
   }, {
     where: {
       id: sekolahId

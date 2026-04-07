@@ -17,13 +17,16 @@ export default function TestConfirmationModal({
   cancelText,
   confirmColor,
   icon: Icon,
-  iconClassName
+  iconClassName,
+  blockIfUnanswered = 0
 }) {
   const [show, setShow] = useState(open);
   const [id, setId] = useState(jid)
   const [disabled, setDisabled] = useState(false);
   const [, setDataUjian] = useRecoilState(DataUjian);
   const setServerTimeOffset = useSetRecoilState(ServerTimeOffset);
+
+  const isBlocked = blockIfUnanswered > 0;
 
   const IconComp = Icon ?? HiOutlineQuestionMarkCircle;
   const computedIconClassName = iconClassName ?? (Icon ? 'mx-auto mb-4 h-14 w-14 text-sky-600 dark:text-sky-200' : 'mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200');
@@ -74,7 +77,8 @@ export default function TestConfirmationModal({
               className="w-full"
               color={confirmColor ?? (id !== undefined && id !== null ? 'success' : 'failure')}
               onClick={submit}
-              disabled={disabled}
+              disabled={disabled || isBlocked}
+              title={isBlocked ? `Masih ada ${blockIfUnanswered} soal belum dijawab` : ''}
             >
               {confirmText ?? (id !== undefined && id !== null ? 'Mulai Ujian' : 'Ya, Saya Yakin')}
             </Button>

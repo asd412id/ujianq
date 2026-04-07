@@ -1,4 +1,5 @@
 const { col, fn } = require("sequelize");
+const db = require("../configs/Database");
 const Jadwal = require("../models/JadwalModel");
 const PesertaLogin = require("../models/PesertaLoginModel");
 const Peserta = require("../models/PesertaModel");
@@ -43,61 +44,48 @@ module.exports.getNilais = async (req, res) => {
   }
 }
 
-const setNilaiProcess = (data, loginId, sekolahId) => {
-  return new Promise(resolve => {
-    const loop = (i) => {
-      const testId = Object.keys(data)[i];
-      PesertaTest.findOne({
-        where: {
-          id: testId
-        },
-        include: [
-          {
-            model: PesertaLogin,
-            required: true,
-            attributes: [],
-            where: {
-              id: loginId
-            },
-            include: [
-              {
-                model: Peserta,
-                required: true,
-                attributes: [],
-                where: {
-                  sekolahId: sekolahId
-                }
+const setNilaiProcess = async (data, loginId, sekolahId, transaction) => {
+  const keys = Object.keys(data);
+  for (const testId of keys) {
+    const ptest = await PesertaTest.findOne({
+      where: {
+        id: testId
+      },
+      include: [
+        {
+          model: PesertaLogin,
+          required: true,
+          attributes: [],
+          where: {
+            id: loginId
+          },
+          include: [
+            {
+              model: Peserta,
+              required: true,
+              attributes: [],
+              where: {
+                sekolahId: sekolahId
               }
-            ]
-          }
-        ]
-      }).then(ptest => {
-        if (!ptest) {
-          return;
+            }
+          ]
         }
-        return ptest.update({ nilai: parseFloat(data[testId]).toFixed(2) });
-      })
-
-      if (i < Object.keys(data).length - 1) {
-        setTimeout(() => {
-          loop(i + 1);
-        }, 0)
-      } else {
-        resolve();
-        return;
-      }
+      ]
+    });
+    if (!ptest) {
+      continue;
     }
-    setTimeout(() => {
-      loop(0);
-    }, 0);
-  });
-}
+    const rawVal = parseFloat(data[testId]);
+    const nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
+    await ptest.update({ nilai }, { transaction });
+  }
+};
 
-module.exports.setNilai = (req, res) => {
+module.exports.setNilai = async (req, res) => {
   const data = req.body;
   try {
     if (Object.keys(data).length) {
-      PesertaLogin.findOne({
+      const login = await PesertaLogin.findOne({
         where: {
           id: req.params.loginId
         },
@@ -111,15 +99,20 @@ module.exports.setNilai = (req, res) => {
             }
           }
         ]
-      }).then(login => {
-        if (!login) {
-          return res.status(404).json({ message: 'Data tidak ditemukan' });
-        }
-        setNilaiProcess(data, req.params.loginId, req.user.sekolahId).then(() => {
-          login.update({ checked: true });
-          return res.json({ message: 'Nilai berhasil diupdate' });
-        });
       });
+      if (!login) {
+        return res.status(404).json({ message: 'Data tidak ditemukan' });
+      }
+      const tr = await db.transaction();
+      try {
+        await setNilaiProcess(data, req.params.loginId, req.user.sekolahId, tr);
+        await login.update({ checked: true }, { transaction: tr });
+        await tr.commit();
+      } catch (txErr) {
+        await tr.rollback();
+        throw txErr;
+      }
+      return res.json({ message: 'Nilai berhasil diupdate' });
     } else {
       return res.json({ message: 'Tidak ada perubahan nilai' });
     }

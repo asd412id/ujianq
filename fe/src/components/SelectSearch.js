@@ -27,14 +27,9 @@ export default function SelectSearch({ url, value, labelValue = 'id', labelText 
           try {
             const res = await axios.get(url + `?search=${inputText}`);
             setFetching(false);
-            res.data.forEach((v, i) => {
-              val.forEach(vv => {
-                if (v[labelValue] === vv[labelValue]) {
-                  res.data.splice(i, 1);
-                }
-              })
-            });
-            setResults(res.data);
+            const selectedIds = new Set(val.map(vv => vv[labelValue]));
+            const filtered = res.data.filter(v => !selectedIds.has(v[labelValue]));
+            setResults(filtered);
           } catch (error) {
             setFetching(false);
             setResults([]);
@@ -65,9 +60,9 @@ export default function SelectSearch({ url, value, labelValue = 'id', labelText 
             <div className="flex gap-1 items-center">
               <span>{v[labelText]}</span>
               <FaTimes className='cursor-pointer' onClick={() => {
-                val.splice(i, 1);
-                setVal([...val]);
-                onSelect(val);
+                const next = val.filter((_, idx) => idx !== i);
+                setVal(next);
+                onSelect(next);
               }} />
             </div>
           </Badge>
@@ -80,9 +75,9 @@ export default function SelectSearch({ url, value, labelValue = 'id', labelText 
             {results.map(v => {
               return <div key={v[labelValue]} className="p-2 hover:bg-gray-100 cursor-pointer" onClick={() => {
                 setInputText('');
-                val.push(v);
-                setVal([...val]);
-                onSelect(val);
+                const next = [...val, v];
+                setVal(next);
+                onSelect(next);
               }}>{v[labelText]}</div>
             })}
           </div> : inputText !== '' &&

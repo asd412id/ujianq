@@ -284,37 +284,24 @@ module.exports.store = async (req, res) => {
   }
 }
 
-const importProcess = (soals, soalId, sekolahId) => {
-  return new Promise((resolve, reject) => {
-    const loop = async (i) => {
-      if (i === soals.length) {
-        resolve(i);
-      }
-
-      try {
-        const { type, num, text, bobot, options, corrects, relations, labels, assets, shuffle, answer } = soals[i];
-        const safeText = sanitizeRichHtml(text);
-        const safeOptions = sanitizeOptions(options);
-        const safeRelations = sanitizeRelations(relations);
-        const safeAnswer = type === 'U' ? sanitizeRichHtml(answer) : (type === 'IS' ? sanitizePlainText(answer) : answer);
-        const incomingBytes = calculateIncomingAssetsBytes(soalId, assets);
-        if (incomingBytes > 0) {
-          await assertSekolahStorageQuota({ sekolahId, bytesToAdd: incomingBytes });
-        }
-        const newAssets = saveAssets(soalId, assets);
-        await SoalItem.create({ type, num, text: safeText, bobot, options: safeOptions, corrects, relations: safeRelations, labels, assets: newAssets, shuffle, answer: safeAnswer, soalId });
-        setTimeout(() => {
-          loop(i + 1);
-        }, 0);
-      } catch (error) {
-        reject(error.message);
-      }
+const importProcess = async (soals, soalId, sekolahId) => {
+  let count = 0;
+  for (const item of soals) {
+    const { type, num, text, bobot, options, corrects, relations, labels, assets, shuffle, answer } = item;
+    const safeText = sanitizeRichHtml(text);
+    const safeOptions = sanitizeOptions(options);
+    const safeRelations = sanitizeRelations(relations);
+    const safeAnswer = type === 'U' ? sanitizeRichHtml(answer) : (type === 'IS' ? sanitizePlainText(answer) : answer);
+    const incomingBytes = calculateIncomingAssetsBytes(soalId, assets);
+    if (incomingBytes > 0) {
+      await assertSekolahStorageQuota({ sekolahId, bytesToAdd: incomingBytes });
     }
-    setTimeout(() => {
-      loop(0);
-    }, 0);
-  });
-}
+    const newAssets = saveAssets(soalId, assets);
+    await SoalItem.create({ type, num, text: safeText, bobot, options: safeOptions, corrects, relations: safeRelations, labels, assets: newAssets, shuffle, answer: safeAnswer, soalId });
+    count++;
+  }
+  return count;
+};
 
 module.exports.importExcel = async (req, res) => {
   const soals = req.body;

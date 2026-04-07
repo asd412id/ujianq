@@ -18,8 +18,8 @@ export default function Login() {
   document.title = 'Selamat Datang - ' + (process.env.REACT_APP_APPNAME || 'UjianQ');
 
   const handleChange = (e) => {
-    formData[e.target.name] = e.target.value;
-    setFormData({ ...formData });
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
   }
 
   const submit = (e) => {

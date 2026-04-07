@@ -53,8 +53,13 @@ module.exports.ujianMiddleware = async (req, res, next) => {
       const now = new Date();
 
       if (total.getTime() < now.getTime()) {
-        await login.update({ end: now });
-        return res.status(406).json({ message: 'Ujian telah selesai' });
+        // Exam time expired but DON'T auto-close here.
+        // Return the exam data with server_time so the client can:
+        // 1. Detect the exam is expired (timeUp)
+        // 2. Flush pending offline answers via PUT (TesMiddleware allows autoClose)
+        // 3. Finalize via PATCH (TesMiddleware allows autoClose)
+        // This prevents data loss when peserta reconnects after being offline.
+        return res.json({ ...login.toJSON(), server_time: Date.now(), expired: true });
       }
       return res.json({ ...login.toJSON(), server_time: Date.now() });
     }

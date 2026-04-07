@@ -24,6 +24,9 @@ const createRateLimiter = ({ windowMs, max, message }) => {
     }
   };
 
+  const cleanupInterval = setInterval(() => cleanup(Date.now()), 60_000);
+  if (cleanupInterval.unref) cleanupInterval.unref();
+
   return (req, res, next) => {
     const now = Date.now();
     const key = getClientIp(req) || 'unknown';
@@ -32,10 +35,6 @@ const createRateLimiter = ({ windowMs, max, message }) => {
     const recent = timestamps.filter((t) => now - t < windowMs);
     recent.push(now);
     hits.set(key, recent);
-
-    if (Math.random() < 0.01) {
-      cleanup(now);
-    }
 
     if (recent.length > max) {
       return res.status(429).json({ message });

@@ -18,6 +18,14 @@ import TestConfirmationModal from './TestConfirmationModal';
 import SafeHtml from '../../components/SafeHtml';
 import { HiOutlineExclamationCircle } from 'react-icons/hi';
 import { MonitoringInterval } from '../../recoil/atom/MonitoringInterval';
+import {
+  saveJawaban, loadJawaban,
+  saveProgress, loadProgress,
+  saveExamSnapshot, loadExamSnapshot,
+  clearExamCache as clearIDBExamCache,
+  initOfflineStorage, getStorageEstimate,
+  savePendingFinish, loadPendingFinish, clearPendingFinish
+} from '../../utils/offlineStorage';
 
 export default function Tes() {
   const [error, setError] = useState(null);
@@ -41,6 +49,7 @@ export default function Tes() {
   const [uiBackendReachable, setUiBackendReachable] = useState(true);
   const [assetPrefetch, setAssetPrefetch] = useState({ visible: false, requestId: null, status: null, total: 0, done: 0 });
   const [assetPrefetchBlocking, setAssetPrefetchBlocking] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(null);
   const [transitionBlocking, setTransitionBlocking] = useState({ visible: false, text: '' });
   const assetPrefetchTimeoutRef = useRef(null);
   const assetPrefetchHideRef = useRef(null);
@@ -49,6 +58,7 @@ export default function Tes() {
   const [timeUp, setTimeUp] = useState(false);
   const [timeUpDialog, setTimeUpDialog] = useState(false);
   const timeUpFinalizeTimerRef = useRef(null);
+  const timeUpRetryCountRef = useRef(0);
   const updateXarrow = useXarrow();
   const updateXarrowRef = useRef(updateXarrow);
   const xarrowIntervalRef = useRef(null);
@@ -58,14 +68,8 @@ export default function Tes() {
   const syncRetryTimeoutRef = useRef(null);
   const updateAnswerRef = useRef(null);
   const autoSyncTimeoutRef = useRef(null);
-
-  const safeJsonParse = useCallback((value) => {
-    try {
-      return JSON.parse(value);
-    } catch (e) {
-      return null;
-    }
-  }, []);
+  const isFinalizingRef = useRef(false);
+  const [pendingFinish, setPendingFinish] = useState(false);
 
   const stableStringify = useCallback((value) => {
     const t = typeof value;
@@ -213,43 +217,19 @@ export default function Tes() {
     }
   }, [extractImageUrlsFromHtml]);
 
-  const storageKey = useMemo(() => {
-    if (!dataUjian?.id) return null;
-    return `ujian:${dataUjian.id}:jawaban`;
-  }, [dataUjian?.id]);
-
-  const progressKey = useMemo(() => {
-    if (!dataUjian?.id) return null;
-    return `ujian:${dataUjian.id}:progress`;
-  }, [dataUjian?.id]);
-
   const clearLocalCache = useCallback((id) => {
     if (!id) return;
-    try {
-      localStorage.removeItem(`ujian:${id}:jawaban`);
-      localStorage.removeItem(`ujian:${id}:progress`);
-      const activeId = localStorage.getItem('ujian:activeExamId');
-      if (String(activeId || '') === String(id)) {
-        localStorage.removeItem('ujian:activeExamId');
-        localStorage.removeItem('ujian:activeExamData');
-      }
-    } catch (e) {
-    }
+    clearIDBExamCache(id).catch(() => {});
   }, []);
 
   const cacheExamSnapshot = useCallback((ujian) => {
-    try {
-      if (!ujian?.id) return;
-      localStorage.setItem('ujian:activeExamId', String(ujian.id));
-      localStorage.setItem('ujian:activeExamData', JSON.stringify(ujian));
-    } catch (e) {
-    }
+    if (!ujian?.id) return;
+    saveExamSnapshot(String(ujian.id), ujian).catch(() => {});
   }, []);
 
-  const hydrateFromOfflineCache = useCallback(() => {
+  const hydrateFromOfflineCache = useCallback(async () => {
     try {
-      const raw = localStorage.getItem('ujian:activeExamData');
-      const cached = safeJsonParse(raw);
+      const cached = await loadExamSnapshot();
       if (!cached || !cached?.id) return false;
 
       if (cached.server_time) {
@@ -274,9 +254,16 @@ export default function Tes() {
       }
 
       try {
-        const cachedJawab = safeJsonParse(localStorage.getItem(`ujian:${cached.id}:jawaban`));
+        const cachedJawab = await loadJawaban(String(cached.id));
         if (cachedJawab && typeof cachedJawab === 'object') {
-          mergedJawaban = { ...mergedJawaban, ...cachedJawab };
+          // Only use cached entries that were NOT yet sent to server.
+          // Server snapshot is authoritative for already-sent answers.
+          Object.keys(cachedJawab).forEach(key => {
+            const entry = cachedJawab[key];
+            if (entry && entry.sent === false) {
+              mergedJawaban[key] = entry;
+            }
+          });
         }
       } catch (e) {
       }
@@ -285,7 +272,7 @@ export default function Tes() {
 
       let nextNumber = cached.current_number ?? 0;
       try {
-        const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${cached.id}:progress`));
+        const cachedProgress = await loadProgress(String(cached.id));
         if (cachedProgress && Number.isInteger(cachedProgress.number)) {
           nextNumber = cachedProgress.number;
         }
@@ -295,11 +282,18 @@ export default function Tes() {
       setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
 
       setIsLogin(true);
+
+      // Check if there's a queued finish from a prior offline session
+      try {
+        const pf = await loadPendingFinish(String(cached.id));
+        if (pf) setPendingFinish(true);
+      } catch { /* noop */ }
+
       return true;
     } catch (e) {
       return false;
     }
-  }, [safeJsonParse, setDataUjian, setJawaban, setNumber, setServerTimeOffset]);
+  }, [setDataUjian, setJawaban, setNumber, setServerTimeOffset]);
 
   const strictPage = Boolean(dataUjian?.jadwal?.strict_page);
   const leaveDeadlineRef = useRef(null);
@@ -450,6 +444,8 @@ export default function Tes() {
 
   const getUjian = useCallback(async () => {
     try {
+      setReady(null);
+      setJawaban({});
       setTransitionBlocking({ visible: true, text: 'Memuat Ujian...' });
       const res = await axios.get('/ujian');
       setIsBackendReachable(true);
@@ -479,9 +475,16 @@ export default function Tes() {
 
         let mergedJawaban = { ...jawab };
         try {
-          const cached = safeJsonParse(localStorage.getItem(`ujian:${res.data.id}:jawaban`));
+          const cached = await loadJawaban(String(res.data.id));
           if (cached && typeof cached === 'object') {
-            mergedJawaban = { ...mergedJawaban, ...cached };
+            // Only use cached entries that were NOT yet sent to server.
+            // Server data is authoritative for sent answers.
+            Object.keys(cached).forEach(key => {
+              const entry = cached[key];
+              if (entry && entry.sent === false) {
+                mergedJawaban[key] = entry;
+              }
+            });
           }
         } catch (e) {
         }
@@ -490,7 +493,7 @@ export default function Tes() {
 
         let nextNumber = payload.current_number;
         try {
-          const cachedProgress = safeJsonParse(localStorage.getItem(`ujian:${payload.id}:progress`));
+          const cachedProgress = await loadProgress(String(payload.id));
           if (cachedProgress && Number.isInteger(cachedProgress.number)) {
             nextNumber = cachedProgress.number;
           }
@@ -500,6 +503,12 @@ export default function Tes() {
         setNumber(Math.min(Math.max(0, nextNumber), maxIdx));
         setTransitionBlocking({ visible: false, text: '' });
         setIsLogin(true);
+
+        // Server says exam is expired — trigger timeUp so client flushes answers then closes
+        if (payload.expired) {
+          setTimeUp(true);
+          setTimeUpDialog(true);
+        }
       } else {
         setTransitionBlocking({ visible: false, text: '' });
         setError('Gagal memuat data ujian. Respon server tidak valid.');
@@ -522,7 +531,7 @@ export default function Tes() {
       setTransitionBlocking({ visible: false, text: '' });
       if (!error?.response) {
         setIsBackendReachable(false);
-        const ok = hydrateFromOfflineCache();
+        const ok = await hydrateFromOfflineCache();
         if (ok) {
           setTransitionBlocking({ visible: false, text: '' });
           setError('Kamu sedang offline. Ujian dibuka dari cache.');
@@ -532,7 +541,7 @@ export default function Tes() {
           return;
         }
       }
-      setError(error?.response?.data.message ? error.response.data.message : 'Gagal mengambil data ujian');
+      setError(error?.response?.data?.message || 'Gagal mengambil data ujian');
       setTimeout(() => {
         setError(null);
       }, 3000);
@@ -548,7 +557,7 @@ export default function Tes() {
       });
       navigate('/ujian');
     }
-  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, safeJsonParse, setDataUjian, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
 
   const pollUjianStatus = useCallback(async () => {
     if (!isLogin || !dataUjian?.id) return;
@@ -560,6 +569,7 @@ export default function Tes() {
       setIsBackendReachable(true);
       if (Array.isArray(res.data?.datas)) {
         continuePolling = false;
+        clearLocalCache(dataUjian.id);
         setIsLogin(false);
         setDataUjian(null);
         setJawaban({});
@@ -571,6 +581,7 @@ export default function Tes() {
 
       if (res?.data?.id && res.data.id !== dataUjian.id) {
         continuePolling = false;
+        clearLocalCache(dataUjian.id);
         setIsLogin(false);
         setDataUjian(null);
         setJawaban({});
@@ -578,6 +589,12 @@ export default function Tes() {
         setStopUjian(false);
         navigate('/ujian');
         return;
+      }
+
+      // Server flagged exam as expired — trigger timeUp so client flushes answers
+      if (res?.data?.expired && !timeUp) {
+        setTimeUp(true);
+        setTimeUpDialog(true);
       }
     } catch (err) {
       if (!err?.response) {
@@ -590,6 +607,7 @@ export default function Tes() {
       }
       if (err?.response?.status === 406) {
         continuePolling = false;
+        clearLocalCache(dataUjian.id);
         setIsLogin(false);
         setDataUjian(null);
         setJawaban({});
@@ -609,7 +627,7 @@ export default function Tes() {
         });
       }
     }
-  }, [dataUjian?.id, isLogin, navigate, setDataUjian, setJawaban, setNumber, setStopUjian, setTm]);
+  }, [clearLocalCache, dataUjian?.id, isLogin, navigate, setDataUjian, setJawaban, setNumber, setStopUjian, setTm, timeUp]);
 
   useEffect(() => {
     pollUjianStatusRef.current = pollUjianStatus;
@@ -863,8 +881,29 @@ export default function Tes() {
         return;
       }
       if (status === 406) {
-        navigate('/ujian');
-        return;
+        // Exam was closed (possibly by cron) — try late-submit endpoint
+        try {
+          await axios.post('/ujian/' + dataUjian.id + '/late-submit', filter);
+          setIsBackendReachable(true);
+          setJawaban((prev) => {
+            const next = { ...(prev || {}) };
+            Object.keys(filter).forEach((k) => {
+              const current = prev?.[k];
+              const sentPayload = filter?.[k];
+              if (!current || !sentPayload) return;
+              if (isSameAnswerEntry(current, sentPayload)) {
+                next[k] = { ...current, sent: true };
+              }
+            });
+            return next;
+          });
+          return;
+        } catch (lateErr) {
+          // Late-submit also failed — give up
+          clearLocalCache(dataUjian?.id);
+          navigate('/ujian');
+          return;
+        }
       }
 
       if (!syncRetryTimeoutRef.current) {
@@ -877,27 +916,23 @@ export default function Tes() {
       syncInFlightRef.current = false;
       setIsSyncing(false);
     }
-  }, [dataUjian?.id, isOnline, isSameAnswerEntry, jawaban, navigate, setJawaban]);
+  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, jawaban, navigate, setJawaban]);
 
   useEffect(() => {
     updateAnswerRef.current = updateAnswer;
   }, [updateAnswer]);
 
   useEffect(() => {
-    if (!storageKey) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(jawaban || {}));
-    } catch (e) {
-    }
-  }, [jawaban, storageKey]);
+    if (!dataUjian?.id) return;
+    if (ready === null) return;
+    if (!jawaban || Object.keys(jawaban).length === 0) return;
+    saveJawaban(String(dataUjian.id), jawaban).catch(() => {});
+  }, [jawaban, dataUjian?.id, ready]);
 
   useEffect(() => {
-    if (!progressKey) return;
-    try {
-      localStorage.setItem(progressKey, JSON.stringify({ number }));
-    } catch (e) {
-    }
-  }, [number, progressKey]);
+    if (!dataUjian?.id) return;
+    saveProgress(String(dataUjian.id), { number }).catch(() => {});
+  }, [number, dataUjian?.id]);
 
   useEffect(() => {
     if (!isOnline) return;
@@ -943,6 +978,21 @@ export default function Tes() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isLogin) return;
+    const checkQuota = async () => {
+      const est = await getStorageEstimate();
+      if (est.pct > 85) {
+        setStorageWarning(`Penyimpanan perangkat hampir penuh (${est.pct}%). Jawaban mungkin tidak tersimpan offline.`);
+      } else {
+        setStorageWarning(null);
+      }
+    };
+    checkQuota();
+    const interval = setInterval(checkQuota, 60000);
+    return () => clearInterval(interval);
+  }, [isLogin]);
+
   const manualSync = useCallback(() => {
     if (!isOnline) {
       setError('Sedang offline. Jawaban kamu tersimpan di perangkat dan akan dikirim saat online.');
@@ -967,10 +1017,14 @@ export default function Tes() {
     if (!isOnline) return false;
     if (!isBackendReachable) return false;
     if (pendingCount > 0) return false;
+    if (isFinalizingRef.current) return false;
+    isFinalizingRef.current = true;
     try {
       await axios.patch('/ujian/' + id);
       setIsBackendReachable(true);
       clearLocalCache(id);
+      clearPendingFinish(String(id)).catch(() => {});
+      setPendingFinish(false);
       setStopUjian(false);
       setTimeUp(false);
       setTimeUpDialog(false);
@@ -978,12 +1032,35 @@ export default function Tes() {
       return true;
     } catch (err) {
       const status = err?.response?.status;
+      if (status === 406) {
+        // Exam already closed by cron — flush remaining answers via late-submit
+        try {
+          const unsent = Object.fromEntries(
+            Object.entries(jawaban || {}).filter(([, v]) => v?.sent === false)
+          );
+          if (Object.keys(unsent).length > 0) {
+            await axios.post('/ujian/' + id + '/late-submit', unsent);
+          }
+        } catch (_lateErr) {
+          // Best-effort — answers may be lost if window expired
+        }
+        clearLocalCache(id);
+        clearPendingFinish(String(id)).catch(() => {});
+        setPendingFinish(false);
+        setStopUjian(false);
+        setTimeUp(false);
+        setTimeUpDialog(false);
+        navigate('/ujian');
+        return true;
+      }
       if (!err?.response || (typeof status === 'number' && status >= 500)) {
         setIsBackendReachable(false);
       }
       return false;
+    } finally {
+      isFinalizingRef.current = false;
     }
-  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, navigate, pendingCount, setStopUjian]);
+  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, jawaban, navigate, pendingCount, setStopUjian]);
 
   useEffect(() => {
     if (!isLogin || !endMs) return;
@@ -1012,26 +1089,64 @@ export default function Tes() {
   useEffect(() => {
     if (!timeUp || !dataUjian?.id) return;
 
+    // Persist finish intent so it survives browser close
+    savePendingFinish(String(dataUjian.id)).catch(() => {});
+    setPendingFinish(true);
+
     if (timeUpFinalizeTimerRef.current) {
-      clearInterval(timeUpFinalizeTimerRef.current);
+      clearTimeout(timeUpFinalizeTimerRef.current);
       timeUpFinalizeTimerRef.current = null;
     }
+    timeUpRetryCountRef.current = 0;
 
-    timeUpFinalizeTimerRef.current = setInterval(() => {
+    const attempt = async () => {
+      if (isFinalizingRef.current) return;
       updateAnswerRef.current?.();
-      finalizeUjian();
-    }, 3000);
+      const ok = await finalizeUjian();
+      if (!ok) {
+        // Exponential backoff: 3s, 6s, 12s, 24s, ... capped at 30s
+        timeUpRetryCountRef.current += 1;
+        const delay = Math.min(3000 * Math.pow(2, timeUpRetryCountRef.current - 1), 30000);
+        timeUpFinalizeTimerRef.current = setTimeout(attempt, delay);
+      }
+    };
+    attempt();
 
     return () => {
       if (timeUpFinalizeTimerRef.current) {
-        clearInterval(timeUpFinalizeTimerRef.current);
+        clearTimeout(timeUpFinalizeTimerRef.current);
         timeUpFinalizeTimerRef.current = null;
       }
     };
   }, [dataUjian?.id, finalizeUjian, timeUp]);
 
+  // Auto-finalize when coming back online with a queued pendingFinish
   useEffect(() => {
-    getUjian();
+    if (!pendingFinish) return;
+    if (!isOnline || !isBackendReachable) return;
+    if (!dataUjian?.id) return;
+
+    // Flush any remaining pending answers first, then finalize
+    const doFinalize = async () => {
+      if (pendingCount > 0) {
+        updateAnswerRef.current?.();
+        return; // will re-trigger when pendingCount drops to 0
+      }
+      const ok = await finalizeUjian();
+      if (!ok) {
+        // Retry after 3s if still online
+        setTimeout(() => {
+          updateAnswerRef.current?.();
+        }, 3000);
+      }
+    };
+    doFinalize();
+  }, [pendingFinish, isOnline, isBackendReachable, dataUjian?.id, pendingCount, finalizeUjian]);
+
+  useEffect(() => {
+    initOfflineStorage().finally(() => {
+      getUjian();
+    });
   }, [getUjian]);
 
   useEffect(() => {
@@ -1057,13 +1172,13 @@ export default function Tes() {
       if (soal.type === 'PG' || soal.type === 'PGK' || soal.type === 'BS') {
         const opt = {};
         soal.options.forEach(v => {
-          opt[v.key] = Boolean(jawaban[soal.id]?.jawaban?.corrects[v.key]);
+          opt[v.key] = Boolean(jawaban[soal.id]?.jawaban?.corrects?.[v.key]);
         });
         setCrts(opt);
       } else if (soal.type === 'JD') {
         const opt = {};
         soal.options.forEach(v => {
-          opt[v.key] = jawaban[soal.id]?.jawaban?.corrects[v.key] ?? null;
+          opt[v.key] = jawaban[soal.id]?.jawaban?.corrects?.[v.key] ?? null;
         });
         setCrts(opt);
       }
@@ -1105,42 +1220,69 @@ export default function Tes() {
         setTransitionBlocking({ visible: false, text: '' });
         return;
       }
-      if (!isOnline) {
+      if (!isOnline || !isBackendReachable) {
+        // Queue finish for when we're back online
+        savePendingFinish(String(dataUjian?.id)).catch(() => {});
+        setPendingFinish(true);
         setStopUjian(false);
-        setError('Sedang offline. Pastikan online sebelum menyelesaikan ujian.');
+        setError('Sedang offline. Jawaban tersimpan lokal, ujian akan diselesaikan otomatis saat online.');
         setTransitionBlocking({ visible: false, text: '' });
         return;
       }
-      if (!isBackendReachable) {
-        setStopUjian(false);
-        setError('Tidak dapat terhubung ke server. Coba lagi setelah jaringan/server membaik.');
-        setTransitionBlocking({ visible: false, text: '' });
-        return;
-      }
-      if (pendingCount > 0) {
-        setStopUjian(false);
-        setError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
-        setTransitionBlocking({ visible: false, text: '' });
-        return;
-      }
-      updateAnswer();
-      axios.patch('/ujian/' + dataUjian.id)
-        .then(() => {
+
+      const doStop = async () => {
+        try {
+          // Flush any pending answers first, then finalize
+          if (pendingCount > 0) {
+            await updateAnswer();
+          }
+          await axios.patch('/ujian/' + dataUjian.id);
           setIsBackendReachable(true);
           clearLocalCache(dataUjian.id);
+          clearPendingFinish(String(dataUjian.id)).catch(() => {});
+          setPendingFinish(false);
           setStopUjian(false);
           setTransitionBlocking({ visible: false, text: '' });
           navigate('/ujian');
-        }).catch(err => {
+        } catch (err) {
+          const errStatus = err?.response?.status;
           if (!err?.response) {
             setIsBackendReachable(false);
+            savePendingFinish(String(dataUjian?.id)).catch(() => {});
+            setPendingFinish(true);
+            setError('Gagal menghentikan ujian (offline). Akan dicoba otomatis saat online.');
+          } else if (errStatus === 406) {
+            // Exam already closed (cron) — flush remaining answers via late-submit
+            try {
+              const unsent = Object.fromEntries(
+                Object.entries(jawaban || {}).filter(([, v]) => v?.sent === false)
+              );
+              if (Object.keys(unsent).length > 0) {
+                await axios.post('/ujian/' + dataUjian.id + '/late-submit', unsent);
+              }
+              clearLocalCache(dataUjian.id);
+              clearPendingFinish(String(dataUjian.id)).catch(() => {});
+              setPendingFinish(false);
+              setStopUjian(false);
+              setTransitionBlocking({ visible: false, text: '' });
+              navigate('/ujian');
+              return;
+            } catch (lateErr) {
+              // Late-submit failed too — still navigate away
+              clearLocalCache(dataUjian?.id);
+              navigate('/ujian');
+              return;
+            }
+          } else {
+            setError('Gagal menghentikan ujian: ' + (err?.response?.data?.message || ''));
           }
-          setError('Gagal menghentikan ujian');
           setStopUjian(false);
           setTransitionBlocking({ visible: false, text: '' });
-        })
+        }
+      };
+      doStop();
     }
-  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, pendingCount, serverNow, setStopUjian, stopUjian, updateAnswer]);
+  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, jawaban, navigate, pendingCount, serverNow, setStopUjian, stopUjian, updateAnswer]);
 
   if (isLogin) {
     return (
@@ -1260,6 +1402,7 @@ export default function Tes() {
               confirmColor='failure'
               icon={HiOutlineExclamationCircle}
               iconClassName='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200'
+              blockIfUnanswered={unansweredNumbers.length}
             >
               <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
               <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
@@ -1331,6 +1474,16 @@ export default function Tes() {
                       <span className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap ${!uiOnline ? 'bg-rose-50 text-rose-700 ring-rose-200' : (!uiBackendReachable ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200')}`}>
                         {uiStatusText}{pendingCount > 0 ? ` • Pending ${pendingCount}` : ''}
                       </span>
+                      {storageWarning && (
+                        <span className='shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap bg-amber-50 text-amber-700 ring-amber-200' title={storageWarning}>
+                          Penyimpanan Hampir Penuh
+                        </span>
+                      )}
+                      {pendingFinish && (
+                        <span className='shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap bg-blue-50 text-blue-700 ring-blue-200 animate-pulse'>
+                          Menunggu Finalisasi
+                        </span>
+                      )}
                       <Button
                         color='gray'
                         className='shrink-0 !h-7 !py-0.5 !px-2 !text-[11px]'
@@ -1367,6 +1520,7 @@ export default function Tes() {
                       num: number,
                       type: soal.type,
                       sent: false,
+                      answeredAt: serverNow(),
                       jawaban: {
                         answer: e.target.value
                       }
@@ -1381,6 +1535,7 @@ export default function Tes() {
                         num: number,
                         type: soal.type,
                         sent: false,
+                        answeredAt: serverNow(),
                         jawaban: {
                           answer: e.target.value
                         }
@@ -1391,7 +1546,7 @@ export default function Tes() {
                       <div className="flex flex-col gap-1">
                         {soal.options.map((v, i) => {
                           return <label key={i} className={`flex gap-2 items-start`}>
-                            <Radio name='jawaban' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                            <Radio name='jawaban' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                               if (timeUp) return;
                               const jawab = {};
                               const crts = {};
@@ -1402,6 +1557,7 @@ export default function Tes() {
                                 num: number,
                                 type: soal.type,
                                 sent: false,
+                                answeredAt: serverNow(),
                                 jawaban: {
                                   corrects: crts
                                 }
@@ -1415,7 +1571,7 @@ export default function Tes() {
                         <div className="flex flex-col gap-1">
                           {soal.options.map(v => {
                             return <label key={v.key} className={`flex gap-2 items-start`}>
-                              <Checkbox className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                              <Checkbox className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                                 if (timeUp) return;
                                 const checked = Boolean(e.target.checked);
                                 setCrts((prev) => ({ ...(prev || {}), [v.key]: checked }));
@@ -1429,6 +1585,7 @@ export default function Tes() {
                                       num: number,
                                       type: soal.type,
                                       sent: false,
+                                      answeredAt: serverNow(),
                                       jawaban: {
                                         corrects: nextCorrects
                                       }
@@ -1465,7 +1622,7 @@ export default function Tes() {
                                     </td>
                                     <td className='p-2 align-top'>
                                       <div className='flex justify-center'>
-                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === true} onChange={e => {
+                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                                           if (timeUp) return;
                                           setJawaban((prev) => {
                                             const prevEntry = prev?.[soal.id];
@@ -1476,6 +1633,7 @@ export default function Tes() {
                                                 num: number,
                                                 type: soal.type,
                                                 sent: false,
+                                                answeredAt: serverNow(),
                                                 jawaban: {
                                                   corrects: {
                                                     ...prevCorrects,
@@ -1490,7 +1648,7 @@ export default function Tes() {
                                     </td>
                                     <td className='p-2 align-top'>
                                       <div className='flex justify-center'>
-                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects[v.key] === false} onChange={e => {
+                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === false} onChange={e => {
                                           if (timeUp) return;
                                           setJawaban((prev) => {
                                             const prevEntry = prev?.[soal.id];
@@ -1501,6 +1659,7 @@ export default function Tes() {
                                                 num: number,
                                                 type: soal.type,
                                                 sent: false,
+                                                answeredAt: serverNow(),
                                                 jawaban: {
                                                   corrects: {
                                                     ...prevCorrects,
@@ -1548,6 +1707,7 @@ export default function Tes() {
                                                     num: number,
                                                     type: soal.type,
                                                     sent: false,
+                                                    answeredAt: serverNow(),
                                                     jawaban: {
                                                       corrects: nextCorrects
                                                     }
@@ -1582,6 +1742,7 @@ export default function Tes() {
                                                       num: number,
                                                       type: soal.type,
                                                       sent: false,
+                                                      answeredAt: serverNow(),
                                                       jawaban: {
                                                         corrects: nextCorrects
                                                       }
@@ -1601,7 +1762,7 @@ export default function Tes() {
                                 </tbody>
                               </table>
                               {jawaban[soal.id]?.jawaban?.corrects !== undefined && Object.keys(jawaban[soal.id]?.jawaban?.corrects).map(k => {
-                                return jawaban[soal.id]?.jawaban?.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
+                                return jawaban[soal.id]?.jawaban?.corrects?.[k] != null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects?.[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
                               })}
                             </div>
                             : null}

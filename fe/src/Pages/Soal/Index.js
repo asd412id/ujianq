@@ -72,7 +72,7 @@ export default function Index() {
       const res = await axios.get(`/soal-kategories/${katid}`);
       setTitle(res.data.name);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data: ' + error.response.data.message);
+      errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
     }
   }, [errorResponse, katid]);
 

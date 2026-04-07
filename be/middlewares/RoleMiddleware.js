@@ -3,8 +3,8 @@ module.exports.role = (role = []) => {
     if (req.user?.role === 'SUPERADMIN') {
       return next();
     }
-    if (!role.includes(req.user.role)) {
-      return res.status(406).json({
+    if (!role.includes(req.user?.role)) {
+      return res.status(403).json({
         message: 'Anda tidak memiliki akses'
       });
     }

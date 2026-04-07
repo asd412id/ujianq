@@ -14,9 +14,12 @@ require('dotenv').config();
 
 
 module.exports.getData = async (req, res) => {
-  const sekolah = await Sekolah.findByPk(req.user.sekolahId);
-
-  return res.status(200).json(sekolah);
+  try {
+    const sekolah = await Sekolah.findByPk(req.user.sekolahId);
+    return res.status(200).json(sekolah);
+  } catch (error) {
+    return res.status(500).json({ message: 'Tidak dapat memuat data: ' + error.message });
+  }
 }
 
 module.exports.updateSekolah = async (req, res) => {

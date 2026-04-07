@@ -7,33 +7,10 @@ const { Sequelize } = require("sequelize");
 const Peserta = require("../models/PesertaModel.js");
 const isEmail = require('is-email');
 const randomstring = require('randomstring');
+const { getLoginTimeoutMinutes, getCookieOptions, clearAuthCookie } = require('../utils/AuthHelpers');
 
 dotenv.config();
 const { compareSync } = bcryptjs;
-
-const getLoginTimeoutMinutes = () => {
-  const timeout = Number(process.env.LOGIN_TIMEOUT || 24 * 60);
-  return Number.isFinite(timeout) && timeout > 0 ? timeout : 24 * 60;
-};
-
-const getCookieOptions = (req) => {
-  const timeoutMinutes = getLoginTimeoutMinutes();
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
-  const isHttps = Boolean(req.secure || forwardedProto === 'https');
-  const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : (process.env.APP_ENV === 'production' && isHttps);
-  const sameSite = String(process.env.COOKIE_SAMESITE || 'lax');
-  return {
-    maxAge: timeoutMinutes * 60 * 1000,
-    httpOnly: true,
-    secure,
-    sameSite,
-    path: '/'
-  };
-};
-
-const clearAuthCookie = (res) => {
-  res.clearCookie('_token', { path: '/' });
-};
 
 const registerProcess = async (req) => {
   const { sekolah, name, email, password } = req.body;
@@ -72,11 +49,15 @@ const registerProcess = async (req) => {
 }
 
 exports.UserRegister = async (req, res) => {
-  const result = await registerProcess(req);
-  if (result.code) {
-    return res.status(result.code).json({ message: result.message });
+  try {
+    const result = await registerProcess(req);
+    if (result?.code) {
+      return res.status(result.code).json({ message: result.message });
+    }
+    return res.status(201).json({ message: result });
+  } catch (error) {
+    return res.status(500).json({ message: 'Gagal registrasi: ' + error.message });
   }
-  return res.status(201).json({ message: result });
 }
 
 const loginProcess = async (req, res) => {
@@ -94,12 +75,12 @@ const loginProcess = async (req, res) => {
   }
 
   if (!datauser) {
-    return null;
+    return { error: true, code: 404, message: 'Data login tidak ditemukan' };
   }
 
   const passwordUser = compareSync(password, datauser.password);
   if (!passwordUser) {
-    return null;
+    return { error: true, code: 404, message: 'Data login tidak ditemukan' };
   }
 
   if (typeUser === 'peserta') {
@@ -108,7 +89,7 @@ const loginProcess = async (req, res) => {
       if (req.cookies._token) {
         clearAuthCookie(res);
       }
-      return 'Anda sudah login di tempat lain';
+      return { error: true, code: 401, message: 'Anda sudah login di tempat lain' };
     }
     __token = randomstring.generate(40);
     await datauser.update({ token: __token });
@@ -123,21 +104,18 @@ const loginProcess = async (req, res) => {
     expiresIn: getLoginTimeoutMinutes() * 60
   });
 
-  return token;
+  return { error: false, token };
 }
 
 exports.UserLogin = async (req, res) => {
   try {
-    const token = await loginProcess(req, res);
-    if (token === null) {
-      return res.status(404).json({ message: 'Data login tidak ditemukan' });
+    const result = await loginProcess(req, res);
+    if (result.error) {
+      return res.status(result.code).json({ message: result.message });
     }
-    if (typeof token === 'string' && token.startsWith('Anda sudah login di tempat lain')) {
-      return res.status(401).json({ message: token });
-    }
-    return res.status(200).cookie('_token', token, getCookieOptions(req)).json({
+    return res.status(200).cookie('_token', result.token, getCookieOptions(req)).json({
       message: 'Login Berhasil',
-      token: token
+      token: result.token
     });
   } catch (error) {
     return res.status(500).json({ message: 'Gagal login: ' + error.message });
@@ -145,16 +123,20 @@ exports.UserLogin = async (req, res) => {
 }
 
 exports.UserLogout = async (req, res) => {
-  if (req.user?.token != null) {
-    await req.user.update({ token: null });
+  try {
+    if (req.user?.token != null) {
+      await req.user.update({ token: null });
+    }
+    if (req.cookies._token) {
+      clearAuthCookie(res);
+    }
+    return res.status(200).json({
+      data: null,
+      token: null
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Gagal logout: ' + error.message });
   }
-  if (req.cookies._token) {
-    clearAuthCookie(res);
-  }
-  return res.status(200).json({
-    data: null,
-    token: null
-  });
 }
 
 exports.checkLogin = async (req, res) => {
@@ -166,20 +148,19 @@ exports.updateAccount = async (req, res) => {
   if (!name || !email) {
     return res.status(406).json({ message: 'Data tidak lengkap' });
   }
-  const datauser = await User.findOne({
-    where: {
-      email,
-      id: {
-        [Sequelize.Op.ne]: req.user.id
-      }
-    }
-  });
-
-  if (datauser) {
-    return res.status(406).json({ message: `Email "${email}" sudah terdaftar sebelumnya` });
-  }
-
   try {
+    const datauser = await User.findOne({
+      where: {
+        email,
+        id: {
+          [Sequelize.Op.ne]: req.user.id
+        }
+      }
+    });
+
+    if (datauser) {
+      return res.status(406).json({ message: `Email "${email}" sudah terdaftar sebelumnya` });
+    }
     const data = {};
     data['name'] = name;
     data['email'] = email;
@@ -190,7 +171,7 @@ exports.updateAccount = async (req, res) => {
       data['password'] = password;
     }
 
-    const update = await User.update(data, { where: { id: req.user.id } });
+    const update = await User.update(data, { where: { id: req.user.id }, individualHooks: true });
     if (update[0] > 0) {
       return res.status(201).json({
         message: 'Data berhasil disimpan',
@@ -201,25 +182,29 @@ exports.updateAccount = async (req, res) => {
     }
     return res.status(500).json({ message: 'Data gagal disimpan' });
   } catch (error) {
-    return res.status(500).json({ message: 'Data gagal disimpan' });
+    return res.status(500).json({ message: 'Data gagal disimpan: ' + error.message });
   }
 }
 
 exports.getUsers = async (req, res) => {
-  const where = {
-    role: {
-      [Sequelize.Op.ne]: 'SUPERADMIN'
+  try {
+    const where = {
+      role: {
+        [Sequelize.Op.ne]: 'SUPERADMIN'
+      }
+    };
+
+    if (req.user?.role !== 'SUPERADMIN') {
+      where.sekolahId = req.user.sekolahId;
     }
-  };
 
-  if (req.user?.role !== 'SUPERADMIN') {
-    where.sekolahId = req.user.sekolahId;
+    const users = await User.scope('hidePassword').findAll({
+      where,
+      order: [['name', 'asc']],
+      include: Sekolah
+    });
+    return res.status(200).json(users);
+  } catch (error) {
+    return res.status(500).json({ message: 'Tidak dapat mengambil data: ' + error.message });
   }
-
-  const users = await User.scope('hidePassword').findAll({
-    where,
-    order: [['name', 'asc']],
-    include: Sekolah
-  });
-  return res.status(200).json(users);
 };

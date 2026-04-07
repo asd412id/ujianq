@@ -96,7 +96,7 @@ export default function Index() {
       const res = await axios.get(`/soals/${katid}/${soalid}`);
       setTitle(`${res.data.name}${res.data.desc && ' (' + res.data.desc + ')'}`);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data: ' + error.response.data.message);
+      errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
     }
   }, [errorResponse, katid, soalid]);
 
@@ -388,7 +388,7 @@ export default function Index() {
         } catch (error) {
           status.disabled = false;
           setStatus({ ...status });
-          errorResponse(error.response.data.message);
+          errorResponse(error?.response?.data?.message || error.message);
         }
         uexcel.current.value = '';
       }
@@ -495,7 +495,7 @@ export default function Index() {
                   </Table.HeadCell>
                 </Table.Head>
                 <Table.Body className="divide-y">
-                  {datas?.datas.length && datas?.datas.map((v) => {
+                  {datas?.datas.length > 0 && datas?.datas.map((v) => {
                     return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
                       <Table.Cell>
                         {v.num}
