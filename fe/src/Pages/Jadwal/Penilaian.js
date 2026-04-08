@@ -58,7 +58,7 @@ export default function Penilaian() {
   const getPesertas = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${ruang}?search=${search}`);
+      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${ruang}?search=${encodeURIComponent(search)}`);
       setPesertas(res.data);
       setLoading(false);
     } catch (error) {
@@ -172,8 +172,8 @@ export default function Penilaian() {
                   </Table.HeadCell>
                 </Table.Head>
                 <Table.Body className="divide-y">
-                  {pesertas?.map((v, i) => {
-                    return <Table.Row className={"bg-white dark:border-gray-700 dark:bg-gray-800 " + ((v?.peserta_logins.length > 0 && v?.peserta_logins[0]?.checked) && '!bg-cyan-100')} key={v.id}>
+                   {pesertas?.map((v, i) => {
+                    return <Table.Row className={"bg-white dark:border-gray-700 dark:bg-gray-800 " + ((v?.peserta_logins?.length > 0 && v?.peserta_logins?.[0]?.checked) && '!bg-cyan-100')} key={v.id}>
                       <Table.Cell className="whitespace-nowrap font-medium text-gray-900 dark:text-white">
                         {i + 1}.
                       </Table.Cell>
@@ -184,15 +184,15 @@ export default function Penilaian() {
                         {v.name}
                       </Table.Cell>
                       <Table.Cell>
-                        {v?.peserta_logins.length ?
+                        {v?.peserta_logins?.length ?
                           <div className="flex gap-1 flex-wrap">
-                            {v?.peserta_logins[0].start && <Badge className='whitespace-nowrap' color={`success`}>{dateFormat(v.peserta_logins[0].start, 'dd-mmm-yyyy HH:MM')}</Badge>}
-                            {v?.peserta_logins[0].end && <Badge className='whitespace-nowrap' color={`failure`}>{dateFormat(v.peserta_logins[0].end, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                            {v?.peserta_logins?.[0]?.start && <Badge className='whitespace-nowrap' color={`success`}>{dateFormat(v.peserta_logins[0].start, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                            {v?.peserta_logins?.[0]?.end && <Badge className='whitespace-nowrap' color={`failure`}>{dateFormat(v.peserta_logins[0].end, 'dd-mmm-yyyy HH:MM')}</Badge>}
                           </div>
                           : <div className='flex'><Badge className='whitespace-nowrap' color={`purple`}>Standby</Badge></div>}
                       </Table.Cell>
                       <Table.Cell>
-                        {v?.peserta_logins.length > 0 &&
+                        {v?.peserta_logins?.length > 0 &&
                           (() => {
                             const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
                             const dikerja = Number(stats?.dikerja) || 0;
@@ -210,16 +210,16 @@ export default function Penilaian() {
                         }
                       </Table.Cell>
                       <Table.Cell>
-                        {v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai ? parseFloat(v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai).toFixed(2) : 0}
+                        {v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai ? parseFloat(v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai).toFixed(2) : 0}
                       </Table.Cell>
                       <Table.Cell>
                         <div className="flex justify-end whitespace-nowrap">
-                          {(v?.peserta_logins.length > 0 && v?.peserta_logins[0].end) &&
+                          {(v?.peserta_logins?.length > 0 && v?.peserta_logins?.[0]?.end) &&
                             <Button type='button' size={`xs`} pill={true} outline={true} color={`light`}
                               title='Periksa Ujian'
                               onClick={() => {
                                 confirm.show = true;
-                                confirm.id = v?.peserta_logins[0].id;
+                                confirm.id = v?.peserta_logins?.[0]?.id;
                                 setConfirm({ ...confirm });
                               }}><FiEdit className='w-3 h-5' /></Button>
                           }

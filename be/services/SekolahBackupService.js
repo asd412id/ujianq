@@ -38,9 +38,9 @@ function getBaseAssetsPaths() {
   return { basePath, assetsBase: path.resolve(basePath, 'assets') };
 }
 
-function resolveTargetSekolahId(req) {
-  if (req.params?.id) return String(req.params.id);
-  return String(req.user.sekolahId);
+function resolveTargetSekolahId({ paramId, sekolahId }) {
+  if (paramId) return String(paramId);
+  return String(sekolahId);
 }
 
 function parseInclude(raw) {
@@ -208,20 +208,23 @@ async function buildBackupPayload(sekolahId, include) {
   };
 }
 
-function calcExtractedAssetsBytes(tmpDir, backup) {
+async function calcExtractedAssetsBytes(tmpDir, backup) {
   const assetsDir = path.resolve(tmpDir, 'assets');
   if (!existsSync(assetsDir)) return 0;
   let total = 0;
   if (backup?.assets?.kopPath && typeof backup.assets.kopPath === 'string' && backup.assets.kopPath.startsWith('/assets/kop/')) {
     const rel = backup.assets.kopPath.replace(/^\//, '');
     const full = path.resolve(tmpDir, rel);
-    if (existsSync(full)) total += getFileSizeSafe(full);
+    if (existsSync(full)) total += await getFileSizeSafe(full);
   }
   if (Array.isArray(backup?.assets?.soalIds)) {
-    for (const sid of backup.assets.soalIds) {
-      const dir = path.resolve(assetsDir, String(sid));
-      if (existsSync(dir)) total += getDirSizeSafe(dir);
-    }
+    const dirSizes = await Promise.all(
+      backup.assets.soalIds.map((sid) => {
+        const dir = path.resolve(assetsDir, String(sid));
+        return existsSync(dir) ? getDirSizeSafe(dir) : 0;
+      })
+    );
+    total += dirSizes.reduce((sum, s) => sum + s, 0);
   }
   return total;
 }
@@ -367,10 +370,10 @@ async function restoreAssets(tmpDir, backup) {
  * Build the backup archive and pipe it to `archive`.
  * Returns the archive stream.
  */
-async function backup(req) {
-  const sekolahId = resolveTargetSekolahId(req);
-  const include = parseInclude(req.query?.include);
-  const backupData = await buildBackupPayload(sekolahId, include);
+async function backup({ paramId, sekolahId, queryInclude }) {
+  const resolvedSekolahId = resolveTargetSekolahId({ paramId, sekolahId });
+  const include = parseInclude(queryInclude);
+  const backupData = await buildBackupPayload(resolvedSekolahId, include);
 
   const filename = `backup-${backupData.meta.sekolahId}-${Date.now()}.zip`;
 
@@ -404,22 +407,22 @@ async function backup(req) {
  * Perform a full restore from a zip upload.
  * Returns { message, status } or { error, status }.
  */
-async function restore(req) {
+async function restore({ paramId, sekolahId, mode: rawMode, include: rawInclude, allowDifferentSchoolId: rawAllowDiff, backupFile }) {
   let tmpDir = null;
   try {
-    const sekolahId = resolveTargetSekolahId(req);
-    const mode = String(req.body?.mode || '').trim();
-    const include = parseInclude(req.body?.include);
-    const allowDifferentSchoolId = parseBool(req.body?.allowDifferentSchoolId);
+    const resolvedSekolahId = resolveTargetSekolahId({ paramId, sekolahId });
+    const mode = String(rawMode || '').trim();
+    const include = parseInclude(rawInclude);
+    const allowDifferentSchoolId = parseBool(rawAllowDiff);
 
     if (!mode || !['replace', 'append'].includes(mode)) {
       return { error: 'Mode restore tidak valid', status: 406 };
     }
-    if (!req.files || !req.files.backup) {
+    if (!backupFile) {
       return { error: 'File backup tidak ditemukan', status: 406 };
     }
 
-    const zipFile = req.files.backup;
+    const zipFile = backupFile;
     tmpDir = path.resolve(os.tmpdir(), `ujianq-restore-${Date.now()}-${Math.random().toString(16).slice(2)}`);
     mkdirSync(tmpDir, { recursive: true });
 
@@ -433,7 +436,7 @@ async function restore(req) {
     const backupRaw = JSON.parse(readFileSync(dbPath, 'utf8'));
 
     const fromSekolahId = String(backupRaw?.meta?.sekolahId || '');
-    const toSekolahId = String(sekolahId);
+    const toSekolahId = String(resolvedSekolahId);
     const isDifferentSekolah = fromSekolahId && fromSekolahId !== toSekolahId;
     if (isDifferentSekolah && !allowDifferentSchoolId) {
       return {
@@ -463,17 +466,17 @@ async function restore(req) {
       assertAppendNoAssetConflicts(tmpDir, backupEffective);
     }
 
-    const currentUsed = (await getSekolahStorageUsedBytes(sekolahId)).usedBytes;
+    const currentUsed = (await getSekolahStorageUsedBytes(resolvedSekolahId)).usedBytes;
     const bytesToRemove = mode === 'replace' ? (Number(currentUsed) || 0) : 0;
-    const bytesToAdd = include.has('assets') ? calcExtractedAssetsBytes(tmpDir, backupEffective) : 0;
-    await assertSekolahStorageQuota({ sekolahId, bytesToAdd, bytesToRemove });
+    const bytesToAdd = include.has('assets') ? await calcExtractedAssetsBytes(tmpDir, backupEffective) : 0;
+    await assertSekolahStorageQuota({ sekolahId: resolvedSekolahId, bytesToAdd, bytesToRemove });
 
     let oldKopPath = null;
     let oldSoalIds = [];
     if (mode === 'replace') {
-      const sekolahBefore = await repo.findSekolahByPk(sekolahId);
+      const sekolahBefore = await repo.findSekolahByPk(resolvedSekolahId);
       oldKopPath = sekolahBefore?.opt?.kop ?? null;
-      const soalRows = await repo.fetchSoalIdsBySekolah(sekolahId);
+      const soalRows = await repo.fetchSoalIdsBySekolah(resolvedSekolahId);
       oldSoalIds = readIds(soalRows);
     }
 
@@ -498,10 +501,10 @@ async function restore(req) {
       }
 
       if (mode === 'replace') {
-        await repo.deleteExistingSchoolData(sekolahId, tr);
+        await repo.deleteExistingSchoolData(resolvedSekolahId, tr);
       }
 
-      const sekolah = await repo.findSekolahByPk(sekolahId, tr);
+      const sekolah = await repo.findSekolahByPk(resolvedSekolahId, tr);
       if (!sekolah) {
         await tr.rollback();
         return { error: 'Data sekolah tidak ditemukan', status: 404 };
@@ -556,7 +559,7 @@ async function restore(req) {
     if (include.has('assets')) {
       await restoreAssets(tmpDir, backupEffective);
     }
-    await syncSekolahStorageUsedBytes(sekolahId);
+    await syncSekolahStorageUsedBytes(resolvedSekolahId);
 
     return { message: 'Restore berhasil', status: 201 };
   } catch (error) {
@@ -581,7 +584,7 @@ module.exports = {
   _readIds: readIds,
   _normalizeRowsDates: normalizeRowsDates,
   _rewriteSekolahIdInTables: rewriteSekolahIdInTables,
-  _resolveTargetSekolahId: resolveTargetSekolahId,
+  _resolveTargetSekolahId: ({ paramId, sekolahId }) => resolveTargetSekolahId({ paramId, sekolahId }),
   _shouldIncludePivot: shouldIncludePivot,
   _ALL_SECTIONS: ALL_SECTIONS
 };

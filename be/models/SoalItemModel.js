@@ -97,7 +97,7 @@ const SoalItem = db.define('soal_items', {
   collate: 'utf8mb4_unicode_ci'
 });
 
-SoalItem.hasMany(PesertaTest);
+SoalItem.hasMany(PesertaTest, { onDelete: 'CASCADE', hooks: true });
 PesertaTest.belongsTo(SoalItem);
 
 module.exports = SoalItem;

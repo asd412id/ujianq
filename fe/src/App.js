@@ -11,6 +11,7 @@ function App() {
   const [userData, setUserData] = useRecoilState(userDataAtom);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cached = null;
     try {
       cached = JSON.parse(localStorage.getItem('userData') || 'null');
@@ -23,7 +24,7 @@ function App() {
       setLoading(false);
     }
 
-    axios.get('/check').then(res => {
+    axios.get('/check', { signal: controller.signal }).then(res => {
       setUserData(res.data);
       try {
         localStorage.setItem('userData', JSON.stringify(res.data));
@@ -31,6 +32,7 @@ function App() {
       }
       setLoading(false);
     }).catch(err => {
+      if (axios.isCancel(err)) return;
       const status = err?.response?.status;
       if (status === 401 || status === 403) {
         setUserData(null);
@@ -45,6 +47,8 @@ function App() {
       }
       setLoading(false)
     })
+
+    return () => controller.abort();
   }, [setUserData])
 
   return (

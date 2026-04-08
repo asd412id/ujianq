@@ -7,6 +7,7 @@ const Mapel = require('../models/MapelModel');
 const SoalKategori = require('../models/SoalKategoriModel');
 const { isOperatorLike } = require('../utils/ResponseHelper');
 const { syncSekolahStorageUsedBytes } = require('../utils/StorageUsage');
+const User = require('../models/UserModel');
 
 const repo = new SoalRepository(Soal, SoalItem, Mapel, SoalKategori);
 
@@ -17,8 +18,8 @@ async function list({ user, katId, page, size, search }) {
   return repo.findAllPaginatedByUser({ katId, userId: user.id, search, page, size });
 }
 
-async function findOne(id, katId) {
-  return repo.findByIdAndKategori(id, katId);
+async function findOne(id, katId, sekolahId) {
+  return repo.findByIdAndKategori(id, katId, { sekolahId });
 }
 
 async function save({ id, katId, name, desc, mapelId, userId, user }) {
@@ -28,18 +29,25 @@ async function save({ id, katId, name, desc, mapelId, userId, user }) {
 
   const isOp = isOperatorLike(user);
 
-  if (id) {
-    if (!isOp) {
-      await repo.updateByIdAndKategori(id, katId, { name, desc, mapelId, userId: user.id });
-    } else {
-      await repo.updateByIdAndKategori(id, katId, { name, desc, mapelId, userId: (userId !== '' ? userId : null) });
-    }
+  // Resolve the userId: non-operators always use their own id;
+  // operators may assign to another user but only within same sekolah
+  let resolvedUserId;
+  if (!isOp) {
+    resolvedUserId = user.id;
   } else {
-    if (!isOp) {
-      await repo.createForKategori({ name, desc, mapelId, userId: user.id }, katId);
-    } else {
-      await repo.createForKategori({ name, desc, mapelId, userId: (userId !== '' ? userId : null) }, katId);
+    resolvedUserId = (userId !== '' && userId != null) ? userId : null;
+    if (resolvedUserId && resolvedUserId !== user.id) {
+      const target = await User.findByPk(resolvedUserId, { attributes: ['id', 'sekolahId'] });
+      if (!target || String(target.sekolahId) !== String(user.sekolahId)) {
+        return { error: 'User yang dipilih tidak valid', status: 406 };
+      }
     }
+  }
+
+  if (id) {
+    await repo.updateByIdAndKategori(id, katId, { name, desc, mapelId, userId: resolvedUserId });
+  } else {
+    await repo.createForKategori({ name, desc, mapelId, userId: resolvedUserId }, katId);
   }
   return { message: 'Data berhasil disimpan', status: 201 };
 }

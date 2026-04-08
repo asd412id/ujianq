@@ -65,6 +65,7 @@ module.exports.ujianMiddleware = async (req, res, next) => {
     }
     next();
   } catch (error) {
+    console.error('[UjianMiddleware] Error:', error.message);
     return res.status(500).json({ message: 'Tidak dapat memuat data' });
   }
 }

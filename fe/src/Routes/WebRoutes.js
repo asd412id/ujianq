@@ -24,7 +24,7 @@ const Penilaian = lazy(() => import('../Pages/Jadwal/Penilaian'));
 
 function AuthGuard({ allow, children }) {
   const userData = useRecoilValue(userDataAtom);
-  const isPeserta = userData?.role === undefined;
+  const isPeserta = userData?.isPeserta === true;
 
   if (allow === 'admin' && isPeserta) return <Navigate to='/ujian' replace />;
   if (allow === 'peserta' && !isPeserta) return <Navigate to='/' replace />;
@@ -39,7 +39,7 @@ const Loading = () => (
 
 export default function WebRoutes() {
   const userData = useRecoilValue(userDataAtom);
-  const isPeserta = userData?.role === undefined;
+  const isPeserta = userData?.isPeserta === true;
 
   return (
     <BrowserRouter>

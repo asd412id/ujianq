@@ -46,6 +46,24 @@ class UserRepository extends BaseRepository {
       include: this.Sekolah
     });
   }
+
+  async updateInstance(instance, data) {
+    return instance.update(data);
+  }
+
+  async findAllUsersExcludingSuperadmin(sekolahId, isSuperadmin) {
+    const where = {
+      role: { [Op.ne]: 'SUPERADMIN' }
+    };
+    if (!isSuperadmin) {
+      where.sekolahId = sekolahId;
+    }
+    return this.model.scope('hidePassword').findAll({
+      where,
+      order: [['name', 'asc']],
+      include: this.Sekolah
+    });
+  }
 }
 
 module.exports = UserRepository;

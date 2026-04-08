@@ -14,7 +14,7 @@ import { DropdownItem } from 'flowbite-react/lib/esm/components/Dropdown/Dropdow
 import KartuPeserta from './KartuPeserta';
 import { AiOutlineLogout } from 'react-icons/ai';
 import MonitorConfirm from '../Jadwal/MonitorConfirm';
-import { handleDownload } from '../../utils/Helpers';
+import { handleDownload, escapeHtml } from '../../utils/Helpers';
 import ConfirmModal from '../../components/ConfirmModal';
 import SearchSelect from '../../components/SearchSelect';
 import SafeHtml from '../../components/SafeHtml';
@@ -417,7 +417,7 @@ export default function Index() {
                           {v.token !== null &&
                             <Button className='py-1 px-0' pill={true} size={`xs`} color='purple' title='Reset Login'
                               onClick={() => {
-                                confirm.text = `Yakin ingin mereset login<br/><b>${v.name}</b>?<br/>Peserta akan logout dari perangkat!`;
+                                confirm.text = `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`;
                                 confirm.url = `/pesertas/${v.id}/reset`
                                 confirm.show = true;
                                 setConfirm({ ...confirm });

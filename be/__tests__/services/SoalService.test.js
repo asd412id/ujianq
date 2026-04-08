@@ -16,6 +16,9 @@ jest.mock('../../models/SoalModel', () => ({}));
 jest.mock('../../models/SoalItemModel', () => ({}));
 jest.mock('../../models/MapelModel', () => ({}));
 jest.mock('../../models/SoalKategoriModel', () => ({}));
+jest.mock('../../models/UserModel', () => ({
+  findByPk: jest.fn(),
+}));
 jest.mock('../../utils/StorageUsage', () => ({
   syncSekolahStorageUsedBytes: jest.fn().mockResolvedValue(undefined),
 }));
@@ -27,6 +30,7 @@ jest.mock('fs', () => ({
 const SoalRepository = require('../../repositories/SoalRepository');
 const repo = new SoalRepository();
 const { syncSekolahStorageUsedBytes } = require('../../utils/StorageUsage');
+const UserModel = require('../../models/UserModel');
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -38,7 +42,7 @@ describe('SoalService.list', () => {
     repo.findAllPaginated.mockResolvedValue(expected);
 
     const result = await SoalService.list({
-      user: { role: 'OPERATOR', id: 'u1' },
+      user: { role: 'OPERATOR', id: 'u1', sekolahId: 'sk1' },
       ...baseParams
     });
 
@@ -82,7 +86,7 @@ describe('SoalService.findOne', () => {
     repo.findByIdAndKategori.mockResolvedValue(soal);
 
     const result = await SoalService.findOne('1', 'k1');
-    expect(repo.findByIdAndKategori).toHaveBeenCalledWith('1', 'k1');
+    expect(repo.findByIdAndKategori).toHaveBeenCalledWith('1', 'k1', { sekolahId: undefined });
     expect(result).toEqual(soal);
   });
 
@@ -107,9 +111,10 @@ describe('SoalService.save', () => {
 
   test('creates new soal for OPERATOR with userId', async () => {
     repo.createForKategori.mockResolvedValue({ id: 'new-1' });
+    UserModel.findByPk.mockResolvedValue({ id: 'u5', sekolahId: 'sk1' });
     const result = await SoalService.save({
       katId: 'k1', name: 'Soal Baru', desc: 'Desc', mapelId: 'm1', userId: 'u5',
-      user: { role: 'OPERATOR', id: 'u1' }
+      user: { role: 'OPERATOR', id: 'u1', sekolahId: 'sk1' }
     });
     expect(repo.createForKategori).toHaveBeenCalledWith(
       { name: 'Soal Baru', desc: 'Desc', mapelId: 'm1', userId: 'u5' }, 'k1'
@@ -121,7 +126,7 @@ describe('SoalService.save', () => {
     repo.createForKategori.mockResolvedValue({ id: 'new-2' });
     const result = await SoalService.save({
       katId: 'k1', name: 'Soal', desc: '', mapelId: 'm1', userId: '',
-      user: { role: 'OPERATOR', id: 'u1' }
+      user: { role: 'OPERATOR', id: 'u1', sekolahId: 'sk1' }
     });
     expect(repo.createForKategori).toHaveBeenCalledWith(
       { name: 'Soal', desc: '', mapelId: 'm1', userId: null }, 'k1'
@@ -143,9 +148,10 @@ describe('SoalService.save', () => {
 
   test('updates existing soal for OPERATOR', async () => {
     repo.updateByIdAndKategori.mockResolvedValue([1]);
+    UserModel.findByPk.mockResolvedValue({ id: 'u5', sekolahId: 'sk1' });
     const result = await SoalService.save({
       id: 's1', katId: 'k1', name: 'Updated', desc: 'Desc', mapelId: 'm1', userId: 'u5',
-      user: { role: 'OPERATOR', id: 'u1' }
+      user: { role: 'OPERATOR', id: 'u1', sekolahId: 'sk1' }
     });
     expect(repo.updateByIdAndKategori).toHaveBeenCalledWith('s1', 'k1', {
       name: 'Updated', desc: 'Desc', mapelId: 'm1', userId: 'u5'

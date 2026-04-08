@@ -14,9 +14,10 @@ function encrypt(plaintext) {
   if (!plaintext) return plaintext;
   const key = getKey();
   if (!key) {
-    if (process.env.NODE_ENV === 'production') {
-      console.warn('[Crypto] ENCRYPTION_KEY not set — password_plain stored unencrypted');
+    if (process.env.NODE_ENV === 'production' || (process.env.APP_ENV || '').toLowerCase() === 'production') {
+      throw new Error('ENCRYPTION_KEY is required in production');
     }
+    console.warn('[Crypto] WARNING: ENCRYPTION_KEY not set, storing value as plaintext. Set ENCRYPTION_KEY before deploying to production.');
     return plaintext;
   }
 
@@ -31,11 +32,17 @@ function encrypt(plaintext) {
 function decrypt(ciphertext) {
   if (!ciphertext) return ciphertext;
   const key = getKey();
-  if (!key) return ciphertext;
+  if (!key) {
+    if (process.env.NODE_ENV === 'production' || (process.env.APP_ENV || '').toLowerCase() === 'production') {
+      console.error('[Crypto] ENCRYPTION_KEY is required in production for decryption');
+      return null;
+    }
+    return ciphertext;
+  }
 
   try {
     const buf = Buffer.from(ciphertext, 'base64');
-    if (buf.length < IV_LENGTH + TAG_LENGTH) return ciphertext;
+    if (buf.length < IV_LENGTH + TAG_LENGTH) return null;
 
     const iv = buf.subarray(0, IV_LENGTH);
     const tag = buf.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH);
@@ -46,7 +53,7 @@ function decrypt(ciphertext) {
     return decipher.update(encrypted, null, 'utf8') + decipher.final('utf8');
   } catch (err) {
     console.error('[Crypto] Decryption failed:', err.message);
-    return ciphertext;
+    return null;
   }
 }
 

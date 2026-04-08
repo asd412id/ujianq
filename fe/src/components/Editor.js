@@ -24,7 +24,7 @@ class Editor extends Component {
   handleChange(event, editor) {
     const data = editor.getData();
     this.setState({ editorHtml: data });
-    this.props.onChange(data);
+    this.props.onChange?.(data);
   }
 
   render() {

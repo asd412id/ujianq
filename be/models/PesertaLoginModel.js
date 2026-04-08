@@ -18,7 +18,7 @@ const PesertaLogin = db.define('peserta_logins', {
     type: DataTypes.DATE
   },
   current_number: {
-    type: DataTypes.TINYINT,
+    type: DataTypes.SMALLINT,
     defaultValue: 0
   },
   checked: {

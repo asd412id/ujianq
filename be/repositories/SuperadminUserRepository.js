@@ -67,6 +67,14 @@ class SuperadminUserRepository extends BaseRepository {
       include: [this.Sekolah]
     });
   }
+
+  async destroyInstance(instance) {
+    return instance.destroy();
+  }
+
+  async updateInstance(instance, data) {
+    return instance.update(data);
+  }
 }
 
 module.exports = SuperadminUserRepository;

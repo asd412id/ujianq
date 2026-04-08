@@ -169,14 +169,12 @@ describe('SekolahBackupService helpers', () => {
   });
 
   describe('_resolveTargetSekolahId', () => {
-    test('uses params.id when present', () => {
-      const req = { params: { id: '42' }, user: { sekolahId: '99' } };
-      expect(SekolahBackupService._resolveTargetSekolahId(req)).toBe('42');
+    test('uses paramId when present', () => {
+      expect(SekolahBackupService._resolveTargetSekolahId({ paramId: '42', sekolahId: '99' })).toBe('42');
     });
 
-    test('falls back to user.sekolahId', () => {
-      const req = { params: {}, user: { sekolahId: '99' } };
-      expect(SekolahBackupService._resolveTargetSekolahId(req)).toBe('99');
+    test('falls back to sekolahId', () => {
+      expect(SekolahBackupService._resolveTargetSekolahId({ sekolahId: '99' })).toBe('99');
     });
   });
 
@@ -241,9 +239,9 @@ describe('SekolahBackupService helpers', () => {
 
 describe('SekolahBackupService.backup', () => {
   const makeReq = (overrides = {}) => ({
-    params: { id: 's1' },
-    user: { sekolahId: 's1' },
-    query: {},
+    paramId: 's1',
+    sekolahId: 's1',
+    queryInclude: undefined,
     ...overrides
   });
 
@@ -294,7 +292,7 @@ describe('SekolahBackupService.backup', () => {
   });
 
   test('skips users table when not included', async () => {
-    const req = makeReq({ query: { include: 'mapel' } });
+    const req = makeReq({ queryInclude: 'mapel' });
     await SekolahBackupService.backup(req);
     expect(repo.fetchUsersBySekolah).not.toHaveBeenCalled();
     expect(repo.fetchMapelsBySekolah).toHaveBeenCalledWith('s1');
@@ -308,10 +306,10 @@ describe('SekolahBackupService.backup', () => {
 describe('SekolahBackupService.restore', () => {
   test('returns error when mode is invalid', async () => {
     const req = {
-      params: { id: 's1' },
-      user: { sekolahId: 's1' },
-      body: { mode: 'invalid' },
-      files: { backup: { data: Buffer.from('test') } }
+      paramId: 's1',
+      sekolahId: 's1',
+      mode: 'invalid',
+      backupFile: { data: Buffer.from('test') }
     };
     const result = await SekolahBackupService.restore(req);
     expect(result).toEqual({ error: 'Mode restore tidak valid', status: 406 });
@@ -319,10 +317,9 @@ describe('SekolahBackupService.restore', () => {
 
   test('returns error when mode is empty', async () => {
     const req = {
-      params: { id: 's1' },
-      user: { sekolahId: 's1' },
-      body: {},
-      files: { backup: { data: Buffer.from('test') } }
+      paramId: 's1',
+      sekolahId: 's1',
+      backupFile: { data: Buffer.from('test') }
     };
     const result = await SekolahBackupService.restore(req);
     expect(result).toEqual({ error: 'Mode restore tidak valid', status: 406 });
@@ -330,21 +327,20 @@ describe('SekolahBackupService.restore', () => {
 
   test('returns error when backup file is missing', async () => {
     const req = {
-      params: { id: 's1' },
-      user: { sekolahId: 's1' },
-      body: { mode: 'replace' },
-      files: null
+      paramId: 's1',
+      sekolahId: 's1',
+      mode: 'replace',
+      backupFile: null
     };
     const result = await SekolahBackupService.restore(req);
     expect(result).toEqual({ error: 'File backup tidak ditemukan', status: 406 });
   });
 
-  test('returns error when files object has no backup', async () => {
+  test('returns error when backupFile is undefined', async () => {
     const req = {
-      params: { id: 's1' },
-      user: { sekolahId: 's1' },
-      body: { mode: 'replace' },
-      files: {}
+      paramId: 's1',
+      sekolahId: 's1',
+      mode: 'replace'
     };
     const result = await SekolahBackupService.restore(req);
     expect(result).toEqual({ error: 'File backup tidak ditemukan', status: 406 });

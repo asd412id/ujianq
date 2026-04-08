@@ -1,13 +1,18 @@
 services:
   db:
-    image: mariadb:latest
+    image: mariadb:11.4
     restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
-      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD?DB_ROOT_PASSWORD is required}
-      - MARIADB_ROOT_HOST=${DB_ROOT_HOST:-%}
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
+      - MARIADB_ROOT_HOST=${DB_ROOT_HOST:-localhost}
       - MARIADB_DATABASE=${DB_DATABASE?DB_DATABASE is required}
       - MARIADB_USER=${DB_USERNAME?DB_USERNAME is required}
-      - MARIADB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}
+      - MARIADB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - TZ=${TIMEZONE:-+08:00}
     command:
       - --port=${DB_PORT:-3306}
@@ -35,20 +40,19 @@ services:
           cpus: '1'
           memory: '300M'
   fe_build:
-    image: node:lts-slim
+    build:
+      context: ./fe
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
+        - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
+        - REACT_APP_URL=${REACT_APP_URL:-/}
+        - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
+        - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
     restart: "no"
-    working_dir: /app/fe
-    command: sh -c "set -e; if [ ! -d node_modules ]; then npm install --include=dev; fi; if [ ! -f build/.build_done ]; then npm run build && touch build/.build_done; fi"
-    environment:
-      - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
-      - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
-      - REACT_APP_URL=${REACT_APP_URL:-/}
-      - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
-      - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
-      - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
+    command: sh -c "cp -r /usr/share/nginx/html/* /output/"
     volumes:
-      - ./fe:/app/fe
-      - ujianq_fe_build:/app/fe/build
+      - ujianq_fe_build:/output
     deploy:
       resources:
         limits:
@@ -58,10 +62,15 @@ services:
           cpus: '1'
           memory: '300M'
   app:
-    image: node:lts-slim
+    build:
+      context: ./be
+      dockerfile: Dockerfile
     restart: always
-    working_dir: /app/be
-    command: sh -c "set -e; if [ ! -d node_modules ]; then npm install --omit=dev; fi; node app.js"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - APP_PORT=${APP_PORT:-8000}
@@ -72,12 +81,13 @@ services:
       - DB_PORT=${DB_PORT:-3306}
       - DB_DATABASE=${DB_DATABASE?DB_DATABASE is required}
       - DB_USERNAME=${DB_USERNAME?DB_USERNAME is required}
-      - DB_PASSWORD=${DB_PASSWORD?DB_PASSWORD is required}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - TIMEZONE=${TIMEZONE:-+08:00}
       - LOGIN_TIMEOUT=${LOGIN_TIMEOUT:-43200}
       - LOGIN_RATE_WINDOW_MS=${LOGIN_RATE_WINDOW_MS:-900000}
       - LOGIN_RATE_MAX=${LOGIN_RATE_MAX:-20}
-      - JWT_SECRET=${JWT_SECRET?JWT_SECRET is required}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
       - SUPERADMIN_NAME=${SUPERADMIN_NAME:-Superadmin}
       - SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-}
       - SUPERADMIN_PASSWORD=${SUPERADMIN_PASSWORD:-}
@@ -87,7 +97,6 @@ services:
       - DB_POOL_IDLE=${DB_POOL_IDLE:-10000}
       - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
     volumes:
-      - ./be:/app/be
       - ./uploads:/app/uploads
     networks:
       - db_net
@@ -115,8 +124,13 @@ services:
           cpus: '1'
           memory: '300M'
   nginx:
-    image: nginx:latest
+    image: nginx:1.27-alpine
     restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "${NGINX_PORT:-8811}:${NGINX_LISTEN_PORT:-80}"
     environment:
@@ -132,12 +146,14 @@ services:
     depends_on:
       app:
         condition: service_healthy
+      fe_build:
+        condition: service_completed_successfully
     ulimits:
       nofile:
         soft: 65535
         hard: 65535
     healthcheck:
-      test: ["CMD-SHELL", "[ -f /var/run/nginx.pid ] && kill -0 $$(cat /var/run/nginx.pid)"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:${NGINX_LISTEN_PORT:-80}/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 20

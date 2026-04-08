@@ -30,7 +30,9 @@ async function update({ sekolahId, name, opt, files }) {
     if (parsed && typeof parsed === 'object') {
       jopt = parsed;
     }
-  } catch (e) { void e; }
+  } catch (e) {
+    return { error: 'Format data pengaturan tidak valid', status: 406 };
+  }
 
   const sekolah = await repo.findById(sekolahId);
   if (!sekolah) {
@@ -63,7 +65,7 @@ async function update({ sekolahId, name, opt, files }) {
       const allowedBase = path.resolve(assetsBase, 'kop');
       const fullPath = path.resolve(basePath, '.' + sekolah.opt.kop);
       if (isWithin(allowedBase, fullPath) && existsSync(fullPath)) {
-        removedBytes = getFileSizeSafe(fullPath);
+        removedBytes = await getFileSizeSafe(fullPath);
         oldFullPath = fullPath;
       }
     }

@@ -1,4 +1,3 @@
-const { Op } = require('sequelize');
 const PesertaRepository = require('../repositories/PesertaRepository');
 const Peserta = require('../models/PesertaModel.js');
 const Sekolah = require('../models/SekolahModel.js');
@@ -80,27 +79,31 @@ async function importExcel(dataArray, sekolahId) {
     return { message: 'Tidak ada data yang diimpor', status: 200 };
   }
 
-  let count = 0;
-  for (const v of arr) {
-    if (v.username != '' && v.name != '' && v.password != '') {
-      const { username, name, jk, password, ruang } = v;
-      const checkUsername = await repo.findByUsernameExact(username);
-      if (checkUsername) {
-        if (checkUsername.sekolahId === sekolahId) {
+  const tr = await repo.model.sequelize.transaction();
+  try {
+    let count = 0;
+    for (const v of arr) {
+      if (v.username !== '' && v.name !== '' && v.password !== '') {
+        const { username, name, jk, password, ruang } = v;
+        const checkUsername = await repo.findByUsernameInSekolah(username, sekolahId);
+        if (checkUsername) {
           await repo.updateById(checkUsername.id, {
             username, name, jk, password, password_plain: password, ruang, token: null
-          });
+          }, { transaction: tr });
+        } else {
+          await repo.createForSekolah({
+            username, name, jk, password, password_plain: password, ruang, sekolahId
+          }, { transaction: tr });
         }
-      } else {
-        await repo.createForSekolah({
-          username, name, jk, password, password_plain: password, ruang, sekolahId
-        });
+        count++;
       }
-      count++;
     }
+    await tr.commit();
+    return { message: count + ' data berhasil diimpor', status: 201 };
+  } catch (error) {
+    await tr.rollback();
+    throw error;
   }
-
-  return { message: count + ' data berhasil diimpor', status: 201 };
 }
 
 async function getRuangs(sekolahId) {
@@ -114,14 +117,11 @@ async function getPesertasByRuang(ruang, sekolahId) {
 }
 
 async function resetLogin(id, sekolahId) {
-  const peserta = await repo.resetTokenById(id);
+  const peserta = await repo.findByIdAndSekolah(id, sekolahId);
   if (!peserta) {
     return { error: 'Data peserta tidak ditemukan', status: 404 };
   }
-  if (String(peserta.sekolahId) !== String(sekolahId)) {
-    return { error: 'Anda tidak memiliki akses', status: 406 };
-  }
-  await peserta.update({ token: null });
+  await repo.resetTokenById(id);
   return { message: 'Data login ' + peserta.name + ' berhasil direset', status: 202 };
 }
 

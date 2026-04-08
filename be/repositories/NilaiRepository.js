@@ -61,9 +61,15 @@ class NilaiRepository extends BaseRepository {
     });
   }
 
-  async findNilaiByJadwalAndRuang(jid, ruang) {
+  async updateInstance(instance, data, options = {}) {
+    return instance.update(data, options);
+  }
+
+  async findNilaiByJadwalAndRuang(jid, ruang, sekolahId) {
+    const where = { ruang };
+    if (sekolahId) where.sekolahId = sekolahId;
     return this.Peserta.findAll({
-      where: { ruang },
+      where,
       include: [
         {
           model: this.Jadwal,

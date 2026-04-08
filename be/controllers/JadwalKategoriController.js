@@ -18,6 +18,7 @@ exports.getJadwalKategoris = async (req, res) => {
 exports.getJadwalKategori = async (req, res) => {
   try {
     const data = await jadwalKategoriService.findOne(req.params.id, req.user.sekolahId);
+    if (!data) return sendStatus(res, 404, 'Data tidak ditemukan');
     return res.status(200).json(data);
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat mengambil data');

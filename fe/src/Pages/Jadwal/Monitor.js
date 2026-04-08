@@ -12,7 +12,7 @@ import { AiOutlineLogout } from 'react-icons/ai';
 import Timer from '../../components/Timer';
 import SearchSelect from '../../components/SearchSelect';
 import SafeHtml from '../../components/SafeHtml';
-import TableCard from '../../components/TableCard';
+import TableCard from '../../components/TableCard';\nimport { escapeHtml } from '../../utils/Helpers';
 
 export default function Monitor() {
   const { jid, id } = useParams();
@@ -269,7 +269,7 @@ export default function Monitor() {
                       }
                     </Table.Cell>
                     <Table.Cell>
-                      {v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai ? parseFloat(v?.peserta_logins[0]?.peserta_tests[0]?.total_nilai).toFixed(2) : 0}
+                      {(() => { const tv = v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai; return tv != null ? parseFloat(tv).toFixed(2) : '0.00'; })()}
                     </Table.Cell>
                     <Table.Cell>
                       <div className="flex justify-end whitespace-nowrap">
@@ -282,7 +282,7 @@ export default function Monitor() {
                           >
                             {v.token &&
                               <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
-                                confirm.text = `Yakin ingin mereset login<br/><b>${v.name}</b>?<br/>Peserta akan logout dari perangkat!`;
+                                confirm.text = `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`;
                                 confirm.url = `/pesertas/${v.id}/reset`
                                 confirm.show = true;
                                 setConfirm({ ...confirm });
@@ -290,12 +290,12 @@ export default function Monitor() {
                                 Reset Login
                               </Dropdown.Item>
                             }
-                            {v?.peserta_logins.length > 0 &&
+                            {v?.peserta_logins?.length > 0 &&
                               <>
-                                {v?.peserta_logins[0].end === null &&
+                                {v?.peserta_logins?.[0]?.end === null &&
                                   <Dropdown.Item icon={BsStopCircle} onClick={() => {
-                                    confirm.text = `Yakin ingin menghentikan ujian<br/><b>${v.name}</b>?`;
-                                    confirm.url = `/jadwals/${jid}/${id}/stop/${v?.peserta_logins[0].id}`
+                                    confirm.text = `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`;
+                                    confirm.url = `/jadwals/${jid}/${id}/stop/${v?.peserta_logins?.[0]?.id}`
                                     confirm.show = true;
                                     setConfirm({ ...confirm });
                                   }}>
@@ -303,8 +303,8 @@ export default function Monitor() {
                                   </Dropdown.Item>
                                 }
                                 <Dropdown.Item icon={BiReset} onClick={() => {
-                                  confirm.text = `Yakin ingin mereset ujian<br/><b>${v.name}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`;
-                                  confirm.url = `/jadwals/${jid}/${id}/reset/${v?.peserta_logins[0].id}`
+                                  confirm.text = `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`;
+                                  confirm.url = `/jadwals/${jid}/${id}/reset/${v?.peserta_logins?.[0]?.id}`
                                   confirm.show = true;
                                   setConfirm({ ...confirm });
                                 }}>

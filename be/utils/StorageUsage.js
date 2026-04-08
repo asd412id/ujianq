@@ -1,5 +1,5 @@
 const path = require('path');
-const { existsSync, statSync, readdirSync } = require('fs');
+const { promises: fsp, existsSync } = require('fs');
 const Soal = require('../models/SoalModel.js');
 const SoalKategori = require('../models/SoalKategoriModel.js');
 const Sekolah = require('../models/SekolahModel.js');
@@ -18,31 +18,30 @@ const isWithin = (base, target) => {
   return safeTarget === safeBase || safeTarget.startsWith(safeBase + path.sep);
 };
 
-const getFileSizeSafe = (fullPath) => {
+const getFileSizeSafe = async (fullPath) => {
   try {
-    return statSync(fullPath).size;
+    const st = await fsp.stat(fullPath);
+    return st.size;
   } catch {
     return 0;
   }
 };
 
-const getDirSizeSafe = (dirPath) => {
+const getDirSizeSafe = async (dirPath) => {
   try {
-    if (!existsSync(dirPath)) return 0;
-    const stat = statSync(dirPath);
+    const stat = await fsp.stat(dirPath);
     if (!stat.isDirectory()) return stat.size;
 
-    const entries = readdirSync(dirPath, { withFileTypes: true });
-    let total = 0;
-    for (const entry of entries) {
-      const full = path.join(dirPath, entry.name);
-      if (entry.isDirectory()) {
-        total += getDirSizeSafe(full);
-      } else if (entry.isFile()) {
-        total += getFileSizeSafe(full);
-      }
-    }
-    return total;
+    const entries = await fsp.readdir(dirPath, { withFileTypes: true });
+    const sizes = await Promise.all(
+      entries.map((entry) => {
+        const full = path.join(dirPath, entry.name);
+        if (entry.isDirectory()) return getDirSizeSafe(full);
+        if (entry.isFile()) return getFileSizeSafe(full);
+        return 0;
+      })
+    );
+    return sizes.reduce((sum, s) => sum + s, 0);
   } catch {
     return 0;
   }
@@ -82,17 +81,19 @@ const getSekolahStorageUsedBytes = async (sekolahId) => {
     const allowedKopBase = path.resolve(assetsBase, 'kop');
     const fullKop = path.resolve(basePath, '.' + sekolah.opt.kop);
     if (isWithin(allowedKopBase, fullKop)) {
-      total += getFileSizeSafe(fullKop);
+      total += await getFileSizeSafe(fullKop);
     }
   }
 
   const soalIds = await getSoalIdsBySekolah(sekolahId);
-  for (const soalId of soalIds) {
-    const targetDir = path.resolve(assetsBase, soalId);
-    if (isWithin(assetsBase, targetDir)) {
-      total += getDirSizeSafe(targetDir);
-    }
-  }
+  const dirSizes = await Promise.all(
+    soalIds.map((soalId) => {
+      const targetDir = path.resolve(assetsBase, soalId);
+      if (isWithin(assetsBase, targetDir)) return getDirSizeSafe(targetDir);
+      return 0;
+    })
+  );
+  total += dirSizes.reduce((sum, s) => sum + s, 0);
 
   return { sekolah, usedBytes: total };
 };

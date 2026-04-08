@@ -49,15 +49,26 @@ exports.UserLogout = async (req, res) => {
 };
 
 exports.checkLogin = async (req, res) => {
-  return res.status(200).json(userService.checkLogin(req.user));
+  try {
+    return res.status(200).json(userService.checkLogin(req.user));
+  } catch (error) {
+    return sendStatus(res, 500, 'Gagal memuat data: ' + error.message);
+  }
 };
 
 exports.updateAccount = async (req, res) => {
   try {
+    const email = req.body.email;
+    if (email != null && email !== '') {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (typeof email !== 'string' || !emailRegex.test(email)) {
+        return sendStatus(res, 406, 'Format email tidak valid');
+      }
+    }
     const result = await userService.updateAccount({
       userId: req.user.id,
       name: req.body.name,
-      email: req.body.email,
+      email,
       password: req.body.password,
       confirm_password: req.body.confirm_password
     });

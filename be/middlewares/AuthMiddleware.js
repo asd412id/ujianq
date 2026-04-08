@@ -28,7 +28,7 @@ const auth = async (req, res, next) => {
     return accessDenied('Token tidak ada', res);
   } else {
     try {
-      const decode = jwt.verify(token, process.env.JWT_SECRET);
+      const decode = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
       if (!decode) {
         return accessDenied('Anda tidak memiliki akses', res);
@@ -37,21 +37,22 @@ const auth = async (req, res, next) => {
       const user = decode._type === 'admin' ? await User.scope('hidePassword').findByPk(decode._id, { include: { model: Sekolah, attributes: ['id', 'name', 'opt'] } }) : await Peserta.scope('hidePassword').findByPk(decode._id, { include: { model: Sekolah, attributes: ['id', 'name', 'opt'] } });
       if (!user) {
         if (req.cookies._token) {
-          clearAuthCookie(res);
+          clearAuthCookie(res, req);
         }
         return accessDenied('Anda tidak memiliki akses', res);
       }
 
       if (decode._type === 'peserta') {
+        user.dataValues.isPeserta = true;
         if (decode._token !== user.token) {
           if (req.cookies._token) {
-            clearAuthCookie(res);
+            clearAuthCookie(res, req);
           }
           return accessDenied('Anda sudah login di tempat lain', res);
         }
       }
 
-      res.cookie('_token', token, getCookieOptions(req));
+      // Cookie is set only during login flow (see UserService), not here
 
       if (decode._type === 'admin' && user?.role === 'SUPERADMIN') {
         const url = String(req.originalUrl || '');
@@ -67,6 +68,10 @@ const auth = async (req, res, next) => {
 
         const rawSekolahId = req.headers['x-sekolah-id'];
         const sekolahId = rawSekolahId == null ? null : String(rawSekolahId).trim();
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (sekolahId && !UUID_RE.test(sekolahId)) {
+          return res.status(406).json({ message: 'Format sekolah ID tidak valid' });
+        }
         if (!allowNoSekolah) {
           if (!sekolahId) {
             return res.status(406).json({ message: 'Pilih sekolah terlebih dahulu' });
@@ -86,7 +91,7 @@ const auth = async (req, res, next) => {
       req.user = user;
     } catch (error) {
       if (req.cookies._token) {
-        clearAuthCookie(res);
+        clearAuthCookie(res, req);
       }
       const url = String(req.originalUrl || '');
       if (req.method === 'GET' && (url === '/check' || url.endsWith('/check'))) {

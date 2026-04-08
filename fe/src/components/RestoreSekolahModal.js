@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { Button, Label, Modal } from 'flowbite-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { formatBytes } from '../utils/Helpers';
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
 
@@ -13,15 +14,6 @@ const buildInclude = (obj) => {
 
 const allSelected = (obj) => {
   return Object.values(obj).every(Boolean);
-};
-
-const formatBytes = (bytes) => {
-  const b = Number(bytes) || 0;
-  if (b <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
-  const val = b / Math.pow(1024, i);
-  return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 };
 
 export default function RestoreSekolahModal({

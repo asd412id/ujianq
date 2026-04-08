@@ -15,25 +15,27 @@ const mulberry32 = (a) => {
 };
 
 module.exports.shuffle = (array) => {
-  let currentIndex = array.length, randomIndex;
+  const arr = [...array];
+  let currentIndex = arr.length, randomIndex;
   while (currentIndex != 0) {
     randomIndex = Math.floor(Math.random() * currentIndex);
     currentIndex--;
-    [array[currentIndex], array[randomIndex]] = [
-      array[randomIndex], array[currentIndex]];
+    [arr[currentIndex], arr[randomIndex]] = [
+      arr[randomIndex], arr[currentIndex]];
   }
 
-  return array;
+  return arr;
 }
 
 module.exports.shuffleSeeded = (array, seed) => {
+  const arr = [...array];
   const rng = mulberry32(seedToUint32(seed));
-  let currentIndex = array.length, randomIndex;
+  let currentIndex = arr.length, randomIndex;
   while (currentIndex != 0) {
     randomIndex = Math.floor(rng() * currentIndex);
     currentIndex--;
-    [array[currentIndex], array[randomIndex]] = [
-      array[randomIndex], array[currentIndex]];
+    [arr[currentIndex], arr[randomIndex]] = [
+      arr[randomIndex], arr[currentIndex]];
   }
-  return array;
+  return arr;
 };

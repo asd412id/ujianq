@@ -2,6 +2,7 @@ import axios from 'axios'
 import { Button, Label, Spinner, Textarea, TextInput } from 'flowbite-react'
 import React, { useEffect, useRef, useState } from 'react'
 import { MdCloudUpload } from 'react-icons/md';
+import { formatBytes } from '../utils/Helpers';
 import Auth from '../layouts/Auth'
 import BackupSekolahModal from '../components/BackupSekolahModal'
 import RestoreSekolahModal from '../components/RestoreSekolahModal'
@@ -54,14 +55,7 @@ export default function PengaturanSekolah() {
   }, [])
 
 
-  const formatBytes = (bytes) => {
-    const b = Number(bytes) || 0;
-    if (b <= 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
-    const val = b / Math.pow(1024, i);
-    return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
-  };
+
 
   const splitBytes = (value) => {
     const raw = String(value ?? '').trim();
@@ -90,6 +84,9 @@ export default function PengaturanSekolah() {
     if (e.target.files.length) {
       const img = e.target.files[0];
       if (img.size <= 2 * 1024 * 1024) {
+        if (kopPreview && kopPreview.startsWith('blob:')) {
+          URL.revokeObjectURL(kopPreview);
+        }
         setKopPreview(URL.createObjectURL(img));
         setFile(img);
       } else {

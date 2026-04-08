@@ -24,6 +24,17 @@ const SuperadminSekolahRoutes = require('./routes/SuperadminSekolahRoutes.js');
 const SuperadminUserRoutes = require('./routes/SuperadminUserRoutes.js');
 const { startExamScheduler } = require('./services/ExamScheduler.js');
 
+// ── Startup validation ──
+const appEnv = (process.env.APP_ENV || 'development').toLowerCase();
+if (appEnv === 'production') {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET environment variable is required in production');
+  }
+  if (!process.env.ENCRYPTION_KEY) {
+    throw new Error('ENCRYPTION_KEY environment variable is required in production');
+  }
+}
+
 const PORT = process.env.APP_PORT || 8000;
 
 const app = express();
@@ -38,7 +49,7 @@ const allowedOrigins = (process.env.APP_ORIGINS || '')
 
 app.use(cors({
   credentials: true,
-  origin: allowedOrigins.length ? allowedOrigins : (process.env.APP_ENV === 'production' ? false : true)
+  origin: allowedOrigins.length ? allowedOrigins : (appEnv === 'production' ? false : true)
 }));
 
 app.use((req, res, next) => {
@@ -54,7 +65,7 @@ const bodyLimit = process.env.BODY_LIMIT || '10mb';
 const uploadMaxBytes = Number(process.env.UPLOAD_MAX_BYTES || 10 * 1024 * 1024);
 
 app.use(bodyParser.json({ limit: bodyLimit }));
-app.use(bodyParser.urlencoded({ extended: true, limit: bodyLimit, parameterLimit: 5000 }));
+app.use(bodyParser.urlencoded({ extended: true, limit: bodyLimit, parameterLimit: 1000 }));
 app.use(fileUpload({
   limits: { fileSize: uploadMaxBytes },
   abortOnLimit: true
@@ -83,9 +94,19 @@ app.use(`${_API}/search`, SearchRoutes);
 app.use(`${_API}/superadmin/sekolahs`, SuperadminSekolahRoutes);
 app.use(`${_API}/superadmin/users`, SuperadminUserRoutes);
 
+// Global error handler
+app.use((err, _req, res, _next) => {
+  console.error('[Unhandled]', err);
+  if (!res.headersSent) {
+    res.status(500).json({ message: 'Terjadi kesalahan pada server' });
+  }
+});
+
 (async () => {
   try {
-    await db.sync();
+    if (appEnv !== 'production') {
+      await db.sync();
+    }
     const userCount = await User.count();
     if (!userCount) {
       const email = process.env.SUPERADMIN_EMAIL;
@@ -100,24 +121,18 @@ app.use(`${_API}/superadmin/users`, SuperadminUserRoutes);
           role: 'SUPERADMIN'
         });
         console.log("Superadmin created");
-      } else if (process.env.APP_ENV !== 'production') {
-        await User.create({
-          name: 'Superadmin',
-          email: 'superadmin@ujianq.local',
-          password: 'password',
-          role: 'SUPERADMIN'
-        });
-        console.log("Superadmin created");
+      } else if (appEnv !== 'production') {
+        console.log("Skipping superadmin creation: SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD required");
       }
     }
   } catch (error) {
-    console.log(error);
+    console.error('[DB init]', error);
   }
-})();
 
-app.listen(PORT, () => {
-  if (process.env.APP_ENV !== 'production') {
-    console.log(`Listening Port ` + PORT);
-  }
-  startExamScheduler();
-});
+  app.listen(PORT, () => {
+    if (appEnv !== 'production') {
+      console.log(`Listening Port ` + PORT);
+    }
+    startExamScheduler();
+  });
+})();

@@ -100,17 +100,21 @@ class UjianRepository extends BaseRepository {
   }
 
   async findSoalItemIdsByJadwal(jadwalId) {
-    const soalRows = await this.JadwalSoal.findAll({
-      where: { jadwalId },
-      attributes: ['soalId'],
-      raw: true
-    });
-    const soalIds = soalRows.map(r => r.soalId).filter(Boolean);
-    if (!soalIds.length) return [];
-
     const itemRows = await this.SoalItem.findAll({
-      where: { soalId: { [Op.in]: soalIds } },
+      subQuery: false,
       attributes: ['id'],
+      include: [{
+        model: this.Soal,
+        required: true,
+        attributes: [],
+        include: [{
+          model: this.Jadwal,
+          required: true,
+          attributes: [],
+          through: { attributes: [] },
+          where: { id: jadwalId }
+        }]
+      }],
       raw: true
     });
     return itemRows.map(r => r.id).filter(Boolean);
@@ -183,7 +187,7 @@ class UjianRepository extends BaseRepository {
       },
       attributes: ['id', 'num', 'type', 'corrects', 'relations', 'answer', 'bobot'],
       transaction,
-      lock: transaction.LOCK.UPDATE
+      lock: transaction ? transaction.LOCK.UPDATE : undefined
     });
   }
 
@@ -196,7 +200,7 @@ class UjianRepository extends BaseRepository {
       where: whereClause,
       attributes: ['id', 'current_number'],
       transaction,
-      lock: transaction.LOCK.UPDATE
+      lock: transaction ? transaction.LOCK.UPDATE : undefined
     });
   }
 
@@ -211,8 +215,10 @@ class UjianRepository extends BaseRepository {
     );
   }
 
-  async closePesertaLogin(loginId) {
-    return this.PesertaLogin.update({ end: new Date() }, { where: { id: loginId } });
+  async closePesertaLogin(loginId, pesertaId) {
+    const where = { id: loginId, end: null };
+    if (pesertaId) where.pesertaId = pesertaId;
+    return this.PesertaLogin.update({ end: new Date() }, { where });
   }
 
   async stopPesertaLogin(loginId, pesertaId) {
@@ -221,14 +227,15 @@ class UjianRepository extends BaseRepository {
     });
   }
 
-  async findSelesaiPaginated({ pesertaId, page, size, db: dbInstance }) {
+  async updatePesertaTest(test, data, options = {}) {
+    return test.update(data, options);
+  }
+
+  async findSelesaiPaginated({ pesertaId, page, size }) {
     const { getPagination, getPagingData } = require('../utils/Pagination');
     const { limit, offset } = getPagination(page, size);
 
-    const dialect = typeof dbInstance.getDialect === 'function' ? dbInstance.getDialect() : null;
-    const recentAttemptExpr = (dialect === 'postgres')
-      ? literal('"peserta_logins"."start" > NOW() - ("jadwal"."duration" || \' minutes\')::interval')
-      : literal('`peserta_logins`.`start` > DATE_SUB(NOW(), INTERVAL `jadwal`.`duration` MINUTE)');
+    const recentAttemptExpr = literal('`peserta_logins`.`start` > DATE_SUB(NOW(), INTERVAL `jadwal`.`duration` MINUTE)');
 
     const datas = await this.PesertaLogin.findAndCountAll({
       subQuery: false,

@@ -23,7 +23,7 @@ module.exports.setNilai = async (req, res) => {
 
 module.exports.getNilaiByJadwal = async (req, res) => {
   try {
-    const data = await nilaiService.getNilaiByJadwal(req.params.jid, req.params.ruang);
+    const data = await nilaiService.getNilaiByJadwal(req.params.jid, req.params.ruang, req.user.sekolahId);
     return res.json(data);
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat memuat data: ' + error.message);

@@ -6,8 +6,6 @@ const PesertaLogin = require('./PesertaLoginModel.js');
 const JadwalPeserta = require('./JadwalPesertaModel.js');
 const { encrypt, decrypt } = require('../utils/Crypto.js');
 
-const { hashSync } = bcryptjs;
-
 const { DataTypes } = Sequelize;
 
 const Peserta = db.define('pesertas', {
@@ -32,10 +30,7 @@ const Peserta = db.define('pesertas', {
   },
   password: {
     type: DataTypes.STRING,
-    allowNull: false,
-    set(value) {
-      this.setDataValue('password', hashSync(value, 10));
-    }
+    allowNull: false
   },
   ruang: {
     type: DataTypes.STRING
@@ -74,6 +69,17 @@ const Peserta = db.define('pesertas', {
   charset: 'utf8mb4',
   collate: 'utf8mb4_unicode_ci'
 });
+
+const hashPasswordIfChanged = async (instance) => {
+  if (instance.changed('password')) {
+    const raw = instance.getDataValue('password');
+    if (raw && !raw.startsWith('$2a$') && !raw.startsWith('$2b$')) {
+      instance.setDataValue('password', await bcryptjs.hash(raw, 10));
+    }
+  }
+};
+Peserta.beforeCreate(hashPasswordIfChanged);
+Peserta.beforeUpdate(hashPasswordIfChanged);
 
 Peserta.belongsToMany(Jadwal, { through: JadwalPeserta, timestamps: false });
 Jadwal.belongsToMany(Peserta, { through: JadwalPeserta, timestamps: false });

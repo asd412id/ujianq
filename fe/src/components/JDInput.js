@@ -15,7 +15,8 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
   const [ready, setReady] = useState(null);
   const updateXarrow = useXarrow();
   const updateXarrowRef = useRef(updateXarrow);
-  const intervalRef = useRef(null);
+
+  const containerRef = useRef(null);
   const lineIdRef = useRef('line-' + Math.random().toString(36).slice(2, 10));
   const [hideElementA, setHideElementA] = useState([]);
   const [hideElementB, setHideElementB] = useState([]);
@@ -34,19 +35,11 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
   }, [options, corrects, labels, relations]);
 
   useEffect(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    intervalRef.current = setInterval(() => {
-      updateXarrowRef.current?.();
-    }, 100);
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(() => updateXarrowRef.current?.());
+    });
+    if (containerRef.current) observer.observe(containerRef.current);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -70,7 +63,7 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={containerRef} className="flex flex-col gap-2">
       <Table className='!text-base'>
         <Table.Head>
           <Table.HeadCell className='w-6/12'>

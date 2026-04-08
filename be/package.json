@@ -3,12 +3,18 @@
   "version": "1.0.0",
   "description": "",
   "main": "app.js",
-"scripts": {
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
     "dev": "nodemon app",
     "test": "jest --forceExit --detectOpenHandles",
     "test:coverage": "jest --forceExit --detectOpenHandles --coverage",
     "test:watch": "jest --watch",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
+  },
+  "devDependencies": {
+    "jest": "^30.3.0"
   }
 }

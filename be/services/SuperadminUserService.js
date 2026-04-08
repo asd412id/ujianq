@@ -74,8 +74,8 @@ async function deleteUser(id) {
     return { error: 'Tidak dapat menghapus user superadmin', status: 406 };
   }
 
-  await user.destroy();
-  return { message: 'Data berhasil dihapus', status: 201 };
+  await repo.destroyInstance(user);
+  return { message: 'Data berhasil dihapus', status: 200 };
 }
 
 async function updateUser({ id, name, email, role, sekolahId, password, confirm_password }) {
@@ -134,7 +134,7 @@ async function updateUser({ id, name, email, role, sekolahId, password, confirm_
     update.password = password;
   }
 
-  await user.update(update);
+  await repo.updateInstance(user, update);
 
   const result = await repo.findByPkWithSekolah(user.id);
 

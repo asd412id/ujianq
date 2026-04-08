@@ -23,7 +23,8 @@ export default function DeleteModal({ open = false, text = '', url = null, onClo
       setDisabled(false);
       onSubmit(res);
     } catch (error) {
-      onError(error);
+      setDisabled(false);
+      onError?.(error);
     }
   }
   return (

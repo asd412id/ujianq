@@ -29,10 +29,14 @@ const Jadwal = db.define('jadwals', {
     allowNull: false
   },
   duration: {
-    type: DataTypes.SMALLINT
+    type: DataTypes.SMALLINT,
+    allowNull: false,
+    validate: { min: 1 }
   },
   soal_count: {
-    type: DataTypes.SMALLINT
+    type: DataTypes.SMALLINT,
+    allowNull: false,
+    validate: { min: 1 }
   },
   shuffle: {
     type: DataTypes.BOOLEAN,

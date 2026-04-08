@@ -18,6 +18,7 @@ module.exports.getPenilais = async (req, res) => {
 module.exports.getPenilai = async (req, res) => {
   try {
     const data = await penilaiService.findOne(req.params.id, req.user.sekolahId);
+    if (!data) return sendStatus(res, 404, 'Data tidak ditemukan');
     return res.status(200).json(data);
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat mengambil data');

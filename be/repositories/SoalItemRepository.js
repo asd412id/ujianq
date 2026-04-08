@@ -1,9 +1,24 @@
 const BaseRepository = require('./BaseRepository');
 const { Op } = require('sequelize');
+const Soal = require('../models/SoalModel');
+const SoalKategori = require('../models/SoalKategoriModel');
 
 class SoalItemRepository extends BaseRepository {
-  async findAllPaginated({ soalId, search, page, size }) {
+  async findAllPaginated({ soalId, sekolahId, search, page, size }) {
     const safeSearch = String(search || '');
+    const include = sekolahId
+      ? [{
+          model: Soal,
+          required: true,
+          attributes: [],
+          include: [{
+            model: SoalKategori,
+            required: true,
+            attributes: [],
+            where: { sekolahId }
+          }]
+        }]
+      : [];
     return this.findPaginated({
       page,
       size,
@@ -15,13 +30,27 @@ class SoalItemRepository extends BaseRepository {
         ],
         soalId
       },
+      include,
       subQuery: false,
       order: [['num', 'asc']]
     });
   }
 
-  async findByIdAndSoal(id, soalId) {
-    return this.findOne({ where: { id, soalId } });
+  async findByIdAndSoal(id, soalId, options = {}) {
+    const include = options.sekolahId
+      ? [{
+          model: Soal,
+          required: true,
+          attributes: [],
+          include: [{
+            model: SoalKategori,
+            required: true,
+            attributes: [],
+            where: { sekolahId: options.sekolahId }
+          }]
+        }]
+      : [];
+    return this.findOne({ where: { id, soalId }, include });
   }
 
   async updateByIdAndSoal(id, soalId, data) {

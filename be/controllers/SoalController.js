@@ -18,7 +18,8 @@ module.exports.getSoals = async (req, res) => {
 
 module.exports.getSoal = async (req, res) => {
   try {
-    const data = await soalService.findOne(req.params.id, req.params.katid);
+    const data = await soalService.findOne(req.params.id, req.params.katid, req.user.sekolahId);
+    if (!data) return sendStatus(res, 404, 'Data tidak ditemukan');
     return res.status(200).json(data);
   } catch (error) {
     return sendStatus(res, 500, 'Tidak dapat mengambil data');

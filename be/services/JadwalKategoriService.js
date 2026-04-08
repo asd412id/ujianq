@@ -26,15 +26,15 @@ async function save({ id, name, desc, soal_kategories, sekolahId }) {
   try {
     if (id) {
       await repo.updateByIdAndSekolah(id, sekolahId, { name, desc }, { transaction: tr });
-      const jk = await repo.findByIdAndSekolah(id, sekolahId);
+      const jk = await repo.findByIdAndSekolah(id, sekolahId, { transaction: tr });
       if (!jk) {
         await tr.rollback();
         return { error: 'Data tidak ditemukan', status: 404 };
       }
-      await jk.setSoal_kategories(sk, { transaction: tr });
+      await repo.setSoalKategories(jk, sk, { transaction: tr });
     } else {
       const jk = await repo.createForSekolah({ name, desc }, sekolahId, { transaction: tr });
-      await jk.addSoal_kategories(sk, { transaction: tr });
+      await repo.addSoalKategories(jk, sk, { transaction: tr });
     }
     await tr.commit();
     return { message: 'Data berhasil disimpan', status: 201 };

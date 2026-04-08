@@ -21,8 +21,15 @@ const getCookieOptions = (req) => {
   };
 };
 
-const clearAuthCookie = (res) => {
-  res.clearCookie('_token', { path: '/' });
+const clearAuthCookie = (res, req) => {
+  const opts = { path: '/', httpOnly: true, sameSite: 'lax' };
+  if (req) {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+    const isHttps = Boolean(req.secure || forwardedProto === 'https');
+    const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : (process.env.APP_ENV === 'production' && isHttps);
+    if (secure) opts.secure = true;
+  }
+  res.clearCookie('_token', opts);
 };
 
 module.exports = { getLoginTimeoutMinutes, getCookieOptions, clearAuthCookie };

@@ -11,7 +11,7 @@ router.get('/selesai', auth, getSelesai);
 router.post('/tes', auth, ujianMiddleware, getTes);
 router.put('/:loginId', auth, tesMiddleware, saveJawaban);
 router.patch('/:loginId', auth, tesMiddleware, stopUjian);
-router.post('/:loginId/force-stop', auth, stopUjian);
-router.post('/:loginId/late-submit', auth, lateSubmitJawaban);
+router.post('/:loginId/force-stop', auth, tesMiddleware, stopUjian);
+router.post('/:loginId/late-submit', auth, tesMiddleware, lateSubmitJawaban);
 
 module.exports = router;

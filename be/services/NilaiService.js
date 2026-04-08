@@ -34,9 +34,9 @@ async function setNilai(data, loginId, sekolahId) {
       if (!ptest) continue;
       const rawVal = parseFloat(data[testId]);
       const nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
-      await ptest.update({ nilai }, { transaction: tr });
+      await repo.updateInstance(ptest, { nilai }, { transaction: tr });
     }
-    await login.update({ checked: true }, { transaction: tr });
+    await repo.updateInstance(login, { checked: true }, { transaction: tr });
     await tr.commit();
     return { message: 'Nilai berhasil diupdate', status: 200 };
   } catch (error) {
@@ -45,8 +45,8 @@ async function setNilai(data, loginId, sekolahId) {
   }
 }
 
-async function getNilaiByJadwal(jid, ruang) {
-  return repo.findNilaiByJadwalAndRuang(jid, ruang);
+async function getNilaiByJadwal(jid, ruang, sekolahId) {
+  return repo.findNilaiByJadwalAndRuang(jid, ruang, sekolahId);
 }
 
 module.exports = { getNilais, setNilai, getNilaiByJadwal };

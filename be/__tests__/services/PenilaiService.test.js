@@ -1,5 +1,10 @@
 const PenilaiService = require('../../services/PenilaiService');
 
+const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
+jest.mock('../../configs/Database', () => ({
+  transaction: jest.fn(() => Promise.resolve(mockTransaction))
+}));
+
 jest.mock('../../repositories/PenilaiRepository', () => {
   const mocks = {
     findAllPaginatedHidePassword: jest.fn(),
@@ -9,6 +14,8 @@ jest.mock('../../repositories/PenilaiRepository', () => {
     findPenilaiRawByIdAndSekolah: jest.fn(),
     createPenilai: jest.fn(),
     destroyByIdAndSekolah: jest.fn(),
+    addMapels: jest.fn(),
+    setMapels: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -18,7 +25,11 @@ jest.mock('../../models/MapelModel', () => ({}));
 const PenilaiRepository = require('../../repositories/PenilaiRepository');
 const repo = new PenilaiRepository();
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockTransaction.commit.mockClear();
+  mockTransaction.rollback.mockClear();
+});
 
 describe('PenilaiService.list', () => {
   test('returns paginated penilais', async () => {
@@ -57,14 +68,15 @@ describe('PenilaiService.save', () => {
 
   test('creates new penilai', async () => {
     repo.findByEmail.mockResolvedValue(null);
-    const mockPenilai = { addMapels: jest.fn() };
+    const mockPenilai = { id: 'p1' };
     repo.createPenilai.mockResolvedValue(mockPenilai);
 
     const result = await PenilaiService.save(base);
     expect(repo.createPenilai).toHaveBeenCalledWith({
       name: 'Penilai A', email: 'a@test.com', password: 'pass', role: 'PENILAI', sekolahId: 's1'
-    });
-    expect(mockPenilai.addMapels).toHaveBeenCalledWith(['m1']);
+    }, expect.objectContaining({ transaction: mockTransaction }));
+    expect(repo.addMapels).toHaveBeenCalledWith(mockPenilai, ['m1'], expect.objectContaining({ transaction: mockTransaction }));
+    expect(mockTransaction.commit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });
 
@@ -76,13 +88,14 @@ describe('PenilaiService.save', () => {
 
   test('updates existing penilai', async () => {
     repo.findByEmail.mockResolvedValue(null);
-    const mockPenilai = { setMapels: jest.fn() };
+    const mockPenilai = { id: 'u1' };
     repo.updateByIdAndSekolah.mockResolvedValue([1]);
     repo.findPenilaiRawByIdAndSekolah.mockResolvedValue(mockPenilai);
 
     const result = await PenilaiService.save({ ...base, id: 'u1', password: '', confirm_password: '' });
-    expect(repo.updateByIdAndSekolah).toHaveBeenCalledWith('u1', 's1', { name: 'Penilai A', email: 'a@test.com' });
-    expect(mockPenilai.setMapels).toHaveBeenCalledWith(['m1']);
+    expect(repo.updateByIdAndSekolah).toHaveBeenCalledWith('u1', 's1', { name: 'Penilai A', email: 'a@test.com' }, expect.objectContaining({ transaction: mockTransaction }));
+    expect(repo.setMapels).toHaveBeenCalledWith(mockPenilai, ['m1'], expect.objectContaining({ transaction: mockTransaction }));
+    expect(mockTransaction.commit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });
 
@@ -97,14 +110,14 @@ describe('PenilaiService.save', () => {
 
   test('includes password in update when provided', async () => {
     repo.findByEmail.mockResolvedValue(null);
-    const mockPenilai = { setMapels: jest.fn() };
+    const mockPenilai = { id: 'u1' };
     repo.updateByIdAndSekolah.mockResolvedValue([1]);
     repo.findPenilaiRawByIdAndSekolah.mockResolvedValue(mockPenilai);
 
     await PenilaiService.save({ ...base, id: 'u1' });
     expect(repo.updateByIdAndSekolah).toHaveBeenCalledWith('u1', 's1', {
       name: 'Penilai A', email: 'a@test.com', password: 'pass'
-    });
+    }, expect.objectContaining({ transaction: mockTransaction }));
   });
 });
 

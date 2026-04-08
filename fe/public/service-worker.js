@@ -103,23 +103,27 @@ self.addEventListener('message', (event) => {
 
       notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'start', total, done });
 
-      await Promise.all(
-        urls.map(async (u) => {
+      const CONCURRENCY = 6;
+      const queue = [...urls];
+      const workers = Array.from({ length: CONCURRENCY }, async () => {
+        while (queue.length) {
+          const u = queue.shift();
           try {
-            if (!u) return;
+            if (!u) continue;
             const url = String(u);
-            if (url.startsWith('data:') || url.startsWith('blob:')) return;
-            const req = new Request(url, { mode: 'no-cors' });
+            if (url.startsWith('data:') || url.startsWith('blob:')) continue;
+            const req = new Request(url, { credentials: 'same-origin' });
             const res = await fetch(req).catch(() => null);
-            if (!res) return;
+            if (!res) continue;
             await cachePutSafe(cache, req, res.clone());
           } catch (e) {
           } finally {
             done += 1;
             notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'progress', total, done });
           }
-        })
-      );
+        }
+      });
+      await Promise.all(workers);
 
       notify({ type: 'CACHE_URLS_STATUS', requestId, status: 'done', total, done });
     })()

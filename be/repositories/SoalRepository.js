@@ -71,10 +71,17 @@ class SoalRepository extends BaseRepository {
     return getPagingData(data, page, size);
   }
 
-  async findByIdAndKategori(id, katId) {
+  async findByIdAndKategori(id, katId, options = {}) {
+    const where = { id, soalKategoryId: katId };
     return this.findOne({
-      where: { id, soalKategoryId: katId },
-      include: [this.SoalKategori, this.SoalItem],
+      where,
+      include: [
+        {
+          model: this.SoalKategori,
+          ...(options.sekolahId ? { where: { sekolahId: options.sekolahId } } : {})
+        },
+        this.SoalItem
+      ],
       order: [[this.SoalItem, 'num', 'asc']]
     });
   }

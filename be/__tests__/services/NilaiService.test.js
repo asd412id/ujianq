@@ -6,6 +6,7 @@ jest.mock('../../repositories/NilaiRepository', () => {
     findLoginBySekolah: jest.fn(),
     findPesertaTestWithOwnership: jest.fn(),
     findNilaiByJadwalAndRuang: jest.fn(),
+    updateInstance: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -54,41 +55,42 @@ describe('NilaiService.setNilai', () => {
   });
 
   test('updates nilai for valid tests', async () => {
-    const mockLogin = { update: jest.fn() };
-    const mockPtest = { update: jest.fn() };
+    const mockLogin = { id: 'l1' };
+    const mockPtest = { id: 't1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
     repo.findPesertaTestWithOwnership.mockResolvedValue(mockPtest);
 
     const result = await NilaiService.setNilai({ t1: '80.555' }, 'l1', 's1');
-    expect(mockPtest.update).toHaveBeenCalledWith({ nilai: 80.56 }, expect.any(Object));
-    expect(mockLogin.update).toHaveBeenCalledWith({ checked: true }, expect.any(Object));
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 80.56 }, expect.any(Object));
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockLogin, { checked: true }, expect.any(Object));
     expect(mockCommit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Nilai berhasil diupdate', status: 200 });
   });
 
   test('skips non-owned tests', async () => {
-    const mockLogin = { update: jest.fn() };
+    const mockLogin = { id: 'l1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
     repo.findPesertaTestWithOwnership.mockResolvedValue(null);
 
     const result = await NilaiService.setNilai({ t1: '50' }, 'l1', 's1');
-    expect(mockLogin.update).toHaveBeenCalled();
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockLogin, { checked: true }, expect.any(Object));
     expect(result.message).toBe('Nilai berhasil diupdate');
   });
 
   test('handles non-numeric values as 0', async () => {
-    const mockLogin = { update: jest.fn() };
-    const mockPtest = { update: jest.fn() };
+    const mockLogin = { id: 'l1' };
+    const mockPtest = { id: 't1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
     repo.findPesertaTestWithOwnership.mockResolvedValue(mockPtest);
 
     await NilaiService.setNilai({ t1: 'abc' }, 'l1', 's1');
-    expect(mockPtest.update).toHaveBeenCalledWith({ nilai: 0 }, expect.any(Object));
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 0 }, expect.any(Object));
   });
 
   test('rolls back on error', async () => {
-    const mockLogin = { update: jest.fn().mockRejectedValue(new Error('DB error')) };
+    const mockLogin = { id: 'l1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
+    repo.updateInstance.mockRejectedValueOnce(new Error('DB error'));
     repo.findPesertaTestWithOwnership.mockResolvedValue(null);
 
     await expect(NilaiService.setNilai({ t1: '50' }, 'l1', 's1')).rejects.toThrow('DB error');

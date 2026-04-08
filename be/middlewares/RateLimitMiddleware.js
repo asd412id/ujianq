@@ -1,14 +1,12 @@
 const getClientIp = (req) => {
-  const xRealIp = req.headers['x-real-ip'];
-  if (xRealIp) return String(xRealIp).trim();
-
+  // Use req.ip as primary source (respects Express trust proxy setting)
+  // Avoids trusting x-real-ip/x-forwarded-for which clients can spoof
   if (req.ip) return String(req.ip).trim();
-
-  const xff = req.headers['x-forwarded-for'];
-  if (xff) return String(xff).split(',')[0].trim();
 
   return String(req.connection?.remoteAddress || '').trim();
 };
+
+const MAX_KEYS = 10000;
 
 const createRateLimiter = ({ windowMs, max, message }) => {
   const hits = new Map();
@@ -20,6 +18,14 @@ const createRateLimiter = ({ windowMs, max, message }) => {
         hits.delete(key);
       } else if (filtered.length !== timestamps.length) {
         hits.set(key, filtered);
+      }
+    }
+    // Evict oldest entries if Map exceeds MAX_KEYS
+    if (hits.size > MAX_KEYS) {
+      const excess = hits.size - MAX_KEYS;
+      const iter = hits.keys();
+      for (let i = 0; i < excess; i++) {
+        hits.delete(iter.next().value);
       }
     }
   };

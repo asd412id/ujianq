@@ -10,15 +10,7 @@ import Form from './Form';
 import { useNavigate } from 'react-router-dom';
 import BackupSekolahModal from '../../components/BackupSekolahModal';
 import RestoreSekolahModal from '../../components/RestoreSekolahModal';
-
-const formatBytes = (bytes) => {
-  const b = Number(bytes) || 0;
-  if (b <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
-  const val = b / Math.pow(1024, i);
-  return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
-};
+import { formatBytes } from '../../utils/Helpers';
 
 export default function Index() {
   const navigate = useNavigate();

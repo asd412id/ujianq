@@ -61,7 +61,7 @@ module.exports.importExcel = async (req, res) => {
     const result = await pesertaService.importExcel(req.body, req.user.sekolahId);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal diimpor: ' + error);
+    return sendStatus(res, 500, 'Data gagal diimpor: ' + error.message);
   }
 };
 

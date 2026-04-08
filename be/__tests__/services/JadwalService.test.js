@@ -15,6 +15,15 @@ jest.mock('../../repositories/JadwalRepository', () => {
     findPesertaLogin: jest.fn(),
     findPesertaIdsByJadwal: jest.fn(),
     clearPesertaTokens: jest.fn(),
+    createJadwal: jest.fn(),
+    setJadwalSoals: jest.fn(),
+    setJadwalPesertas: jest.fn(),
+    setJadwalUsers: jest.fn(),
+    addJadwalSoals: jest.fn(),
+    addJadwalPesertas: jest.fn(),
+    addJadwalUsers: jest.fn(),
+    updateLoginEnd: jest.fn(),
+    destroyLogin: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -104,13 +113,8 @@ describe('JadwalService.save', () => {
   test('creates new jadwal successfully', async () => {
     repo.countSoalItems.mockResolvedValue(10);
     repo.findPesertasByRuangs.mockResolvedValue([{ id: 'p1' }]);
-    const mockJadwal = {
-      addPesertas: jest.fn(),
-      addSoals: jest.fn(),
-      addUsers: jest.fn()
-    };
-    Jadwal.mockReturnValue(mockJadwal);
-    Jadwal.create = jest.fn().mockResolvedValue(mockJadwal);
+    const mockJadwal = { id: 'j-new' };
+    repo.createJadwal.mockResolvedValue(mockJadwal);
 
     const result = await JadwalService.save({
       name: 'Test',
@@ -130,6 +134,10 @@ describe('JadwalService.save', () => {
       user: { sekolahId: 's1', role: 'OPERATOR' }
     });
     expect(mockCommit).toHaveBeenCalled();
+    expect(repo.createJadwal).toHaveBeenCalled();
+    expect(repo.addJadwalPesertas).toHaveBeenCalledWith(mockJadwal, [{ id: 'p1' }], expect.any(Object));
+    expect(repo.addJadwalSoals).toHaveBeenCalledWith(mockJadwal, ['s1'], expect.any(Object));
+    expect(repo.addJadwalUsers).toHaveBeenCalledWith(mockJadwal, ['u1'], expect.any(Object));
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });
 
@@ -137,11 +145,7 @@ describe('JadwalService.save', () => {
     repo.countSoalItems.mockResolvedValue(10);
     repo.findPesertasByRuangs.mockResolvedValue([{ id: 'p1' }]);
     repo.updateByIdAndKategori.mockResolvedValue([1]);
-    const mockJadwal = {
-      setSoals: jest.fn(),
-      setPesertas: jest.fn(),
-      setUsers: jest.fn()
-    };
+    const mockJadwal = { id: 'j1' };
     repo.findByIdAndKategori.mockResolvedValue(mockJadwal);
 
     const result = await JadwalService.save({
@@ -163,9 +167,9 @@ describe('JadwalService.save', () => {
       user: { sekolahId: 's1', role: 'OPERATOR' }
     });
     expect(mockCommit).toHaveBeenCalled();
-    expect(mockJadwal.setSoals).toHaveBeenCalled();
-    expect(mockJadwal.setPesertas).toHaveBeenCalled();
-    expect(mockJadwal.setUsers).toHaveBeenCalled();
+    expect(repo.setJadwalSoals).toHaveBeenCalledWith(mockJadwal, ['s1'], expect.any(Object));
+    expect(repo.setJadwalPesertas).toHaveBeenCalledWith(mockJadwal, [{ id: 'p1' }], expect.any(Object));
+    expect(repo.setJadwalUsers).toHaveBeenCalledWith(mockJadwal, ['u1'], expect.any(Object));
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });
 
@@ -197,11 +201,7 @@ describe('JadwalService.save', () => {
     repo.countSoalItems.mockResolvedValue(10);
     repo.findPesertasByRuangs.mockResolvedValue([]);
     repo.updateByIdAndKategori.mockResolvedValue([1]);
-    const mockJadwal = {
-      setSoals: jest.fn(),
-      setPesertas: jest.fn(),
-      setUsers: jest.fn()
-    };
+    const mockJadwal = { id: 'j1' };
     repo.findByIdAndKategori.mockResolvedValue(mockJadwal);
 
     await JadwalService.save({
@@ -218,18 +218,14 @@ describe('JadwalService.save', () => {
       jadwalKategoryId: 'jk1',
       user: { sekolahId: 's1', role: 'PENILAI' }
     });
-    expect(mockJadwal.setUsers).not.toHaveBeenCalled();
+    expect(repo.setJadwalUsers).not.toHaveBeenCalled();
   });
 
   test('soal_count capped to actual count', async () => {
     repo.countSoalItems.mockResolvedValue(3);
     repo.findPesertasByRuangs.mockResolvedValue([]);
-    const mockJadwal = {
-      addPesertas: jest.fn(),
-      addSoals: jest.fn(),
-      addUsers: jest.fn()
-    };
-    Jadwal.create = jest.fn().mockResolvedValue(mockJadwal);
+    const mockJadwal = { id: 'j-new' };
+    repo.createJadwal.mockResolvedValue(mockJadwal);
 
     await JadwalService.save({
       name: 'Test',
@@ -244,7 +240,7 @@ describe('JadwalService.save', () => {
       jadwalKategoryId: 'jk1',
       user: { sekolahId: 's1', role: 'OPERATOR' }
     });
-    expect(Jadwal.create).toHaveBeenCalledWith(
+    expect(repo.createJadwal).toHaveBeenCalledWith(
       expect.objectContaining({ soal_count: 3 }),
       expect.any(Object)
     );
@@ -306,10 +302,10 @@ describe('JadwalService.monitor', () => {
 
 describe('JadwalService.stopUjian', () => {
   test('stops ujian successfully', async () => {
-    const mockLogin = { update: jest.fn() };
+    const mockLogin = { id: 'l1' };
     repo.findPesertaLogin.mockResolvedValue(mockLogin);
     const result = await JadwalService.stopUjian('l1', 'j1', 's1');
-    expect(mockLogin.update).toHaveBeenCalledWith({ end: expect.any(Date) });
+    expect(repo.updateLoginEnd).toHaveBeenCalledWith(mockLogin);
     expect(result).toEqual({ message: 'Ujian berhasil dihentikan', status: 202 });
   });
 
@@ -322,10 +318,10 @@ describe('JadwalService.stopUjian', () => {
 
 describe('JadwalService.resetUjian', () => {
   test('resets ujian successfully', async () => {
-    const mockLogin = { destroy: jest.fn() };
+    const mockLogin = { id: 'l1' };
     repo.findPesertaLogin.mockResolvedValue(mockLogin);
     const result = await JadwalService.resetUjian('l1', 'j1', 's1');
-    expect(mockLogin.destroy).toHaveBeenCalled();
+    expect(repo.destroyLogin).toHaveBeenCalledWith(mockLogin);
     expect(result).toEqual({ message: 'Ujian berhasil direset', status: 202 });
   });
 

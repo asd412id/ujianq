@@ -1162,7 +1162,7 @@ export default function Tes() {
   }, [dataUjian?.id, isLogin, pollUjianStatus, setTm]);
 
   useEffect(() => {
-    if (dataUjian) {
+    if (dataUjian && dataUjian.peserta_tests && number < dataUjian.peserta_tests.length) {
       setSoal(dataUjian.peserta_tests[number]);
     }
   }, [dataUjian, number]);
@@ -1183,7 +1183,8 @@ export default function Tes() {
         setCrts(opt);
       }
     }
-  }, [jawaban, soal, updateAnswer]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jawaban, soal]);
 
   useEffect(() => {
     if (xarrowIntervalRef.current) {

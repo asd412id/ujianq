@@ -2,7 +2,6 @@ const jwt = require('jsonwebtoken');
 const bcryptjs = require('bcryptjs');
 const isEmail = require('is-email');
 const randomstring = require('randomstring');
-const { Sequelize } = require('sequelize');
 const UserRepository = require('../repositories/UserRepository');
 const User = require('../models/UserModel');
 const Sekolah = require('../models/SekolahModel');
@@ -69,12 +68,12 @@ async function login({ username, password, cookies, res }) {
     const existingToken = datauser?.token == null ? '' : String(datauser.token).trim();
     if (existingToken) {
       if (cookies._token) {
-        clearAuthCookie(res);
+    clearAuthCookie(res, null);
       }
       return { error: 'Anda sudah login di tempat lain', status: 401 };
     }
     __token = randomstring.generate(40);
-    await datauser.update({ token: __token });
+    await repo.updateInstance(datauser, { token: __token });
   }
 
   const data = {
@@ -82,6 +81,9 @@ async function login({ username, password, cookies, res }) {
     _type: typeUser,
     _token: __token
   };
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET environment variable is required');
+  }
   const token = jwt.sign(data, process.env.JWT_SECRET, {
     expiresIn: getLoginTimeoutMinutes() * 60
   });
@@ -91,7 +93,7 @@ async function login({ username, password, cookies, res }) {
 
 async function logout({ user, cookies, res }) {
   if (user?.token != null) {
-    await user.update({ token: null });
+    await repo.updateInstance(user, { token: null });
   }
   if (cookies._token) {
     clearAuthCookie(res);
@@ -132,15 +134,7 @@ async function updateAccount({ userId, name, email, password, confirm_password }
 }
 
 async function getUsers({ user }) {
-  const where = {
-    role: { [Sequelize.Op.ne]: 'SUPERADMIN' }
-  };
-
-  if (user?.role !== 'SUPERADMIN') {
-    where.sekolahId = user.sekolahId;
-  }
-
-  return repo.findAllUsers(where);
+  return repo.findAllUsersExcludingSuperadmin(user.sekolahId, user?.role === 'SUPERADMIN');
 }
 
 module.exports = { register, login, logout, checkLogin, updateAccount, getUsers };

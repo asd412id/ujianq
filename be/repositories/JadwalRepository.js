@@ -1,6 +1,8 @@
 const BaseRepository = require('./BaseRepository');
 const { Op, literal, fn, col } = require('sequelize');
 
+const DIKERJA_SQL = "SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)";
+
 class JadwalRepository extends BaseRepository {
   constructor(model, pesertaModel, soalModel, userModel, jadwalKategoriModel, mapelModel, soalItemModel, pesertaLoginModel, pesertaTestModel) {
     super(model);
@@ -135,19 +137,19 @@ class JadwalRepository extends BaseRepository {
     return getPagingData(datas, page, size);
   }
 
-  async findByIdAndKategori(id, jadwalKategoryId) {
-    return this.findOne({ where: { id, jadwalKategoryId } });
+  async findByIdAndKategori(id, jadwalKategoryId, options = {}) {
+    return this.findOne({ where: { id, jadwalKategoryId }, ...options });
   }
 
   async updateByIdAndKategori(id, jadwalKategoryId, data, options = {}) {
     return this.update(data, { where: { id, jadwalKategoryId }, ...options });
   }
 
-  async destroyByIdAndKategori(id, jadwalKategoryId) {
-    return this.destroy({ where: { id, jadwalKategoryId } });
+  async destroyByIdAndKategori(id, jadwalKategoryId, options = {}) {
+    return this.destroy({ where: { id, jadwalKategoryId }, ...options });
   }
 
-  async countSoalItems(soalIds) {
+  async countSoalItems(soalIds, options = {}) {
     return this.SoalItem.count({
       attributes: ['id'],
       include: [
@@ -159,17 +161,19 @@ class JadwalRepository extends BaseRepository {
           },
           attributes: []
         }
-      ]
+      ],
+      ...options
     });
   }
 
-  async findPesertasByRuangs(ruangs, sekolahId) {
+  async findPesertasByRuangs(ruangs, sekolahId, options = {}) {
     return this.Peserta.findAll({
       where: {
         ruang: { [Op.in]: ruangs },
         sekolahId
       },
-      attributes: ['id']
+      attributes: ['id'],
+      ...options
     });
   }
 
@@ -192,15 +196,17 @@ class JadwalRepository extends BaseRepository {
     return rows.map(e => e.ruang);
   }
 
-  async findPesertasWithSearch({ jadwalId, search }) {
+  async findPesertasWithSearch({ jadwalId, search, sekolahId }) {
     const safeSearch = String(search || '');
+    const pesertaWhere = {
+      [Op.or]: [
+        { username: { [Op.substring]: safeSearch } },
+        { name: { [Op.substring]: safeSearch } }
+      ]
+    };
+    if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
-      where: {
-        [Op.or]: [
-          { username: { [Op.substring]: safeSearch } },
-          { name: { [Op.substring]: safeSearch } }
-        ]
-      },
+      where: pesertaWhere,
       include: [
         {
           model: this.model,
@@ -220,7 +226,7 @@ class JadwalRepository extends BaseRepository {
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
                 [fn('count', col('username')), 'total_soal'],
-                [literal("SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)"), 'dikerja']
+                [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
           ]
@@ -234,16 +240,18 @@ class JadwalRepository extends BaseRepository {
     });
   }
 
-  async findMonitorPesertas({ jadwalId, ruang, search }) {
+  async findMonitorPesertas({ jadwalId, ruang, search, sekolahId }) {
     const safeSearch = String(search || '');
+    const pesertaWhere = {
+      ruang,
+      [Op.or]: [
+        { username: { [Op.substring]: safeSearch } },
+        { name: { [Op.substring]: safeSearch } }
+      ]
+    };
+    if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
-      where: {
-        ruang,
-        [Op.or]: [
-          { username: { [Op.substring]: safeSearch } },
-          { name: { [Op.substring]: safeSearch } }
-        ]
-      },
+      where: pesertaWhere,
       include: [
         {
           model: this.model,
@@ -263,7 +271,7 @@ class JadwalRepository extends BaseRepository {
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
                 [fn('count', col('username')), 'total_soal'],
-                [literal("SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)"), 'dikerja']
+                [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
           ]
@@ -319,6 +327,42 @@ class JadwalRepository extends BaseRepository {
         sekolahId
       }
     });
+  }
+
+  async createJadwal(data, options = {}) {
+    return this.model.create(data, options);
+  }
+
+  async setJadwalSoals(jadwal, soalIds, options = {}) {
+    return jadwal.setSoals(soalIds, options);
+  }
+
+  async setJadwalPesertas(jadwal, pesertaIds, options = {}) {
+    return jadwal.setPesertas(pesertaIds, options);
+  }
+
+  async setJadwalUsers(jadwal, userIds, options = {}) {
+    return jadwal.setUsers(userIds, options);
+  }
+
+  async addJadwalPesertas(jadwal, pesertaIds, options = {}) {
+    return jadwal.addPesertas(pesertaIds, options);
+  }
+
+  async addJadwalSoals(jadwal, soalIds, options = {}) {
+    return jadwal.addSoals(soalIds, options);
+  }
+
+  async addJadwalUsers(jadwal, userIds, options = {}) {
+    return jadwal.addUsers(userIds, options);
+  }
+
+  async updateLoginEnd(login) {
+    return login.update({ end: new Date() });
+  }
+
+  async destroyLogin(login) {
+    return login.destroy();
   }
 }
 

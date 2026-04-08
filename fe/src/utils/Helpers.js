@@ -1,4 +1,4 @@
-export const sprintf = (format, ...args) => {
+export const escapeHtml = (str) => {\n  if (!str) return '';\n  return String(str)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n};\n\nexport const sprintf = (format, ...args) => {
   let index = 0;
   return format.replace(/%[a-zA-Z]/g, match => {
     const arg = args[index++];
@@ -97,7 +97,7 @@ export const excelRichTexttoHtml = (richText) => {
   richText.forEach((text) => {
     if (text.text) {
       const style = text.font;
-      const textContent = text.text;
+      const textContent = escapeHtml(text.text);
       let st = 0;
       let styles = '';
 
@@ -208,4 +208,13 @@ export const prepareHtml2PdfElement = async (rootEl, { timeoutMs = 15000, forceR
       img.addEventListener('error', onDone);
     });
   }));
+};
+
+export const formatBytes = (bytes) => {
+  const b = Number(bytes) || 0;
+  if (b <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
+  const val = b / Math.pow(1024, i);
+  return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 };

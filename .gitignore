@@ -35,6 +35,7 @@ frontend/
 !fe/ckeditor5/build/
 
 # Backend uploads/temp (if any)
+uploads/
 **/tmp/
 **/temp/
 

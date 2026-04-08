@@ -7,6 +7,8 @@ jest.mock('../../repositories/JadwalKategoriRepository', () => {
     updateByIdAndSekolah: jest.fn(),
     createForSekolah: jest.fn(),
     destroyByIdAndSekolah: jest.fn(),
+    setSoalKategories: jest.fn(),
+    addSoalKategories: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -49,26 +51,26 @@ describe('JadwalKategoriService.save', () => {
   });
 
   test('creates new with soal_kategories', async () => {
-    const mockJk = { addSoal_kategories: jest.fn() };
+    const mockJk = { id: 'jk-new' };
     repo.createForSekolah.mockResolvedValue(mockJk);
     const result = await JadwalKategoriService.save({
       name: 'JK1', desc: 'd', soal_kategories: [{ id: 'sk1' }], sekolahId: 's1'
     });
     expect(repo.createForSekolah).toHaveBeenCalled();
-    expect(mockJk.addSoal_kategories).toHaveBeenCalledWith(['sk1'], expect.any(Object));
+    expect(repo.addSoalKategories).toHaveBeenCalledWith(mockJk, ['sk1'], expect.any(Object));
     expect(mockCommit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });
 
   test('updates existing with soal_kategories', async () => {
-    const mockJk = { setSoal_kategories: jest.fn() };
+    const mockJk = { id: 'jk1' };
     repo.updateByIdAndSekolah.mockResolvedValue([1]);
     repo.findByIdAndSekolah.mockResolvedValue(mockJk);
     const result = await JadwalKategoriService.save({
       id: 'jk1', name: 'Updated', desc: 'd', soal_kategories: [{ id: 'sk2' }], sekolahId: 's1'
     });
     expect(repo.updateByIdAndSekolah).toHaveBeenCalled();
-    expect(mockJk.setSoal_kategories).toHaveBeenCalledWith(['sk2'], expect.any(Object));
+    expect(repo.setSoalKategories).toHaveBeenCalledWith(mockJk, ['sk2'], expect.any(Object));
     expect(mockCommit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
   });

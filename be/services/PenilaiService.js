@@ -1,3 +1,4 @@
+const db = require('../configs/Database');
 const PenilaiRepository = require('../repositories/PenilaiRepository');
 const User = require('../models/UserModel');
 const Mapel = require('../models/MapelModel');
@@ -26,30 +27,39 @@ async function save({ id, name, email, password, confirm_password, mapels, sekol
   const safeMapels = Array.isArray(mapels) ? mapels : [];
   const m = safeMapels.map(v => v.id);
 
-  if (id) {
-    if (!name || !email || !safeMapels.length) {
-      return { error: 'Data yang dikirim tidak lengkap', status: 406 };
-    }
-    const data = { name, email };
-    if (password) data.password = password;
-    await repo.updateByIdAndSekolah(id, sekolahId, data);
+  const tr = await db.transaction();
+  try {
+    if (id) {
+      if (!name || !email || !safeMapels.length) {
+        await tr.rollback();
+        return { error: 'Data yang dikirim tidak lengkap', status: 406 };
+      }
+      const data = { name, email };
+      if (password) data.password = password;
+      await repo.updateByIdAndSekolah(id, sekolahId, data, { transaction: tr });
 
-    const penilai = await repo.findPenilaiRawByIdAndSekolah(id, sekolahId);
-    if (!penilai) {
-      return { error: 'Data tidak ditemukan', status: 404 };
+      const penilai = await repo.findPenilaiRawByIdAndSekolah(id, sekolahId, { transaction: tr });
+      if (!penilai) {
+        await tr.rollback();
+        return { error: 'Data tidak ditemukan', status: 404 };
+      }
+      await repo.setMapels(penilai, m, { transaction: tr });
+    } else {
+      if (!name || !email || !password || !safeMapels.length) {
+        await tr.rollback();
+        return { error: 'Data yang dikirim tidak lengkap', status: 406 };
+      }
+      const penilai = await repo.createPenilai({
+        name, email, password, role: 'PENILAI', sekolahId
+      }, { transaction: tr });
+      await repo.addMapels(penilai, m, { transaction: tr });
     }
-    await penilai.setMapels(m);
-  } else {
-    if (!name || !email || !password || !safeMapels.length) {
-      return { error: 'Data yang dikirim tidak lengkap', status: 406 };
-    }
-    const penilai = await repo.createPenilai({
-      name, email, password, role: 'PENILAI', sekolahId
-    });
-    await penilai.addMapels(m);
+    await tr.commit();
+    return { message: 'Data berhasil disimpan', status: 201 };
+  } catch (error) {
+    await tr.rollback();
+    throw error;
   }
-
-  return { message: 'Data berhasil disimpan', status: 201 };
 }
 
 async function remove(id, sekolahId) {

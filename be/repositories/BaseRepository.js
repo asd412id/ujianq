@@ -27,10 +27,16 @@ class BaseRepository {
   }
 
   async update(data, options = {}) {
+    if (!options.where || Object.keys(options.where).length === 0) {
+      throw new Error('BaseRepository.update requires a WHERE clause');
+    }
     return this.model.update(data, options);
   }
 
   async destroy(options = {}) {
+    if (!options.where || Object.keys(options.where).length === 0) {
+      throw new Error('BaseRepository.destroy requires a WHERE clause');
+    }
     return this.model.destroy(options);
   }
 

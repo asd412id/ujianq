@@ -47,8 +47,8 @@ class JadwalKategoriRepository extends BaseRepository {
     });
   }
 
-  async findByIdAndSekolah(id, sekolahId) {
-    return this.findOne({ where: { id, sekolahId } });
+  async findByIdAndSekolah(id, sekolahId, options = {}) {
+    return this.findOne({ where: { id, sekolahId }, ...options });
   }
 
   async updateByIdAndSekolah(id, sekolahId, data, options = {}) {
@@ -61,6 +61,14 @@ class JadwalKategoriRepository extends BaseRepository {
 
   async destroyByIdAndSekolah(id, sekolahId) {
     return this.destroy({ where: { id, sekolahId } });
+  }
+
+  async setSoalKategories(instance, ids, options = {}) {
+    return instance.setSoal_kategories(ids, options);
+  }
+
+  async addSoalKategories(instance, ids, options = {}) {
+    return instance.addSoal_kategories(ids, options);
   }
 }
 

@@ -25,6 +25,7 @@ jest.mock('../../repositories/UjianRepository', () => {
     closePesertaLogin: jest.fn(),
     stopPesertaLogin: jest.fn(),
     findSelesaiPaginated: jest.fn(),
+    updatePesertaTest: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -184,7 +185,7 @@ describe('UjianService.saveJawaban', () => {
       login: null,
       autoClose: true
     });
-    expect(repo.closePesertaLogin).toHaveBeenCalledWith('l1');
+    expect(repo.closePesertaLogin).toHaveBeenCalledWith('l1', 'p1');
     expect(result).toEqual({ message: 'Data disimpan, ujian ditutup otomatis (waktu habis)', status: 202 });
   });
 
@@ -227,7 +228,6 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -237,8 +237,8 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 10, jawaban: { corrects: { a: true, b: false } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 10, jawaban: { corrects: { a: true, b: false } } },
       expect.any(Object)
     );
     expect(mockCommit).toHaveBeenCalled();
@@ -256,7 +256,6 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -266,8 +265,8 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 0, jawaban: { corrects: { a: false, b: true } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: { corrects: { a: false, b: true } } },
       expect.any(Object)
     );
   });
@@ -286,7 +285,6 @@ describe('UjianService._saveJawabanProc (IS scoring)', () => {
       relations: [],
       answer: 'Jakarta',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -297,8 +295,8 @@ describe('UjianService._saveJawabanProc (IS scoring)', () => {
     );
 
     // stringSimilarity returns 0.8 => 0.8 * 10 = 8.0
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 8, jawaban: { answer: 'jakarta' } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 8, jawaban: { answer: 'jakarta' } },
       expect.any(Object)
     );
   });
@@ -317,7 +315,6 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
 
@@ -328,7 +325,7 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
     );
 
     // Answer was after exam end + tolerance, should be skipped
-    expect(mockTest.update).not.toHaveBeenCalled();
+    expect(repo.updatePesertaTest).not.toHaveBeenCalled();
   });
 
   test('accepts answer within clock skew tolerance', async () => {
@@ -343,7 +340,6 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -355,7 +351,7 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
       'l1', 'p1', examEndMs
     );
 
-    expect(mockTest.update).toHaveBeenCalled();
+    expect(repo.updatePesertaTest).toHaveBeenCalled();
   });
 });
 
@@ -445,7 +441,6 @@ describe('UjianService._saveJawabanProc (BS scoring)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -455,8 +450,8 @@ describe('UjianService._saveJawabanProc (BS scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 10, jawaban: { corrects: { a: true, b: false } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 10, jawaban: { corrects: { a: true, b: false } } },
       expect.any(Object)
     );
   });
@@ -475,7 +470,6 @@ describe('UjianService._saveJawabanProc (JD scoring)', () => {
       relations: [{ key: 'r1' }, { key: 'r2' }],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -485,8 +479,8 @@ describe('UjianService._saveJawabanProc (JD scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 10, jawaban: { corrects: { a: 'r1', b: 'r2' } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 10, jawaban: { corrects: { a: 'r1', b: 'r2' } } },
       expect.any(Object)
     );
   });
@@ -505,7 +499,6 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
       relations: [],
       answer: '',
       bobot: 10,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -516,8 +509,8 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 0, jawaban: { corrects: { a: true, b: true, c: true } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: { corrects: { a: true, b: true, c: true } } },
       expect.any(Object)
     );
   });
@@ -534,7 +527,6 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
       relations: [],
       answer: '',
       bobot: 9,
-      update: jest.fn()
     };
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
@@ -544,8 +536,8 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
       'l1', 'p1', 0
     );
 
-    expect(mockTest.update).toHaveBeenCalledWith(
-      { nilai: 9, jawaban: { corrects: { a: true, b: true, c: false } } },
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 9, jawaban: { corrects: { a: true, b: true, c: false } } },
       expect.any(Object)
     );
   });

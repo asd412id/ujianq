@@ -24,10 +24,22 @@ jest.mock('../../repositories/PesertaRepository', () => {
 jest.mock('../../models/PesertaModel.js', () => ({}));
 jest.mock('../../models/SekolahModel.js', () => ({}));
 
+const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
+
 const PesertaRepository = require('../../repositories/PesertaRepository');
 const repo = new PesertaRepository();
+repo.model = {
+  sequelize: {
+    transaction: jest.fn().mockResolvedValue(mockTransaction),
+  },
+};
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockTransaction.commit.mockReset();
+  mockTransaction.rollback.mockReset();
+  repo.model.sequelize.transaction.mockResolvedValue(mockTransaction);
+});
 
 describe('PesertaService.list', () => {
   test('returns paginated pesertas', async () => {
@@ -208,7 +220,7 @@ describe('PesertaService.importExcel', () => {
   });
 
   test('imports new pesertas', async () => {
-    repo.findByUsernameExact.mockResolvedValue(null);
+    repo.findByUsernameInSekolah.mockResolvedValue(null);
     repo.createForSekolah.mockResolvedValue({ id: 'new' });
 
     const data = [
@@ -220,7 +232,7 @@ describe('PesertaService.importExcel', () => {
   });
 
   test('updates existing pesertas in same sekolah', async () => {
-    repo.findByUsernameExact.mockResolvedValue({ id: 'existing', sekolahId: 's1' });
+    repo.findByUsernameInSekolah.mockResolvedValue({ id: 'existing', sekolahId: 's1' });
     repo.updateById.mockResolvedValue([1]);
 
     const data = [
@@ -231,15 +243,15 @@ describe('PesertaService.importExcel', () => {
     expect(result).toEqual({ message: '1 data berhasil diimpor', status: 201 });
   });
 
-  test('skips peserta from different sekolah', async () => {
-    repo.findByUsernameExact.mockResolvedValue({ id: 'existing', sekolahId: 's2' });
+  test('creates new peserta when username not found in sekolah', async () => {
+    repo.findByUsernameInSekolah.mockResolvedValue(null);
+    repo.createForSekolah.mockResolvedValue({});
 
     const data = [
       { username: 'user1', name: 'Student', jk: 'L', password: 'pass1', ruang: 'A1' }
     ];
     const result = await PesertaService.importExcel(data, 's1');
-    expect(repo.updateById).not.toHaveBeenCalled();
-    expect(repo.createForSekolah).not.toHaveBeenCalled();
+    expect(repo.createForSekolah).toHaveBeenCalled();
     expect(result).toEqual({ message: '1 data berhasil diimpor', status: 201 });
   });
 
@@ -277,24 +289,20 @@ describe('PesertaService.getPesertasByRuang', () => {
 
 describe('PesertaService.resetLogin', () => {
   test('returns error when peserta not found', async () => {
-    repo.resetTokenById.mockResolvedValue(null);
+    repo.findByIdAndSekolah.mockResolvedValue(null);
 
     const result = await PesertaService.resetLogin('xxx', 's1');
     expect(result).toEqual({ error: 'Data peserta tidak ditemukan', status: 404 });
   });
 
-  test('returns error when sekolahId does not match', async () => {
-    repo.resetTokenById.mockResolvedValue({ id: '1', name: 'Student', sekolahId: 's2', update: jest.fn() });
-
-    const result = await PesertaService.resetLogin('1', 's1');
-    expect(result).toEqual({ error: 'Anda tidak memiliki akses', status: 406 });
-  });
-
   test('resets login successfully', async () => {
-    const peserta = { id: '1', name: 'Student A', sekolahId: 's1', update: jest.fn() };
+    const peserta = { id: '1', name: 'Student A', sekolahId: 's1' };
+    repo.findByIdAndSekolah.mockResolvedValue(peserta);
     repo.resetTokenById.mockResolvedValue(peserta);
 
     const result = await PesertaService.resetLogin('1', 's1');
+    expect(repo.findByIdAndSekolah).toHaveBeenCalledWith('1', 's1');
+    expect(repo.resetTokenById).toHaveBeenCalledWith('1');
     expect(result).toEqual({ message: 'Data login Student A berhasil direset', status: 202 });
   });
 });

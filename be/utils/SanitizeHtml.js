@@ -1,7 +1,4 @@
-let sanitizeHtml = null;
-try {
-  sanitizeHtml = require('sanitize-html');
-} catch (e) { sanitizeHtml = null; }
+const sanitizeHtml = require('sanitize-html');
 
 const getAllowedTags = () => {
   return [
@@ -23,12 +20,15 @@ const getSanitizeOptions = () => {
   return {
     allowedTags: getAllowedTags(),
     allowedAttributes: {
-      '*': ['class', 'style'],
+      '*': ['class'],
       a: ['href', 'name', 'target', 'rel'],
       img: ['src', 'alt', 'title', 'width', 'height'],
       table: ['class', 'style', 'border', 'cellpadding', 'cellspacing'],
       td: ['class', 'style', 'colspan', 'rowspan'],
-      th: ['class', 'style', 'colspan', 'rowspan']
+      th: ['class', 'style', 'colspan', 'rowspan'],
+      span: ['class', 'style'],
+      div: ['class', 'style'],
+      p: ['class', 'style']
     },
     allowedSchemes: ['http', 'https', 'mailto', 'tel'],
     allowedSchemesByTag: {

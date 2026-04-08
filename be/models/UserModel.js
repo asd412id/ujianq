@@ -2,14 +2,9 @@ const bcryptjs = require('bcryptjs');
 const { Sequelize } = require('sequelize');
 const db = require('../configs/Database.js');
 const Sekolah = require('./SekolahModel.js');
-const dotenv = require('dotenv');
 const Jadwal = require('./JadwalModel.js');
 const Mapel = require('./MapelModel.js');
 const Soal = require('./SoalModel.js');
-
-dotenv.config();
-
-const { hashSync } = bcryptjs;
 
 const { DataTypes } = Sequelize;
 
@@ -31,10 +26,7 @@ const User = db.define('users', {
   },
   password: {
     type: DataTypes.STRING,
-    allowNull: false,
-    set(value) {
-      this.setDataValue('password', hashSync(value, 10));
-    }
+    allowNull: false
   },
   role: {
     type: DataTypes.STRING,
@@ -64,10 +56,21 @@ const User = db.define('users', {
   collate: 'utf8mb4_unicode_ci'
 });
 
+const hashPasswordIfChanged = async (instance) => {
+  if (instance.changed('password')) {
+    const raw = instance.getDataValue('password');
+    if (raw && !raw.startsWith('$2a$') && !raw.startsWith('$2b$')) {
+      instance.setDataValue('password', await bcryptjs.hash(raw, 10));
+    }
+  }
+};
+User.beforeCreate(hashPasswordIfChanged);
+User.beforeUpdate(hashPasswordIfChanged);
+
 Sekolah.hasMany(User, {
   onDelete: 'CASCADE'
 });
-User.hasMany(Soal);
+User.hasMany(Soal, { onDelete: 'SET NULL', foreignKey: { allowNull: true } });
 Soal.belongsTo(User);
 User.belongsToMany(Mapel, { through: 'user_mapel', timestamps: false });
 Mapel.belongsToMany(User, { through: 'user_mapel', timestamps: false });

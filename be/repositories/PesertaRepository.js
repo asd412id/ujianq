@@ -84,7 +84,7 @@ class PesertaRepository extends BaseRepository {
 
   async findByRuangAndSekolah(ruang, sekolahId) {
     return this.findAll({
-      attributes: { exclude: ['password'] },
+      attributes: { exclude: ['password', 'password_plain'] },
       where: {
         ruang: { [Op.eq]: ruang },
         sekolahId

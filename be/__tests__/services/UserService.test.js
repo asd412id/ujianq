@@ -10,6 +10,8 @@ jest.mock('../../repositories/UserRepository', () => {
     updateById: jest.fn(),
     findByPkWithSekolah: jest.fn(),
     findAllUsers: jest.fn(),
+    updateInstance: jest.fn(),
+    findAllUsersExcludingSuperadmin: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -37,7 +39,14 @@ const bcryptjs = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { clearAuthCookie } = require('../../utils/AuthHelpers');
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.JWT_SECRET = 'test-secret-for-unit-tests';
+});
+
+afterEach(() => {
+  delete process.env.JWT_SECRET;
+});
 
 describe('UserService.register', () => {
   test('returns error when data is incomplete', async () => {
@@ -95,7 +104,7 @@ describe('UserService.login', () => {
   });
 
   test('peserta login success (username)', async () => {
-    const datauser = { id: 'p1', password: 'hashed', token: null, update: jest.fn() };
+    const datauser = { id: 'p1', password: 'hashed', token: null };
     repo.findPesertaByUsername.mockResolvedValue(datauser);
     bcryptjs.compareSync.mockReturnValue(true);
 
@@ -104,7 +113,7 @@ describe('UserService.login', () => {
     });
 
     expect(repo.findPesertaByUsername).toHaveBeenCalledWith('student1');
-    expect(datauser.update).toHaveBeenCalledWith({ token: 'mock-random-token' });
+    expect(repo.updateInstance).toHaveBeenCalledWith(datauser, { token: 'mock-random-token' });
     expect(result.token).toBe('mock-jwt-token');
   });
 
@@ -130,7 +139,7 @@ describe('UserService.login', () => {
   });
 
   test('returns error when peserta already logged in elsewhere', async () => {
-    const datauser = { id: 'p1', password: 'hashed', token: 'existing-token', update: jest.fn() };
+    const datauser = { id: 'p1', password: 'hashed', token: 'existing-token' };
     repo.findPesertaByUsername.mockResolvedValue(datauser);
     bcryptjs.compareSync.mockReturnValue(true);
 
@@ -138,34 +147,34 @@ describe('UserService.login', () => {
       username: 'student1', password: '123', cookies: { _token: 'old-token' }, res: mockRes
     });
 
-    expect(clearAuthCookie).toHaveBeenCalledWith(mockRes);
+    expect(clearAuthCookie).toHaveBeenCalledWith(mockRes, null);
     expect(result).toEqual({ error: 'Anda sudah login di tempat lain', status: 401 });
   });
 });
 
 describe('UserService.logout', () => {
   test('clears token and cookie', async () => {
-    const user = { token: 'some-token', update: jest.fn() };
+    const user = { token: 'some-token' };
     const mockRes = {};
 
     const result = await UserService.logout({
       user, cookies: { _token: 'cookie-token' }, res: mockRes
     });
 
-    expect(user.update).toHaveBeenCalledWith({ token: null });
+    expect(repo.updateInstance).toHaveBeenCalledWith(user, { token: null });
     expect(clearAuthCookie).toHaveBeenCalledWith(mockRes);
     expect(result).toEqual({ data: null, token: null });
   });
 
   test('skips token clear when user has no token', async () => {
-    const user = { token: null, update: jest.fn() };
+    const user = { token: null };
     const mockRes = {};
 
     const result = await UserService.logout({
       user, cookies: {}, res: mockRes
     });
 
-    expect(user.update).not.toHaveBeenCalled();
+    expect(repo.updateInstance).not.toHaveBeenCalled();
     expect(clearAuthCookie).not.toHaveBeenCalled();
     expect(result).toEqual({ data: null, token: null });
   });
@@ -245,24 +254,21 @@ describe('UserService.updateAccount', () => {
 describe('UserService.getUsers', () => {
   test('SUPERADMIN gets all users', async () => {
     const users = [{ id: 'u1' }, { id: 'u2' }];
-    repo.findAllUsers.mockResolvedValue(users);
+    repo.findAllUsersExcludingSuperadmin.mockResolvedValue(users);
 
     const result = await UserService.getUsers({ user: { role: 'SUPERADMIN', sekolahId: 's1' } });
 
-    expect(repo.findAllUsers).toHaveBeenCalled();
-    const callArgs = repo.findAllUsers.mock.calls[0][0];
-    expect(callArgs.sekolahId).toBeUndefined();
+    expect(repo.findAllUsersExcludingSuperadmin).toHaveBeenCalledWith('s1', true);
     expect(result).toEqual(users);
   });
 
   test('OPERATOR gets only own sekolah users', async () => {
     const users = [{ id: 'u1' }];
-    repo.findAllUsers.mockResolvedValue(users);
+    repo.findAllUsersExcludingSuperadmin.mockResolvedValue(users);
 
     const result = await UserService.getUsers({ user: { role: 'OPERATOR', sekolahId: 's1' } });
 
-    const callArgs = repo.findAllUsers.mock.calls[0][0];
-    expect(callArgs.sekolahId).toBe('s1');
+    expect(repo.findAllUsersExcludingSuperadmin).toHaveBeenCalledWith('s1', false);
     expect(result).toEqual(users);
   });
 });

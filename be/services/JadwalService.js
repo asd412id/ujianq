@@ -20,8 +20,8 @@ async function list({ jadwalKategoryId, page, size, search, user }) {
   return repo.findAllPaginatedPenilai({ jadwalKategoryId, search, page, size, userId: user.id });
 }
 
-async function findOne(id, jadwalKategoryId) {
-  return repo.findByIdAndKategori(id, jadwalKategoryId);
+async function findOne(id, jadwalKategoryId, sekolahId) {
+  return repo.findByIdAndKategori(id, jadwalKategoryId, { sekolahId });
 }
 
 async function save({ id, name, desc, start, end, duration, soal_count, shuffle, show_score, strict_page, active, soals, ruangs, penilais, jadwalKategoryId, user }) {
@@ -29,17 +29,32 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
     return { error: 'Data yang dikirim tidak lengkap', status: 406 };
   }
 
-  const s = soals.map(v => v.id);
-  const r = ruangs.map(v => v.text);
-  const u = penilais.map(v => v.id);
+  const parsedDuration = parseInt(duration, 10);
+  const parsedSoalCount = parseInt(soal_count, 10);
+  if (!Number.isFinite(parsedDuration) || parsedDuration < 1) {
+    return { error: 'Durasi harus minimal 1 menit', status: 406 };
+  }
+  if (!Number.isFinite(parsedSoalCount) || parsedSoalCount < 1) {
+    return { error: 'Jumlah soal harus minimal 1', status: 406 };
+  }
+
   const strt = new Date(start);
   const ed = new Date(end);
+  if (isNaN(strt.getTime()) || isNaN(ed.getTime())) {
+    return { error: 'Format tanggal tidak valid', status: 406 };
+  }
+  if (ed <= strt) {
+    return { error: 'Tanggal selesai harus setelah tanggal mulai', status: 406 };
+  }
 
-  const sCount = await repo.countSoalItems(s);
+  const s = soals.map(v => v.id);
+  const r = ruangs.map(v => v.text);
+  const u = Array.isArray(penilais) ? penilais.map(v => v.id) : [];
 
   const tr = await db.transaction();
   try {
-    const pesertas = await repo.findPesertasByRuangs(r, user.sekolahId);
+    const sCount = await repo.countSoalItems(s, { transaction: tr });
+    const pesertas = await repo.findPesertasByRuangs(r, user.sekolahId, { transaction: tr });
 
     if (id) {
       await repo.updateByIdAndKategori(id, jadwalKategoryId, {
@@ -47,41 +62,41 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         desc,
         start: strt,
         end: ed,
-        duration,
-        soal_count: (soal_count <= sCount ? soal_count : sCount),
+        duration: parsedDuration,
+        soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
         shuffle,
         show_score,
         strict_page,
         active
       }, { transaction: tr });
 
-      const jadwal = await repo.findByIdAndKategori(id, jadwalKategoryId);
+      const jadwal = await repo.findByIdAndKategori(id, jadwalKategoryId, { transaction: tr });
       if (!jadwal) {
         await tr.rollback();
         return { error: 'Data tidak ditemukan', status: 404 };
       }
-      await jadwal.setSoals(s, { transaction: tr });
-      await jadwal.setPesertas(pesertas, { transaction: tr });
+      await repo.setJadwalSoals(jadwal, s, { transaction: tr });
+      await repo.setJadwalPesertas(jadwal, pesertas, { transaction: tr });
       if (user.role === 'OPERATOR' || user.role === 'SUPERADMIN') {
-        await jadwal.setUsers(u, { transaction: tr });
+        await repo.setJadwalUsers(jadwal, u, { transaction: tr });
       }
     } else {
-      const jadwal = await Jadwal.create({
+      const jadwal = await repo.createJadwal({
         name,
         desc,
         start: strt,
         end: ed,
-        duration,
-        soal_count: (soal_count <= sCount ? soal_count : sCount),
+        duration: parsedDuration,
+        soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
         shuffle,
         show_score,
         strict_page,
         active,
         jadwalKategoryId,
       }, { transaction: tr });
-      await jadwal.addPesertas(pesertas, { transaction: tr });
-      await jadwal.addSoals(s, { transaction: tr });
-      await jadwal.addUsers(u, { transaction: tr });
+      await repo.addJadwalPesertas(jadwal, pesertas, { transaction: tr });
+      await repo.addJadwalSoals(jadwal, s, { transaction: tr });
+      await repo.addJadwalUsers(jadwal, u, { transaction: tr });
     }
     await tr.commit();
     return { message: 'Data berhasil disimpan', status: 201 };
@@ -91,8 +106,8 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
   }
 }
 
-async function remove(id, jadwalKategoryId) {
-  await repo.destroyByIdAndKategori(id, jadwalKategoryId);
+async function remove(id, jadwalKategoryId, sekolahId) {
+  await repo.destroyByIdAndKategori(id, jadwalKategoryId, { sekolahId });
   return { message: 'Data berhasil dihapus', status: 202 };
 }
 
@@ -100,12 +115,12 @@ async function getRuangs(jadwalId, sekolahId) {
   return repo.findRuangsByJadwal(jadwalId, sekolahId);
 }
 
-async function getRuangsSearch(jadwalId, search) {
-  return repo.findPesertasWithSearch({ jadwalId, search });
+async function getRuangsSearch(jadwalId, search, sekolahId) {
+  return repo.findPesertasWithSearch({ jadwalId, search, sekolahId });
 }
 
-async function monitor(jadwalId, ruang, search) {
-  return repo.findMonitorPesertas({ jadwalId, ruang, search });
+async function monitor(jadwalId, ruang, search, sekolahId) {
+  return repo.findMonitorPesertas({ jadwalId, ruang, search, sekolahId });
 }
 
 async function stopUjian(loginId, jadwalId, sekolahId) {
@@ -113,7 +128,7 @@ async function stopUjian(loginId, jadwalId, sekolahId) {
   if (!login) {
     return { error: 'Data tidak ditemukan', status: 404 };
   }
-  await login.update({ end: new Date() });
+  await repo.updateLoginEnd(login);
   return { message: 'Ujian berhasil dihentikan', status: 202 };
 }
 
@@ -122,7 +137,7 @@ async function resetUjian(loginId, jadwalId, sekolahId) {
   if (!login) {
     return { error: 'Data tidak ditemukan', status: 404 };
   }
-  await login.destroy();
+  await repo.destroyLogin(login);
   return { message: 'Ujian berhasil direset', status: 202 };
 }
 

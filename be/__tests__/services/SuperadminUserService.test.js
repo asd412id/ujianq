@@ -11,6 +11,8 @@ jest.mock('../../repositories/SuperadminUserRepository', () => {
     createUser: jest.fn(),
     findByPkWithSekolah: jest.fn(),
     findByPk: jest.fn(),
+    destroyInstance: jest.fn(),
+    updateInstance: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -143,12 +145,13 @@ describe('SuperadminUserService.deleteUser', () => {
   });
 
   test('deletes user successfully', async () => {
-    const mockUser = { id: '1', role: 'OPERATOR', destroy: jest.fn() };
+    const mockUser = { id: '1', role: 'OPERATOR' };
     repo.findByPk.mockResolvedValue(mockUser);
+    repo.destroyInstance.mockResolvedValue();
 
     const result = await SuperadminUserService.deleteUser('1');
-    expect(mockUser.destroy).toHaveBeenCalled();
-    expect(result).toEqual({ message: 'Data berhasil dihapus', status: 201 });
+    expect(repo.destroyInstance).toHaveBeenCalledWith(mockUser);
+    expect(result).toEqual({ message: 'Data berhasil dihapus', status: 200 });
   });
 });
 
@@ -196,7 +199,7 @@ describe('SuperadminUserService.updateUser', () => {
   });
 
   test('returns error when email is taken by another user', async () => {
-    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR', update: jest.fn() });
+    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR' });
     repo.findByEmailExcluding.mockResolvedValue({ id: '2' });
 
     const result = await SuperadminUserService.updateUser(validPayload);
@@ -204,7 +207,7 @@ describe('SuperadminUserService.updateUser', () => {
   });
 
   test('returns error when password mismatch on update', async () => {
-    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR', update: jest.fn() });
+    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR' });
     repo.findByEmailExcluding.mockResolvedValue(null);
     repo.findSekolahById.mockResolvedValue({ id: 's1' });
 
@@ -217,7 +220,7 @@ describe('SuperadminUserService.updateUser', () => {
   });
 
   test('returns error when sekolah not found', async () => {
-    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR', update: jest.fn() });
+    repo.findByPk.mockResolvedValue({ id: '1', role: 'OPERATOR' });
     repo.findByEmailExcluding.mockResolvedValue(null);
     repo.findSekolahById.mockResolvedValue(null);
 
@@ -226,15 +229,16 @@ describe('SuperadminUserService.updateUser', () => {
   });
 
   test('updates user successfully without password change', async () => {
-    const mockUser = { id: '1', role: 'OPERATOR', update: jest.fn() };
+    const mockUser = { id: '1', role: 'OPERATOR' };
     repo.findByPk.mockResolvedValue(mockUser);
     repo.findByEmailExcluding.mockResolvedValue(null);
     repo.findSekolahById.mockResolvedValue({ id: 's1' });
+    repo.updateInstance.mockResolvedValue();
     const updatedUser = { id: '1', name: 'John Updated' };
     repo.findByPkWithSekolah.mockResolvedValue(updatedUser);
 
     const result = await SuperadminUserService.updateUser(validPayload);
-    expect(mockUser.update).toHaveBeenCalledWith({
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockUser, {
       name: 'John Updated',
       email: 'john@test.com',
       role: 'OPERATOR',
@@ -248,10 +252,11 @@ describe('SuperadminUserService.updateUser', () => {
   });
 
   test('updates user with password change', async () => {
-    const mockUser = { id: '1', role: 'OPERATOR', update: jest.fn() };
+    const mockUser = { id: '1', role: 'OPERATOR' };
     repo.findByPk.mockResolvedValue(mockUser);
     repo.findByEmailExcluding.mockResolvedValue(null);
     repo.findSekolahById.mockResolvedValue({ id: 's1' });
+    repo.updateInstance.mockResolvedValue();
     repo.findByPkWithSekolah.mockResolvedValue({ id: '1' });
 
     const result = await SuperadminUserService.updateUser({
@@ -259,7 +264,7 @@ describe('SuperadminUserService.updateUser', () => {
       password: 'newpass',
       confirm_password: 'newpass'
     });
-    expect(mockUser.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockUser, expect.objectContaining({
       password: 'newpass'
     }));
     expect(result.status).toBe(201);

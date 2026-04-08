@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Alert, Button, Label, TextInput } from 'flowbite-react'
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import logo from '../assets/logo512.png'
 import { AiOutlineLogin } from 'react-icons/ai'
 import { useRecoilState } from 'recoil';
@@ -15,7 +15,10 @@ export default function Login() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  document.title = 'Selamat Datang - ' + (process.env.REACT_APP_APPNAME || 'UjianQ');
+
+  useEffect(() => {
+    document.title = 'Selamat Datang - ' + (process.env.REACT_APP_APPNAME || 'UjianQ');
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;

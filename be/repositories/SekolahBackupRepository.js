@@ -97,35 +97,43 @@ class SekolahBackupRepository extends BaseRepository {
 
   async fetchUserMapel(uids, mids) {
     if (!uids.length || !mids.length) return [];
-    return this.rawSelect('SELECT * FROM user_mapel WHERE userId IN (:uids) OR mapelId IN (:mids)', { uids, mids });
+    return this.rawSelect('SELECT * FROM user_mapel WHERE userId IN (:uids) AND mapelId IN (:mids)', { uids, mids });
   }
 
   async fetchUserJadwal(uids, jids) {
     if (!uids.length || !jids.length) return [];
-    return this.rawSelect('SELECT * FROM user_jadwal WHERE userId IN (:uids) OR jadwalId IN (:jids)', { uids, jids });
+    return this.rawSelect('SELECT * FROM user_jadwal WHERE userId IN (:uids) AND jadwalId IN (:jids)', { uids, jids });
   }
 
   async fetchJadwalKategoriSoalKategori(jkids, skids) {
     if (!jkids.length || !skids.length) return [];
     return this.rawSelect(
-      'SELECT * FROM jadwalkategori_soalkategori WHERE jadwalKategoryId IN (:jkids) OR soalKategoryId IN (:skids)',
+      'SELECT * FROM jadwalkategori_soalkategori WHERE jadwalKategoryId IN (:jkids) AND soalKategoryId IN (:skids)',
       { jkids, skids }
     );
   }
 
   async fetchJadwalSoal(jids, sids) {
     if (!jids.length || !sids.length) return [];
-    return this.rawSelect('SELECT * FROM jadwal_soal WHERE jadwalId IN (:jids) OR soalId IN (:sids)', { jids, sids });
+    return this.rawSelect('SELECT * FROM jadwal_soal WHERE jadwalId IN (:jids) AND soalId IN (:sids)', { jids, sids });
   }
 
   async fetchJadwalPeserta(jids, pids) {
     if (!jids.length || !pids.length) return [];
-    return this.rawSelect('SELECT * FROM jadwal_peserta WHERE jadwalId IN (:jids) OR pesertaId IN (:pids)', { jids, pids });
+    return this.rawSelect('SELECT * FROM jadwal_peserta WHERE jadwalId IN (:jids) AND pesertaId IN (:pids)', { jids, pids });
   }
 
   /* ───── restore: conflict checks ───── */
 
   async fetchExistingIds(table, ids, transaction) {
+    const ALLOWED_TABLES = [
+      'users', 'mapels', 'pesertas', 'soal_kategories', 'soals', 'soal_items',
+      'jadwal_kategories', 'jadwals', 'peserta_logins', 'peserta_tests',
+      'user_mapel', 'user_jadwal', 'jadwalkategori_soalkategori', 'jadwal_soal', 'jadwal_peserta'
+    ];
+    if (!ALLOWED_TABLES.includes(table)) {
+      throw new Error(`Invalid table name: ${table}`);
+    }
     if (!ids.length) return [];
     return this.rawSelect(`SELECT id FROM ${table} WHERE id IN (:ids)`, { ids }, transaction);
   }

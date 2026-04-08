@@ -7,6 +7,7 @@ import { MdLibraryBooks, MdSchedule, MdStorage } from 'react-icons/md'
 import { useRecoilValue } from 'recoil'
 import Auth from '../layouts/Auth'
 import { userDataAtom } from '../recoil/atom/userAtom'
+import { formatBytes } from '../utils/Helpers'
 
 const accentMap = {
   emerald: {
@@ -89,15 +90,6 @@ export default function Dashboard() {
     totalStorageUsedBytes: 0,
     totalMaxStorageBytes: 0
   });
-
-  const formatBytes = (bytes) => {
-    const b = Number(bytes) || 0;
-    if (b <= 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
-    const val = b / Math.pow(1024, i);
-    return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
-  };
 
   const splitBytes = (value) => {
     const raw = String(value ?? '').trim();

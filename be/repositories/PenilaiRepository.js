@@ -74,25 +74,35 @@ class PenilaiRepository extends BaseRepository {
     });
   }
 
-  async updateByIdAndSekolah(id, sekolahId, data) {
+  async updateByIdAndSekolah(id, sekolahId, data, options = {}) {
     return this.model.update(data, {
       where: { id, sekolahId },
-      individualHooks: true
+      individualHooks: true,
+      ...options
     });
   }
 
-  async findPenilaiRawByIdAndSekolah(id, sekolahId) {
+  async findPenilaiRawByIdAndSekolah(id, sekolahId, options) {
     return this.findOne({
-      where: { id, sekolahId, role: 'PENILAI' }
+      where: { id, sekolahId, role: 'PENILAI' },
+      ...(options?.transaction ? { transaction: options.transaction } : {})
     });
   }
 
-  async createPenilai(data) {
-    return this.create(data);
+  async createPenilai(data, options = {}) {
+    return this.create(data, options);
   }
 
   async destroyByIdAndSekolah(id, sekolahId) {
     return this.destroy({ where: { id, sekolahId } });
+  }
+
+  async setMapels(penilai, mapelIds, options = {}) {
+    return penilai.setMapels(mapelIds, options);
+  }
+
+  async addMapels(penilai, mapelIds, options = {}) {
+    return penilai.addMapels(mapelIds, options);
   }
 }
 

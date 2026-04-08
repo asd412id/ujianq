@@ -3,7 +3,6 @@ const stripTags = require('striptags');
 const stringSimilarity = require('string-similarity');
 const { shuffle, shuffleSeeded } = require('../utils/Helpers');
 const { sanitizePlainText } = require('../utils/SanitizeHtml');
-const { Op, fn, col } = require('sequelize');
 const UjianRepository = require('../repositories/UjianRepository');
 const Jadwal = require('../models/JadwalModel');
 const Peserta = require('../models/PesertaModel');
@@ -188,7 +187,7 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
       }
 
       const roundedNilai = Number(parseFloat(nilai).toFixed(2));
-      await test.update({ nilai: roundedNilai, jawaban: newJawaban }, { transaction: tr });
+      await repo.updatePesertaTest(test, { nilai: roundedNilai, jawaban: newJawaban }, { transaction: tr });
 
       if (typeof test.num === 'number') {
         if (maxTouchedNum === null || test.num > maxTouchedNum) {
@@ -303,7 +302,7 @@ async function saveJawaban({ data, loginId, pesertaId, login, autoClose }) {
   await saveJawabanProc(data, loginId, pesertaId, examEndMs);
 
   if (autoClose) {
-    await repo.closePesertaLogin(loginId);
+    await repo.closePesertaLogin(loginId, pesertaId);
     return { message: 'Data disimpan, ujian ditutup otomatis (waktu habis)', status: 202 };
   }
   return { message: 'Data berhasil disimpan', status: 202 };
@@ -336,7 +335,7 @@ async function lateSubmitJawaban({ loginId, pesertaId, data }) {
 }
 
 async function getSelesai({ pesertaId, page, size }) {
-  return repo.findSelesaiPaginated({ pesertaId, page, size, db });
+  return repo.findSelesaiPaginated({ pesertaId, page, size });
 }
 
 // Expose for testing
