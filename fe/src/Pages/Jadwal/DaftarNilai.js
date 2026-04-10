@@ -47,7 +47,7 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
     setDatas([]);
     try {
       setError(null);
-      const res = await axios.get(`/nilais/${jadwal?.id}/${ruang}`);
+      const res = await axios.get(`/nilais/${jadwal?.id}/${encodeURIComponent(ruang)}`);
       setDatas(res.data);
     } catch (error) {
       setError(error?.response?.data?.message ?? error?.message);

@@ -1,5 +1,6 @@
 const BaseRepository = require('./BaseRepository');
 const { Op, literal, fn, col } = require('sequelize');
+const { getPagination, getPagingData } = require('../utils/Pagination');
 
 const DIKERJA_SQL = "SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)";
 
@@ -18,7 +19,6 @@ class JadwalRepository extends BaseRepository {
 
   async findAllPaginatedOperator({ jadwalKategoryId, search, page, size }) {
     const safeSearch = String(search || '');
-    const { getPagination, getPagingData } = require('../utils/Pagination');
     const { limit, offset } = getPagination(page, size);
 
     const datas = await this.model.findAndCountAll({
@@ -77,7 +77,6 @@ class JadwalRepository extends BaseRepository {
 
   async findAllPaginatedPenilai({ jadwalKategoryId, search, page, size, userId }) {
     const safeSearch = String(search || '');
-    const { getPagination, getPagingData } = require('../utils/Pagination');
     const { limit, offset } = getPagination(page, size);
 
     const datas = await this.model.findAndCountAll({
@@ -228,6 +227,7 @@ class JadwalRepository extends BaseRepository {
     if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
       where: pesertaWhere,
+      attributes: { exclude: ['password', 'password_plain'] },
       include: [
         {
           model: this.model,
@@ -273,6 +273,7 @@ class JadwalRepository extends BaseRepository {
     if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
       where: pesertaWhere,
+      attributes: { exclude: ['password', 'password_plain'] },
       include: [
         {
           model: this.model,
@@ -306,7 +307,7 @@ class JadwalRepository extends BaseRepository {
     });
   }
 
-  async findPesertaLogin(loginId, jadwalId, sekolahId) {
+  async findPesertaLogin(loginId, jadwalId, sekolahId, options = {}) {
     return this.PesertaLogin.findOne({
       where: {
         id: loginId,
@@ -319,11 +320,12 @@ class JadwalRepository extends BaseRepository {
           attributes: [],
           where: { sekolahId }
         }
-      ]
+      ],
+      ...options
     });
   }
 
-  async findPesertaIdsByJadwal(jadwalId, sekolahId) {
+  async findPesertaIdsByJadwal(jadwalId, sekolahId, options = {}) {
     const rows = await this.Peserta.findAll({
       where: { sekolahId },
       attributes: ['id'],
@@ -336,17 +338,19 @@ class JadwalRepository extends BaseRepository {
           through: { attributes: [] }
         }
       ],
-      raw: true
+      raw: true,
+      ...options
     });
     return rows.map(e => e.id);
   }
 
-  async clearPesertaTokens(pesertaIds, sekolahId) {
+  async clearPesertaTokens(pesertaIds, sekolahId, options = {}) {
     return this.Peserta.update({ token: null }, {
       where: {
         id: { [Op.in]: pesertaIds },
         sekolahId
-      }
+      },
+      ...options
     });
   }
 

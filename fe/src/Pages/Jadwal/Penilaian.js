@@ -58,7 +58,7 @@ export default function Penilaian() {
   const getPesertas = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${ruang}?search=${encodeURIComponent(searchValue)}`);
+      const res = await axios.get(`/jadwals/${jid}/${id}/ruangs/${encodeURIComponent(ruang)}?search=${encodeURIComponent(searchValue)}`);
       setPesertas(res.data);
       setLoading(false);
     } catch (error) {

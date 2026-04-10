@@ -35,11 +35,15 @@ jest.mock('../../models/JadwalModel', () => {
 jest.mock('../../models/PesertaModel', () => ({}));
 jest.mock('../../models/SoalModel', () => ({}));
 jest.mock('../../models/UserModel', () => ({}));
-jest.mock('../../models/JadwalKategoriModel', () => ({}));
+jest.mock('../../models/JadwalKategoriModel', () => ({
+  findOne: jest.fn().mockResolvedValue({ id: 'kat-1', sekolahId: 'sek-1' })
+}));
 jest.mock('../../models/MapelModel', () => ({}));
 jest.mock('../../models/SoalItemModel', () => ({}));
 jest.mock('../../models/PesertaLoginModel', () => ({}));
 jest.mock('../../models/PesertaTestModel', () => ({}));
+
+const JadwalKategori = require('../../models/JadwalKategoriModel');
 
 const mockCommit = jest.fn();
 const mockRollback = jest.fn();
@@ -54,7 +58,10 @@ const JadwalRepository = require('../../repositories/JadwalRepository');
 const repo = new JadwalRepository();
 const Jadwal = require('../../models/JadwalModel');
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  JadwalKategori.findOne.mockResolvedValue({ id: 'kat-1', sekolahId: 's1' });
+});
 
 describe('JadwalService.list', () => {
   test('returns operator paginated data', async () => {
@@ -114,6 +121,7 @@ describe('JadwalService.save', () => {
   });
 
   test('creates new jadwal successfully', async () => {
+    JadwalKategori.findOne.mockResolvedValue({ id: 'jk1', sekolahId: 's1' });
     repo.countSoalItems.mockResolvedValue(10);
     repo.findPesertasByRuangs.mockResolvedValue([{ id: 'p1' }]);
     const mockJadwal = { id: 'j-new' };
@@ -142,6 +150,31 @@ describe('JadwalService.save', () => {
     expect(repo.addJadwalSoals).toHaveBeenCalledWith(mockJadwal, ['s1'], expect.any(Object));
     expect(repo.addJadwalUsers).toHaveBeenCalledWith(mockJadwal, ['u1'], expect.any(Object));
     expect(result).toEqual({ message: 'Data berhasil disimpan', status: 201 });
+  });
+
+  test('rejects new jadwal when kategori not found for sekolah', async () => {
+    JadwalKategori.findOne.mockResolvedValue(null);
+    repo.countSoalItems.mockResolvedValue(10);
+
+    const result = await JadwalService.save({
+      name: 'Test',
+      desc: 'Desc',
+      start: '2026-01-01',
+      end: '2026-01-02',
+      duration: 60,
+      soal_count: 5,
+      shuffle: false,
+      show_score: true,
+      strict_page: false,
+      active: true,
+      soals: [{ id: 's1' }],
+      ruangs: [{ text: 'R1' }],
+      penilais: [{ id: 'u1' }],
+      jadwalKategoryId: 'unknown-kat',
+      user: { sekolahId: 's1', role: 'OPERATOR' }
+    });
+    expect(mockRollback).toHaveBeenCalled();
+    expect(result).toEqual({ error: 'Kategori jadwal tidak ditemukan', status: 404 });
   });
 
   test('updates existing jadwal successfully', async () => {

@@ -59,6 +59,10 @@ class UserRepository extends BaseRepository {
     return instance.update(data);
   }
 
+  async updatePesertaToken(userId, token) {
+    return this.Peserta.update({ token }, { where: { id: userId } });
+  }
+
   async findAllUsersExcludingSuperadmin(sekolahId, isSuperadmin, { limit, offset } = {}) {
     const where = {
       role: { [Op.ne]: 'SUPERADMIN' }

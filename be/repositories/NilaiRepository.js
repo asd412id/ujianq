@@ -27,7 +27,7 @@ class NilaiRepository extends BaseRepository {
           order: [['num', 'asc']],
           include: [{
             model: this.SoalItem,
-            attributes: ['id', 'soalId', 'type', 'num', 'bobot', 'content', 'options', 'corrects']
+            attributes: ['id', 'soalId', 'type', 'num', 'bobot', 'text', 'options', 'corrects']
           }]
         }
       ]
@@ -75,6 +75,7 @@ class NilaiRepository extends BaseRepository {
     where.sekolahId = sekolahId;
     return this.Peserta.findAll({
       where,
+      attributes: { exclude: ['password', 'password_plain'] },
       include: [
         {
           model: this.Jadwal,

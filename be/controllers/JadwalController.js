@@ -70,6 +70,7 @@ exports.getRuangs = async (req, res) => {
     const ruangs = await jadwalService.getRuangs(req.params.id, req.user.sekolahId);
     return res.json(ruangs);
   } catch (error) {
+    console.error('[JadwalController] getRuangs:', error);
     return sendStatus(res, 500, 'Gagal mengambil data');
   }
 };

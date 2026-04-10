@@ -23,6 +23,11 @@ const autoMigrate = async (sequelize) => {
       table: 'jadwals',
       column: 'partial_scoring',
       attributes: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true }
+    },
+    {
+      table: 'pesertas',
+      column: 'password_plain',
+      attributes: { type: DataTypes.TEXT, allowNull: true }
     }
   ];
 

@@ -9,6 +9,7 @@ const Mapel = require('../models/MapelModel');
 const SoalItem = require('../models/SoalItemModel');
 const PesertaLogin = require('../models/PesertaLoginModel');
 const PesertaTest = require('../models/PesertaTestModel');
+const { cacheDel } = require('../utils/RedisCache');
 
 const repo = new JadwalRepository(Jadwal, Peserta, Soal, User, JadwalKategori, Mapel, SoalItem, PesertaLogin, PesertaTest);
 
@@ -85,6 +86,12 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         await repo.setJadwalUsers(jadwal, u, { transaction: tr });
       }
     } else {
+      // Verify jadwalKategoryId belongs to user's sekolah
+      const kategori = await JadwalKategori.findOne({ where: { id: jadwalKategoryId, sekolahId: user.sekolahId }, transaction: tr });
+      if (!kategori) {
+        await tr.rollback();
+        return { error: 'Kategori jadwal tidak ditemukan', status: 404 };
+      }
       const jadwal = await repo.createJadwal({
         name,
         desc,
@@ -168,7 +175,6 @@ async function resetLogin(jadwalId, sekolahId) {
     const pesertaIds = await repo.findPesertaIdsByJadwal(jadwalId, sekolahId, { transaction: tr });
     await repo.clearPesertaTokens(pesertaIds, sekolahId, { transaction: tr });
     // Invalidate auth cache for affected peserta
-    const { cacheDel } = require('../utils/RedisCache');
     await Promise.all(pesertaIds.map(id => cacheDel(`auth:peserta:${id}`)));
     await tr.commit();
     return { message: 'Data login berhasil direset', status: 202 };
