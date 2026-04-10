@@ -12,7 +12,7 @@ const autoMigrate = async (sequelize) => {
     {
       table: 'peserta_logins',
       column: 'total_bobot',
-      attributes: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 0 }
+      attributes: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 1 }
     },
     {
       table: 'peserta_logins',

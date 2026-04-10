@@ -22,7 +22,7 @@ const PesertaTest = db.define('peserta_tests', {
   bobot: {
     type: DataTypes.DOUBLE,
     allowNull: false,
-    defaultValue: 0
+    defaultValue: 1
   },
   nilai: {
     type: DataTypes.DOUBLE,

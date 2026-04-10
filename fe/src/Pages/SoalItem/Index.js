@@ -47,7 +47,7 @@ export default function Index() {
       type: 'PG',
       num: 1,
       text: '',
-      bobot: 0,
+      bobot: 1,
       labels: [],
       options: [],
       relations: [],

@@ -29,7 +29,7 @@ const SoalItem = db.define('soal_items', {
   bobot: {
     type: DataTypes.DOUBLE,
     allowNull: false,
-    defaultValue: 0
+    defaultValue: 1
   },
   options: {
     type: DataTypes.TEXT,
