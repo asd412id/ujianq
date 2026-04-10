@@ -1,4 +1,14 @@
-export const escapeHtml = (str) => {\n  if (!str) return '';\n  return String(str)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n};\n\nexport const sprintf = (format, ...args) => {
+export const escapeHtml = (str) => {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+};
+
+export const sprintf = (format, ...args) => {
   let index = 0;
   return format.replace(/%[a-zA-Z]/g, match => {
     const arg = args[index++];
@@ -60,7 +70,7 @@ export const parseNumber = (number) => {
 
 export const handleDownload = (path, name) => {
   const fileName = name;
-  fetch(path)
+  fetch(path, { credentials: 'include' })
     .then(response => response.blob())
     .then(blob => {
       const blobUrl = window.URL.createObjectURL(new Blob([blob]));
@@ -217,4 +227,12 @@ export const formatBytes = (bytes) => {
   const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
   const val = b / Math.pow(1024, i);
   return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+};
+
+export const splitBytes = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return { num: '-', unit: '' };
+  if (raw === '\u221e') return { num: '\u221e', unit: '' };
+  const parts = raw.split(' ').filter(Boolean);
+  return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
 };

@@ -1,6 +1,7 @@
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY ckeditor5 ./ckeditor5
 RUN npm ci --include=dev
 COPY . .
 ARG REACT_APP_APPNAME=UjianQ
@@ -18,3 +19,5 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 COPY --from=build /app/build /usr/share/nginx/html
+# SPA fallback: route all non-file requests to index.html
+RUN printf 'server {\n  listen 80;\n  root /usr/share/nginx/html;\n  location / {\n    try_files $uri $uri/ /index.html;\n  }\n}\n' > /etc/nginx/conf.d/default.conf

@@ -7,18 +7,25 @@ const Soal = require('../models/SoalModel.js');
 const SoalKategori = require('../models/SoalKategoriModel.js');
 const db = require('../configs/Database.js');
 const { syncSekolahStorageUsedBytes, isWithin } = require('../utils/StorageUsage.js');
+const { cacheGet, cacheSet } = require('../utils/RedisCache');
 
 const repo = new SuperadminSekolahRepository(Sekolah, User, Soal, SoalKategori);
 
 async function getStats() {
+  const cacheKey = 'superadmin:stats';
+  const cached = await cacheGet(cacheKey);
+  if (cached) return { data: cached, status: 200 };
+
   const [sekolahCount, operatorCount, totalStorageUsedBytes, totalMaxStorageBytes] = await Promise.all([
     repo.getSekolahCount(),
     repo.getOperatorCount(),
     repo.getTotalStorageUsedBytes(),
     repo.getTotalMaxStorageBytes()
   ]);
+  const data = { sekolahCount, operatorCount, totalStorageUsedBytes, totalMaxStorageBytes };
+  await cacheSet(cacheKey, data, 60);
   return {
-    data: { sekolahCount, operatorCount, totalStorageUsedBytes, totalMaxStorageBytes },
+    data,
     status: 200
   };
 }
@@ -84,11 +91,14 @@ async function remove(id) {
     const basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
     const assetsBase = basePath ? path.resolve(basePath, 'assets') : null;
 
+    // Collect file paths to delete AFTER commit
+    const filesToDelete = [];
+
     if (basePath && assetsBase && typeof sekolah.opt?.kop === 'string' && sekolah.opt.kop.startsWith('/assets/kop/')) {
       const allowedKopBase = path.resolve(assetsBase, 'kop');
       const fullKop = path.resolve(basePath, '.' + sekolah.opt.kop);
       if (isWithin(allowedKopBase, fullKop) && existsSync(fullKop)) {
-        rmSync(fullKop, { force: true });
+        filesToDelete.push({ path: fullKop, recursive: false });
       }
     }
 
@@ -97,13 +107,23 @@ async function remove(id) {
       for (const s of soals) {
         const dir = path.resolve(assetsBase, String(s.id));
         if (isWithin(assetsBase, dir) && existsSync(dir)) {
-          rmSync(dir, { recursive: true, force: true });
+          filesToDelete.push({ path: dir, recursive: true });
         }
       }
     }
 
     await repo.destroyById(id, tr);
     await tr.commit();
+
+    // Delete files after successful commit
+    for (const f of filesToDelete) {
+      try {
+        rmSync(f.path, { recursive: f.recursive, force: true });
+      } catch (e) {
+        console.error('[SuperadminSekolahService] Failed to delete asset:', f.path, e.message);
+      }
+    }
+
     return { message: 'Data berhasil dihapus', status: 202 };
   } catch (error) {
     await tr.rollback();

@@ -4,8 +4,11 @@ const User = require('../models/UserModel.js');
 const Peserta = require('../models/PesertaModel.js');
 const Sekolah = require('../models/SekolahModel.js');
 const { getCookieOptions, clearAuthCookie } = require('../utils/AuthHelpers');
+const { cacheGet, cacheSet, cacheDel } = require('../utils/RedisCache');
 
 dotenv.config();
+
+const AUTH_CACHE_TTL = 60; // seconds
 
 const extractToken = (req) => {
   const authHeader = req.header('Authorization');
@@ -22,19 +25,57 @@ const auth = async (req, res, next) => {
   const token = extractToken(req);
   if (!token) {
     const url = String(req.originalUrl || '');
-    if (req.method === 'GET' && (url === '/check' || url.endsWith('/check'))) {
+    if (req.method === 'GET' && url === '/api/v1/check') {
       return res.status(200).json(null);
     }
     return accessDenied('Token tidak ada', res);
   } else {
     try {
-      const decode = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      const secret = process.env.JWT_SECRET;
+      if (!secret) {
+        return accessDenied('Server misconfigured', res);
+      }
+      const decode = jwt.verify(token, secret, { algorithms: ['HS256'] });
 
       if (!decode) {
         return accessDenied('Anda tidak memiliki akses', res);
       }
 
-      const user = decode._type === 'admin' ? await User.scope('hidePassword').findByPk(decode._id, { include: { model: Sekolah, attributes: ['id', 'name', 'opt'] } }) : await Peserta.scope('hidePassword').findByPk(decode._id, { include: { model: Sekolah, attributes: ['id', 'name', 'opt'] } });
+      // Check JWT blocklist (invalidated tokens from logout)
+      if (decode._type === 'admin') {
+        const blocked = await cacheGet(`jwt:blocklist:${token}`);
+        if (blocked) {
+          if (req.cookies._token) {
+            clearAuthCookie(res, req);
+          }
+          return accessDenied('Token telah logout', res);
+        }
+      }
+
+      // Preserve raw token for logout blocklist
+      req._authToken = token;
+
+      const Model = decode._type === 'admin' ? User : Peserta;
+      const cacheKey = `auth:${decode._type}:${decode._id}`;
+
+      const user = await (async () => {
+        const cached = await cacheGet(cacheKey);
+        if (cached) {
+          // Reconstruct a proper Sequelize instance from cached plain object
+          // so downstream code can safely use .get(), .update(), etc.
+          const instance = Model.build(cached, { isNewRecord: false, raw: true });
+          instance._fromCache = true;
+          return instance;
+        }
+
+        const dbUser = await Model.scope('hidePassword').findByPk(decode._id, { include: { model: Sekolah, attributes: ['id', 'name', 'opt'] } });
+        if (dbUser) {
+          const plain = dbUser.get({ plain: true });
+          await cacheSet(cacheKey, plain, AUTH_CACHE_TTL);
+          return dbUser;
+        }
+        return null;
+      })();
       if (!user) {
         if (req.cookies._token) {
           clearAuthCookie(res, req);
@@ -44,7 +85,12 @@ const auth = async (req, res, next) => {
 
       if (decode._type === 'peserta') {
         user.dataValues.isPeserta = true;
-        if (decode._token !== user.token) {
+        // Verify peserta token: prefer short-TTL Redis cache, fall back to DB
+        const cachedToken = await cacheGet(`auth:peserta:token:${decode._id}`);
+        const freshToken = cachedToken != null
+          ? cachedToken
+          : (await Peserta.findByPk(decode._id, { attributes: ['token'], raw: true }))?.token;
+        if (decode._token !== freshToken) {
           if (req.cookies._token) {
             clearAuthCookie(res, req);
           }
@@ -55,16 +101,16 @@ const auth = async (req, res, next) => {
       // Cookie is set only during login flow (see UserService), not here
 
       if (decode._type === 'admin' && user?.role === 'SUPERADMIN') {
-        const url = String(req.originalUrl || '');
+        const url = (() => { try { return new URL(String(req.originalUrl || ''), 'http://localhost').pathname; } catch { return String(req.originalUrl || ''); } })();
         const isSuperadminNamespace = url.startsWith('/api/v1/superadmin');
         const allowNoSekolah =
           isSuperadminNamespace ||
-          url.startsWith('/api/v1/users') ||
-          url.startsWith('/api/v1/check') ||
-          url.startsWith('/api/v1/account') ||
-          url.startsWith('/api/v1/logout') ||
-          url.startsWith('/api/v1/login') ||
-          url.startsWith('/api/v1/register');
+          url === '/api/v1/users' || url.startsWith('/api/v1/users/') ||
+          url === '/api/v1/check' ||
+          url === '/api/v1/account' || url.startsWith('/api/v1/account/') ||
+          url === '/api/v1/logout' ||
+          url === '/api/v1/login' ||
+          url === '/api/v1/register';
 
         const rawSekolahId = req.headers['x-sekolah-id'];
         const sekolahId = rawSekolahId == null ? null : String(rawSekolahId).trim();
@@ -79,12 +125,22 @@ const auth = async (req, res, next) => {
         }
 
         if (sekolahId) {
-          const sekolah = await Sekolah.findByPk(sekolahId, { attributes: ['id', 'name', 'opt'] });
+          const sekolahCacheKey = `sekolah:lookup:${sekolahId}`;
+          let sekolah;
+          const cachedSekolah = await cacheGet(sekolahCacheKey);
+          if (cachedSekolah) {
+            sekolah = Sekolah.build(cachedSekolah, { isNewRecord: false, raw: true });
+          } else {
+            sekolah = await Sekolah.findByPk(sekolahId, { attributes: ['id', 'name', 'opt'] });
+            if (sekolah) {
+              await cacheSet(sekolahCacheKey, sekolah.get({ plain: true }), AUTH_CACHE_TTL);
+            }
+          }
           if (!sekolah) {
             return res.status(406).json({ message: 'Sekolah tidak valid' });
           }
-          user.sekolahId = sekolah.id;
-          user.sekolah = sekolah;
+          user.dataValues.sekolahId = sekolah.id;
+          user.dataValues.sekolah = sekolah;
         }
       }
 
@@ -94,7 +150,7 @@ const auth = async (req, res, next) => {
         clearAuthCookie(res, req);
       }
       const url = String(req.originalUrl || '');
-      if (req.method === 'GET' && (url === '/check' || url.endsWith('/check'))) {
+      if (req.method === 'GET' && url === '/api/v1/check') {
         return res.status(200).json(null);
       }
       return accessDenied('Anda tidak memiliki akses', res);

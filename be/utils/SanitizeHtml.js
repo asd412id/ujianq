@@ -32,7 +32,7 @@ const getSanitizeOptions = () => {
     },
     allowedSchemes: ['http', 'https', 'mailto', 'tel'],
     allowedSchemesByTag: {
-      img: ['http', 'https', 'data']
+      img: ['http', 'https']
     },
     allowProtocolRelative: false,
     enforceHtmlBoundary: true,
@@ -64,29 +64,12 @@ const getSanitizeOptions = () => {
 
 const sanitizeRichHtml = (html) => {
   if (html === null || html === undefined) return html;
-  const value = String(html);
-  if (sanitizeHtml) {
-    return sanitizeHtml(value, getSanitizeOptions());
-  }
-  // Fallback: best-effort stripping of the most dangerous constructs.
-  return value
-    .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, '')
-    .replace(/<\s*iframe[^>]*>[\s\S]*?<\s*\/\s*iframe\s*>/gi, '')
-    .replace(/<\s*object[^>]*>[\s\S]*?<\s*\/\s*object\s*>/gi, '')
-    .replace(/<\s*embed[^>]*>[\s\S]*?<\s*\/\s*embed\s*>/gi, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, '');
+  return sanitizeHtml(String(html), getSanitizeOptions());
 };
 
 const sanitizePlainText = (text) => {
   if (text === null || text === undefined) return text;
-  const value = String(text);
-  if (sanitizeHtml) {
-    return sanitizeHtml(value, { allowedTags: [], allowedAttributes: {} });
-  }
-  return value
-    .replace(/<[^>]*>/g, '')
-    .replace(/javascript:/gi, '');
+  return sanitizeHtml(String(text), { allowedTags: [], allowedAttributes: {} });
 };
 
 module.exports = {

@@ -3,12 +3,12 @@ import { Alert, Button, Label, TextInput } from 'flowbite-react'
 import React, { useState, useEffect } from 'react'
 import logo from '../assets/logo512.png'
 import { AiOutlineLogin } from 'react-icons/ai'
-import { useRecoilState } from 'recoil';
+import { useSetRecoilState } from 'recoil';
 import { userDataAtom } from '../recoil/atom/userAtom';
 import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
-  const [, setUserData] = useRecoilState(userDataAtom);
+  const setUserData = useSetRecoilState(userDataAtom);
   const [formData, setFormData] = useState({
     username: '',
     password: ''
@@ -72,7 +72,7 @@ export default function Login() {
             </h1>
           </div>
 
-          {process.env.REACT_APP_APPDESC !== '' && (
+          {process.env.REACT_APP_APPDESC && (
             <p className='mt-4 max-w-xl text-base font-medium leading-relaxed text-slate-600 sm:text-lg'>
               {process.env.REACT_APP_APPDESC || "Aplikasi Ujian dengan Model Soal AKM"}
             </p>

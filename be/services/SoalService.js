@@ -53,15 +53,21 @@ async function save({ id, katId, name, desc, mapelId, userId, user }) {
 }
 
 async function remove(id, katId, sekolahId) {
+  // DB delete first, then filesystem cleanup
+  await repo.destroyByIdAndKategori(id, katId);
+
   const basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
   if (basePath) {
     const assetsBase = path.resolve(basePath, 'assets');
     const targetDir = path.resolve(assetsBase, String(id));
-    if ((targetDir.startsWith(assetsBase + path.sep) || targetDir === assetsBase) && existsSync(targetDir)) {
-      rmSync(targetDir, { recursive: true, force: true });
+    if (targetDir.startsWith(assetsBase + path.sep) && existsSync(targetDir)) {
+      try {
+        rmSync(targetDir, { recursive: true, force: true });
+      } catch (e) {
+        console.error('[SoalService] Failed to delete asset dir:', targetDir, e.message);
+      }
     }
   }
-  await repo.destroyByIdAndKategori(id, katId);
   await syncSekolahStorageUsedBytes(sekolahId);
   return { message: 'Data berhasil dihapus', status: 202 };
 }

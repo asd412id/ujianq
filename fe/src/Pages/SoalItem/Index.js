@@ -179,9 +179,7 @@ export default function Index() {
 
   const importExcel = (e) => {
     if (e.target.files[0] !== undefined) {
-      status.disabled = true;
-      status.error = null;
-      setStatus({ ...status });
+      setStatus((s) => ({ ...s, disabled: true, error: null }));
       const time = Date.now();
       const workbook = new ExcelJS.Workbook();
       const reader = new FileReader();
@@ -386,8 +384,7 @@ export default function Index() {
           const res = await axios.post(`/soal-items/${soalid}/import`, soals);
           successResponse(res);
         } catch (error) {
-          status.disabled = false;
-          setStatus({ ...status });
+          setStatus((s) => ({ ...s, disabled: false }));
           errorResponse(error?.response?.data?.message || error.message);
         }
         uexcel.current.value = '';
@@ -418,8 +415,7 @@ export default function Index() {
       <DeleteModal
         open={destroy.show}
         onClose={() => {
-          destroy.show = false;
-          setDestroy({ ...destroy });
+          setDestroy((d) => ({ ...d, show: false }));
         }}
         onSubmit={successResponse}
         onError={errorResponse}
@@ -431,11 +427,8 @@ export default function Index() {
           <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 items-start sm:items-center">
             <Button type='button' size={`sm`}
               onClick={() => {
-                form.data = initForm;
-                form.data.num = (datas?.datas.length ?? 0) + 1;
-                form.title = 'Data Baru';
-                form.show = true;
-                setForm({ ...form });
+                const nextNum = (datas?.datas.length ?? 0) + 1;
+                setForm({ data: { ...initForm, num: nextNum }, title: 'Data Baru', show: true });
               }} disabled={status.disabled}>Tambah Data</Button>
             <Dropdown
               size={'sm'}
@@ -543,10 +536,7 @@ export default function Index() {
                             }}><HiPencil className='w-3 h-3' /></Button>
                           <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
                             onClick={() => {
-                              destroy.link = `/soal-items/${soalid}/${v.id}`;
-                              destroy.title = `Soal Nomor ${v.num}`;
-                              destroy.show = true;
-                              setDestroy({ ...destroy });
+                              setDestroy({ link: `/soal-items/${soalid}/${v.id}`, title: `Soal Nomor ${v.num}`, show: true });
                             }}><HiTrash className='w-3 h-3' /></Button>
                         </div>
                       </Table.Cell>

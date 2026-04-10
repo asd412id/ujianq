@@ -6,7 +6,8 @@ module.exports.getSoalItems = async (req, res) => {
     const result = await soalItemService.list({ soalId: req.params.soalid, sekolahId: req.user.sekolahId, page: req.query.page, size: req.query.size, search: req.query.search });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SoalItemController] getSoalItems:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -34,7 +35,8 @@ module.exports.store = async (req, res) => {
     }
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SoalItemController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -50,7 +52,8 @@ module.exports.importExcel = async (req, res) => {
     }
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SoalItemController] importExcel:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 

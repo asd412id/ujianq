@@ -13,7 +13,8 @@ exports.UserRegister = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal registrasi: ' + error.message);
+    console.error('[UserController] UserRegister:', error);
+    return sendStatus(res, 500, 'Gagal registrasi');
   }
 };
 
@@ -27,24 +28,28 @@ exports.UserLogin = async (req, res) => {
     });
     if (result.error) return sendStatus(res, result.status, result.error);
     return res.status(200).cookie('_token', result.token, getCookieOptions(req)).json({
-      message: 'Login Berhasil',
-      token: result.token
+      message: 'Login Berhasil'
     });
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal login: ' + error.message);
+    console.error('[UserController] UserLogin:', error);
+    return sendStatus(res, 500, 'Gagal login');
   }
 };
 
 exports.UserLogout = async (req, res) => {
   try {
     const result = await userService.logout({
-      user: req.user,
+      userId: req.user?.id,
+      isPeserta: !!req.user?.dataValues?.isPeserta,
       cookies: req.cookies,
-      res
+      res,
+      req,
+      token: req._authToken
     });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal logout: ' + error.message);
+    console.error('[UserController] UserLogout:', error);
+    return sendStatus(res, 500, 'Gagal logout');
   }
 };
 
@@ -52,25 +57,20 @@ exports.checkLogin = async (req, res) => {
   try {
     return res.status(200).json(userService.checkLogin(req.user));
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal memuat data: ' + error.message);
+    console.error('[UserController] checkLogin:', error);
+    return sendStatus(res, 500, 'Gagal memuat data');
   }
 };
 
 exports.updateAccount = async (req, res) => {
   try {
-    const email = req.body.email;
-    if (email != null && email !== '') {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (typeof email !== 'string' || !emailRegex.test(email)) {
-        return sendStatus(res, 406, 'Format email tidak valid');
-      }
-    }
     const result = await userService.updateAccount({
       userId: req.user.id,
       name: req.body.name,
-      email,
+      email: req.body.email,
       password: req.body.password,
-      confirm_password: req.body.confirm_password
+      confirm_password: req.body.confirm_password,
+      current_password: req.body.current_password
     });
     if (result.error) return sendStatus(res, result.status, result.error);
     return res.status(result.status).json({
@@ -78,7 +78,8 @@ exports.updateAccount = async (req, res) => {
       data: result.data
     });
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[UserController] updateAccount:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -87,6 +88,7 @@ exports.getUsers = async (req, res) => {
     const users = await userService.getUsers({ user: req.user });
     return res.status(200).json(users);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[UserController] getUsers:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };

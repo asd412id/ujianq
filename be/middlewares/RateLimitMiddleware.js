@@ -1,52 +1,45 @@
-const getClientIp = (req) => {
-  // Use req.ip as primary source (respects Express trust proxy setting)
-  // Avoids trusting x-real-ip/x-forwarded-for which clients can spoof
-  if (req.ip) return String(req.ip).trim();
+const { RateLimiterRedis, RateLimiterMemory } = require('rate-limiter-flexible');
+const { redis, isRedisReady } = require('../configs/Redis');
 
+const getClientIp = (req) => {
+  if (req.ip) return String(req.ip).trim();
   return String(req.connection?.remoteAddress || '').trim();
 };
 
-const MAX_KEYS = 10000;
+// In-memory fallback map: one per limiter config (used when Redis is unavailable)
+const memoryFallbacks = new Map();
 
-const createRateLimiter = ({ windowMs, max, message }) => {
-  const hits = new Map();
+const createRateLimiter = ({ windowMs, max, message, keyByUser = false }) => {
+  const durationSec = Math.ceil(windowMs / 1000);
+  const configKey = `${durationSec}:${max}:${keyByUser ? 'u' : 'ip'}`;
 
-  const cleanup = (now) => {
-    for (const [key, timestamps] of hits.entries()) {
-      const filtered = timestamps.filter((t) => now - t < windowMs);
-      if (filtered.length === 0) {
-        hits.delete(key);
-      } else if (filtered.length !== timestamps.length) {
-        hits.set(key, filtered);
-      }
-    }
-    // Evict oldest entries if Map exceeds MAX_KEYS
-    if (hits.size > MAX_KEYS) {
-      const excess = hits.size - MAX_KEYS;
-      const iter = hits.keys();
-      for (let i = 0; i < excess; i++) {
-        hits.delete(iter.next().value);
-      }
-    }
-  };
+  const redisLimiter = new RateLimiterRedis({
+    storeClient: redis,
+    keyPrefix: 'rl',
+    points: max,
+    duration: durationSec,
+    blockDuration: 0
+  });
 
-  const cleanupInterval = setInterval(() => cleanup(Date.now()), 60_000);
-  if (cleanupInterval.unref) cleanupInterval.unref();
+  if (!memoryFallbacks.has(configKey)) {
+    memoryFallbacks.set(configKey, new RateLimiterMemory({
+      points: max,
+      duration: durationSec
+    }));
+  }
 
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = getClientIp(req) || 'unknown';
+  return async (req, res, next) => {
+    const key = (keyByUser && req.user?.id) ? String(req.user.id) : (getClientIp(req) || 'unknown');
+    const limiter = isRedisReady() ? redisLimiter : memoryFallbacks.get(configKey);
 
-    const timestamps = hits.get(key) || [];
-    const recent = timestamps.filter((t) => now - t < windowMs);
-    recent.push(now);
-    hits.set(key, recent);
-
-    if (recent.length > max) {
+    try {
+      await limiter.consume(key);
+      next();
+    } catch (rlRes) {
+      const retryAfter = rlRes?.msBeforeNext ? Math.ceil(rlRes.msBeforeNext / 1000) : durationSec;
+      res.set('Retry-After', String(retryAfter));
       return res.status(429).json({ message });
     }
-
-    next();
   };
 };
 
@@ -62,8 +55,31 @@ const registerRateLimiter = createRateLimiter({
   message: 'Terlalu banyak percobaan registrasi. Silakan coba lagi nanti.'
 });
 
+const ujianTesRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 5,
+  message: 'Terlalu banyak permintaan memulai ujian. Silakan coba lagi nanti.',
+  keyByUser: true
+});
+
+const saveJawabanRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Terlalu banyak permintaan menyimpan jawaban. Silakan coba lagi nanti.',
+  keyByUser: true
+});
+
+const apiGeneralRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 100,
+  message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.'
+});
+
 module.exports = {
   createRateLimiter,
   loginRateLimiter,
-  registerRateLimiter
+  registerRateLimiter,
+  ujianTesRateLimiter,
+  saveJawabanRateLimiter,
+  apiGeneralRateLimiter
 };

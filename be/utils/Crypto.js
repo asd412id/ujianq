@@ -4,10 +4,16 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 
+let _cachedKey = null;
+let _cachedRawKey = null;
+
 function getKey() {
   const key = process.env.ENCRYPTION_KEY;
   if (!key) return null;
-  return crypto.createHash('sha256').update(key).digest();
+  if (_cachedRawKey === key) return _cachedKey;
+  _cachedRawKey = key;
+  _cachedKey = crypto.createHash('sha256').update(key).digest();
+  return _cachedKey;
 }
 
 function encrypt(plaintext) {
@@ -42,7 +48,7 @@ function decrypt(ciphertext) {
 
   try {
     const buf = Buffer.from(ciphertext, 'base64');
-    if (buf.length < IV_LENGTH + TAG_LENGTH) return null;
+    if (buf.length < IV_LENGTH + TAG_LENGTH) return ciphertext;
 
     const iv = buf.subarray(0, IV_LENGTH);
     const tag = buf.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH);

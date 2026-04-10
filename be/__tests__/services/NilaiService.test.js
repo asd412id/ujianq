@@ -4,7 +4,7 @@ jest.mock('../../repositories/NilaiRepository', () => {
   const mocks = {
     findLoginWithDetails: jest.fn(),
     findLoginBySekolah: jest.fn(),
-    findPesertaTestWithOwnership: jest.fn(),
+    findPesertaTestsByIdsWithOwnership: jest.fn(),
     findNilaiByJadwalAndRuang: jest.fn(),
     updateInstance: jest.fn(),
   };
@@ -58,7 +58,7 @@ describe('NilaiService.setNilai', () => {
     const mockLogin = { id: 'l1' };
     const mockPtest = { id: 't1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
-    repo.findPesertaTestWithOwnership.mockResolvedValue(mockPtest);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
 
     const result = await NilaiService.setNilai({ t1: '80.555' }, 'l1', 's1');
     expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 80.56 }, expect.any(Object));
@@ -70,7 +70,7 @@ describe('NilaiService.setNilai', () => {
   test('skips non-owned tests', async () => {
     const mockLogin = { id: 'l1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
-    repo.findPesertaTestWithOwnership.mockResolvedValue(null);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([]);
 
     const result = await NilaiService.setNilai({ t1: '50' }, 'l1', 's1');
     expect(repo.updateInstance).toHaveBeenCalledWith(mockLogin, { checked: true }, expect.any(Object));
@@ -81,7 +81,7 @@ describe('NilaiService.setNilai', () => {
     const mockLogin = { id: 'l1' };
     const mockPtest = { id: 't1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
-    repo.findPesertaTestWithOwnership.mockResolvedValue(mockPtest);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
 
     await NilaiService.setNilai({ t1: 'abc' }, 'l1', 's1');
     expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 0 }, expect.any(Object));
@@ -91,7 +91,7 @@ describe('NilaiService.setNilai', () => {
     const mockLogin = { id: 'l1' };
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
     repo.updateInstance.mockRejectedValueOnce(new Error('DB error'));
-    repo.findPesertaTestWithOwnership.mockResolvedValue(null);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([]);
 
     await expect(NilaiService.setNilai({ t1: '50' }, 'l1', 's1')).rejects.toThrow('DB error');
     expect(mockRollback).toHaveBeenCalled();

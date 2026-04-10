@@ -6,7 +6,8 @@ module.exports.getStats = async (req, res) => {
     const result = await superadminSekolahService.getStats();
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SuperadminSekolahController] getStats:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -19,7 +20,8 @@ module.exports.getSekolahs = async (req, res) => {
     });
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SuperadminSekolahController] getSekolahs:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -31,7 +33,8 @@ module.exports.selectSekolahs = async (req, res) => {
     });
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SuperadminSekolahController] selectSekolahs:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -40,16 +43,19 @@ module.exports.getSekolah = async (req, res) => {
     const result = await superadminSekolahService.findOne(req.params.id);
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SuperadminSekolahController] getSekolah:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
 module.exports.store = async (req, res) => {
   try {
+    const rawMaxStorage = Number(req.body.maxStorageBytes);
+    const maxStorageBytes = Number.isFinite(rawMaxStorage) && rawMaxStorage >= 0 ? rawMaxStorage : undefined;
     const result = await superadminSekolahService.save({
       id: req.params?.id,
       name: req.body.name,
-      maxStorageBytes: req.body.maxStorageBytes,
+      maxStorageBytes,
       operatorName: req.body.operatorName,
       operatorEmail: req.body.operatorEmail,
       operatorPassword: req.body.operatorPassword
@@ -57,7 +63,8 @@ module.exports.store = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SuperadminSekolahController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -67,6 +74,7 @@ module.exports.destroy = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
+    console.error('[SuperadminSekolahController] destroy:', error);
+    return sendStatus(res, 500, 'Data gagal dihapus');
   }
 };

@@ -1,4 +1,5 @@
 [mysqld]
+skip-name-resolve
 max_connections=500
 thread_cache_size=100
 table_open_cache=4000

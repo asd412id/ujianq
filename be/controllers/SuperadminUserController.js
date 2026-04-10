@@ -10,7 +10,8 @@ module.exports.getUsers = async (req, res) => {
     });
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SuperadminUserController] getUsers:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -30,7 +31,8 @@ module.exports.createUser = async (req, res) => {
       data: result.data
     });
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SuperadminUserController] createUser:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -40,7 +42,8 @@ module.exports.deleteUser = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return res.status(result.status).json({ message: result.message });
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
+    console.error('[SuperadminUserController] deleteUser:', error);
+    return sendStatus(res, 500, 'Data gagal dihapus');
   }
 };
 
@@ -61,6 +64,7 @@ module.exports.updateUser = async (req, res) => {
       data: result.data
     });
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SuperadminUserController] updateUser:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };

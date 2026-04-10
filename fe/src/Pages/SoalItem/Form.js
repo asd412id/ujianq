@@ -10,7 +10,7 @@ import PGInput from '../../components/PGInput';
 import PGKInput from '../../components/PGKInput';
 import BSInput from '../../components/BSInput';
 import JDInput from '../../components/JDInput';
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useSetRecoilState } from 'recoil';
 import { lID, lInterval } from '../../recoil/atom/LineHelper';
 import SafeHtml from '../../components/SafeHtml';
 
@@ -23,7 +23,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     error: false
   });
   const [lint, setLint] = useRecoilState(lInterval);
-  const [, setLineId] = useRecoilState(lID);
+  const setLineId = useSetRecoilState(lID);
   const [hideElementA, setHideElementA] = useState(true);
   const [hideElementB, setHideElementB] = useState(true);
 
@@ -43,20 +43,15 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const handleChange = (e) => {
     const name = e.target.name;
     const value = e.target.value;
-    ftemp[name] = value;
-    setFtemp({ ...ftemp });
+    setFtemp((prev) => ({ ...prev, [name]: value }));
   }
 
   const submit = async (e) => {
     e.preventDefault();
-    status.disabled = true;
-    status.error = null;
-    setStatus({ ...status });
+    setStatus(prev => ({ ...prev, disabled: true, error: null }));
 
     if (!ftemp.type || !ftemp.num || !ftemp.text) {
-      status.error = "Data soal belum lengkap!";
-      status.disabled = false;
-      setStatus({ ...status });
+      setStatus(prev => ({ ...prev, error: "Data soal belum lengkap!", disabled: false }));
       return;
     }
 
@@ -132,9 +127,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       setLineId(null);
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
-      status.disabled = false;
-      setStatus({ ...status });
+      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
     }
   }
 
@@ -145,7 +138,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
 
     imgs?.forEach(v => {
       if (isBase64(v, { allowMime: true })) {
-        const fileName = `/assets/${ftemp.soalId}/${md5(v + Date.now())}.${base64Extension(v)}`;
+        const fileName = `/assets/${ftemp.soalId}/${md5(v + Date.now() + Math.random())}.${base64Extension(v)}`;
         assets.push({
           filename: fileName,
           base64Data: getBuffer(v)
@@ -208,8 +201,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <div className="flex gap-3 items-center">
                 <TextInput type={`number`} name='bobot' value={ftemp?.bobot} onChange={handleChange} disabled={status.disabled} required />
                 {(ftemp.type !== 'U' && ftemp.type !== 'IS') && <ToggleSwitch checked={ftemp?.shuffle} onChange={e => {
-                  ftemp.shuffle = e;
-                  setFtemp({ ...ftemp });
+                  setFtemp((prev) => ({ ...prev, shuffle: e }));
                 }} label={ftemp.shuffle ? 'Acak Pilihan' : 'Pilihan Tidak Diacak'} />}
               </div>
             </div>
@@ -227,8 +219,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                 value={ftemp?.text}
                 disabled={status.disabled}
                 onChange={e => {
-                  ftemp.text = e;
-                  setFtemp({ ...ftemp });
+                  setFtemp((prev) => ({ ...prev, text: e }));
                 }}
               />
             }
@@ -237,11 +228,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
             <div className="flex flex-col">
               <Label>Pilihan</Label>
               <JDInput options={ftemp.options} corrects={ftemp.corrects} labels={ftemp.labels} relations={ftemp.relations} onChange={(options, relations, corrects, labels) => {
-                ftemp.options = options;
-                ftemp.corrects = corrects;
-                ftemp.labels = labels;
-                ftemp.relations = relations;
-                setFtemp({ ...ftemp });
+                setFtemp((prev) => ({ ...prev, options, corrects, labels, relations }));
               }} />
             </div>
             : ftemp.type === 'U' ?
@@ -254,8 +241,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   <SafeHtml onDoubleClick={() => setHideElementB(!hideElementB)} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={ftemp?.answer ? ftemp?.answer : '<p><i>Jawaban belum diisi</i></p>'} />
                   :
                   <Editor value={ftemp?.answer} onChange={e => {
-                    ftemp.answer = e;
-                    setFtemp({ ...ftemp });
+                    setFtemp((prev) => ({ ...prev, answer: e }));
                   }} />
                 }
               </div>
@@ -263,28 +249,21 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                 <div className="flex flex-col">
                   <Label>Pilihan</Label>
                   <PGInput options={ftemp.options} corrects={ftemp.corrects} onChange={(options, corrects) => {
-                    ftemp.options = options;
-                    ftemp.corrects = corrects;
-                    setFtemp({ ...ftemp });
+                    setFtemp((prev) => ({ ...prev, options, corrects }));
                   }} />
                 </div>
                 : ftemp.type === 'PGK' ?
                   <div className="flex flex-col">
                     <Label>Pilihan</Label>
                     <PGKInput options={ftemp.options} corrects={ftemp.corrects} onChange={(options, corrects) => {
-                      ftemp.options = options;
-                      ftemp.corrects = corrects;
-                      setFtemp({ ...ftemp });
+                      setFtemp((prev) => ({ ...prev, options, corrects }));
                     }} />
                   </div>
                   : ftemp.type === 'BS' ?
                     <div className="flex flex-col">
                       <Label>Pilihan</Label>
                       <BSInput options={ftemp.options} corrects={ftemp.corrects} labels={ftemp.labels} onChange={(options, corrects, labels) => {
-                        ftemp.options = options;
-                        ftemp.corrects = corrects;
-                        ftemp.labels = labels;
-                        setFtemp({ ...ftemp });
+                        setFtemp((prev) => ({ ...prev, options, corrects, labels }));
                       }} />
                     </div>
                     : <div className="flex flex-col">

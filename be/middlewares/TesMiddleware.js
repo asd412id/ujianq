@@ -5,14 +5,22 @@ const PesertaLogin = require("../models/PesertaLoginModel");
 module.exports.tesMiddleware = async (req, res, next) => {
   try {
     const { loginId } = req.params;
+    const reqPath = String(req.path || '');
+    const isLateSubmit = req.method === 'PUT' || req.method === 'PATCH' || reqPath.endsWith('/late-submit') || reqPath.endsWith('/force-stop');
+
+    const loginWhere = {
+      id: loginId,
+      pesertaId: req.user.id
+    };
+    // For GET requests (loading exam), only find active (unfinished) logins.
+    // For PUT/PATCH (save jawaban / stop ujian), allow ended logins so late
+    // submissions and explicit stop requests can still proceed.
+    if (!isLateSubmit) {
+      loginWhere.end = { [Op.eq]: null };
+    }
+
     const login = await PesertaLogin.findOne({
-      where: {
-        id: loginId,
-        pesertaId: req.user.id,
-        end: {
-          [Op.eq]: null
-        }
-      },
+      where: loginWhere,
       include: [
         {
           model: Jadwal,
@@ -40,14 +48,7 @@ module.exports.tesMiddleware = async (req, res, next) => {
     const now = new Date();
 
     if (total.getTime() < now.getTime()) {
-      // On PUT (save jawaban), let the request proceed so answers are saved before auto-close
-      if (req.method === 'PUT') {
-        req.login = login;
-        req.autoClose = true;
-        return next();
-      }
-      // On PATCH (stop ujian), also allow through - exam is already expired, just close it
-      if (req.method === 'PATCH') {
+      if (isLateSubmit) {
         req.login = login;
         req.autoClose = true;
         return next();

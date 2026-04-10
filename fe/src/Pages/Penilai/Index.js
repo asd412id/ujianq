@@ -126,20 +126,14 @@ export default function Index() {
     <Auth title={`Daftar Penilai`} success={status.success} error={status.error}>
       <Form
         open={form.show}
-        onClose={() => {
-          form.show = false;
-          setForm({ ...form });
-        }}
+        onClose={() => setForm((f) => ({ ...f, show: false }))}
         data={form.data}
         onSubmit={successResponse}
         title={form.title} />
 
       <DeleteModal
         open={destroy.show}
-        onClose={() => {
-          destroy.show = false;
-          setDestroy({ ...destroy });
-        }}
+        onClose={() => setDestroy((d) => ({ ...d, show: false }))}
         onSubmit={successResponse}
         onError={errorResponse}
         text={destroy.title}
@@ -150,10 +144,7 @@ export default function Index() {
           <div className="flex flex-wrap items-center gap-2">
             <Button type='button' size={`sm`}
               onClick={() => {
-                form.data = initForm;
-                form.title = 'Data Baru';
-                form.show = true;
-                setForm({ ...form });
+                setForm({ data: initForm, title: 'Data Baru', show: true });
               }}>Tambah Data</Button>
           </div>
           <div className="w-full sm:w-72">
@@ -219,17 +210,11 @@ export default function Index() {
                       <div className="flex justify-end gap-1 whitespace-nowrap">
                         <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
                           onClick={() => {
-                            form.data = { ...initForm, ...v };
-                            form.show = true;
-                            form.title = `Ubah Data ${v.name}`;
-                            setForm({ ...form });
+                            setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
                           }}><HiPencil className='w-3 h-3' /></Button>
                         <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
                           onClick={() => {
-                            destroy.link = `/penilais/${v.id}`;
-                            destroy.title = v.name;
-                            destroy.show = true;
-                            setDestroy({ ...destroy });
+                            setDestroy({ link: `/penilais/${v.id}`, title: v.name, show: true });
                           }}><HiTrash className='w-3 h-3' /></Button>
                       </div>
                     </Table.Cell>

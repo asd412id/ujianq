@@ -242,7 +242,7 @@ export default function Index() {
                       {ujians.datas.map((v, i) => {
                         return (
                           <Card
-                            key={i}
+                            key={v.id}
                             className='cursor-pointer rounded-xl border border-slate-200 bg-sky-50/80 text-sky-700 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:bg-sky-100'
                             onClick={() => {
                               setJadwal(v);
@@ -372,4 +372,13 @@ export default function Index() {
       </AuthPeserta>
     )
   }
+
+  // isLogin === true: show loading state while getUjian resolves
+  return (
+    <AuthPeserta title={'Data Peserta Ujian'} error={error}>
+      <div className='flex items-center justify-center py-20'>
+        <Spinner size={'xl'} color={'success'} />
+      </div>
+    </AuthPeserta>
+  );
 }

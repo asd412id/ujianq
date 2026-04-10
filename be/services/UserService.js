@@ -7,6 +7,7 @@ const User = require('../models/UserModel');
 const Sekolah = require('../models/SekolahModel');
 const Peserta = require('../models/PesertaModel');
 const { getLoginTimeoutMinutes, clearAuthCookie } = require('../utils/AuthHelpers');
+const { cacheDel, cacheSet } = require('../utils/RedisCache');
 
 const { compareSync } = bcryptjs;
 
@@ -47,10 +48,13 @@ async function login({ username, password, cookies, res }) {
   let typeUser = null;
   let __token = null;
 
+  // Try admin (email) first, then peserta (username)
+  // This is a single login flow for multi-school: admins use email, peserta use username
   if (isEmail(username)) {
     datauser = await repo.findByEmail(username);
     typeUser = 'admin';
-  } else {
+  }
+  if (!datauser) {
     datauser = await repo.findPesertaByUsername(username);
     typeUser = 'peserta';
   }
@@ -74,6 +78,8 @@ async function login({ username, password, cookies, res }) {
     }
     __token = randomstring.generate(40);
     await repo.updateInstance(datauser, { token: __token });
+    // Cache the peserta token so AuthMiddleware can verify without hitting DB
+    await cacheSet(`auth:peserta:token:${datauser.id}`, __token, getLoginTimeoutMinutes() * 60);
   }
 
   const data = {
@@ -91,12 +97,28 @@ async function login({ username, password, cookies, res }) {
   return { token };
 }
 
-async function logout({ user, cookies, res }) {
-  if (user?.token != null) {
-    await repo.updateInstance(user, { token: null });
+async function logout({ userId, isPeserta, cookies, res, req, token }) {
+  if (isPeserta) {
+    await repo.updatePesertaToken(userId, null);
+    await cacheDel(`auth:peserta:${userId}`);
+    await cacheDel(`auth:peserta:token:${userId}`);
+  } else {
+    await cacheDel(`auth:admin:${userId}`);
+    // Blocklist the JWT so it cannot be reused until natural expiry
+    if (token) {
+      try {
+        const decoded = jwt.decode(token);
+        if (decoded && decoded.exp) {
+          const remainingTTL = Math.max(decoded.exp - Math.floor(Date.now() / 1000), 0);
+          if (remainingTTL > 0) {
+            await cacheSet(`jwt:blocklist:${token}`, 1, remainingTTL);
+          }
+        }
+      } catch { /* ignore decode errors */ }
+    }
   }
   if (cookies._token) {
-    clearAuthCookie(res);
+    clearAuthCookie(res, req);
   }
   return { data: null, token: null };
 }
@@ -105,9 +127,25 @@ function checkLogin(user) {
   return user;
 }
 
-async function updateAccount({ userId, name, email, password, confirm_password }) {
+async function updateAccount({ userId, name, email, password, confirm_password, current_password }) {
   if (!name || !email) {
     return { error: 'Data tidak lengkap', status: 406 };
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (typeof email !== 'string' || !emailRegex.test(email)) {
+    return { error: 'Format email tidak valid', status: 406 };
+  }
+
+  // Require current password verification when changing password
+  if (password) {
+    if (!current_password) {
+      return { error: 'Password saat ini wajib diisi untuk mengubah data akun', status: 406 };
+    }
+    const currentUser = await repo.findByPk(userId);
+    if (!currentUser || !compareSync(current_password, currentUser.password)) {
+      return { error: 'Password saat ini tidak valid', status: 403 };
+    }
   }
 
   const datauser = await repo.findByEmailExcludingId(email, userId);
@@ -127,6 +165,8 @@ async function updateAccount({ userId, name, email, password, confirm_password }
 
   const updateResult = await repo.updateById(userId, data);
   if (updateResult[0] > 0) {
+    // Invalidate auth cache after account update
+    await cacheDel(`auth:admin:${userId}`);
     const updatedUser = await repo.findByPkWithSekolah(userId);
     return { message: 'Data berhasil disimpan', status: 201, data: updatedUser };
   }
@@ -134,7 +174,8 @@ async function updateAccount({ userId, name, email, password, confirm_password }
 }
 
 async function getUsers({ user }) {
-  return repo.findAllUsersExcludingSuperadmin(user.sekolahId, user?.role === 'SUPERADMIN');
+  const { rows } = await repo.findAllUsersExcludingSuperadmin(user.sekolahId, user?.role === 'SUPERADMIN');
+  return rows;
 }
 
 module.exports = { register, login, logout, checkLogin, updateAccount, getUsers };

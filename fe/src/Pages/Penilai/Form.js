@@ -27,15 +27,12 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const handleChange = (e) => {
     const name = e.target.name;
     const value = e.target.value;
-    form[name] = value;
-    setForm({ ...form });
+    setForm(prev => ({ ...prev, [name]: value }));
   }
 
   const submit = async (e) => {
     e.preventDefault();
-    status.disabled = true;
-    status.error = null;
-    setStatus({ ...status });
+    setStatus((s) => ({ ...s, disabled: true, error: null }));
     try {
       let res;
       if (form.id) {
@@ -45,9 +42,11 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
-      status.disabled = false;
-      setStatus({ ...status });
+      setStatus((s) => ({
+        ...s,
+        error: error?.response?.data?.message || error.message,
+        disabled: false
+      }));
     }
   }
   return (
@@ -81,8 +80,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
           <div className="flex flex-col">
             <Label>Mata Pelajaran</Label>
             <SearchSelect multiple value={form.mapels} placeholder='Pilih Mata Pelajaran' onChange={e => {
-              form.mapels = e;
-              setForm({ ...form });
+              setForm((prev) => ({ ...prev, mapels: e }));
             }} url='/search/mapel' />
           </div>
         </Modal.Body>

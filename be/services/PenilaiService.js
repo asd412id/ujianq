@@ -20,7 +20,7 @@ async function save({ id, name, email, password, confirm_password, mapels, sekol
     return { error: `Email "${email}" sudah digunakan`, status: 406 };
   }
 
-  if (password !== confirm_password) {
+  if (password && password !== confirm_password) {
     return { error: 'Perulangan password tidak benar', status: 406 };
   }
 

@@ -73,6 +73,18 @@ export default function SoalNumber() {
       return acc + (isAnswered(t) ? 1 : 0);
     }, 0);
   }, [dataUjian?.peserta_tests, isAnswered]);
+  const unansweredNumbers = useMemo(() => {
+    if (!Array.isArray(dataUjian?.peserta_tests)) return [];
+    return dataUjian.peserta_tests
+      .map((t, i) => ({ idx: i, answered: isAnswered(t) }))
+      .filter((x) => !x.answered)
+      .map((x) => x.idx + 1);
+  }, [dataUjian?.peserta_tests, isAnswered]);
+
+  const unansweredNumbersText = useMemo(() => {
+    return unansweredNumbers.join(', ');
+  }, [unansweredNumbers]);
+
   return (
     <>
       <TestConfirmationModal
@@ -87,9 +99,22 @@ export default function SoalNumber() {
         confirmColor='failure'
         icon={HiOutlineExclamationCircle}
         iconClassName='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200'
+        blockIfUnanswered={unansweredNumbers.length}
       >
         <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
-        <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+        {unansweredNumbers.length > 0 ? (
+          <p className='mt-2 mb-4 text-center text-sm text-slate-600'>Kamu belum menjawab semua soal. Soal yang tidak dijawab akan mendapat <span className='font-bold text-rose-600'>nilai 0</span>.</p>
+        ) : (
+          <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+        )}
+        {unansweredNumbers.length > 0 && (
+          <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-sm text-amber-800 ring-1 ring-amber-200'>
+            <div className='font-semibold'><span className='text-amber-900'>{unansweredNumbers.length}</span> dari <span className='text-amber-900'>{totalSoal}</span> soal belum dijawab:</div>
+            <div className='mt-1 break-words text-xs font-bold text-amber-900'>
+              Nomor {unansweredNumbersText}
+            </div>
+          </div>
+        )}
       </TestConfirmationModal>
       <div className="flex flex-col gap-4">
         <div className='rounded-xl border border-slate-200 bg-white/70 p-3 shadow-sm shadow-slate-900/5'>
@@ -118,11 +143,11 @@ export default function SoalNumber() {
 
         <div className='rounded-xl border border-slate-200 bg-white/70 p-3 shadow-sm shadow-slate-900/5'>
           <div className='text-center text-sm font-bold text-slate-900'>Nomor Soal</div>
-          <div className='mt-3 flex flex-wrap justify-center gap-3 sm:gap-2'>
+          <div className='mt-3 grid grid-cols-4 gap-2'>
             {Array.isArray(dataUjian?.peserta_tests) && dataUjian.peserta_tests.map((v, i) => {
               const answered = isAnswered(v);
               const isActive = number === i;
-              const baseClass = 'flex h-10 w-10 items-center justify-center rounded-lg text-sm font-bold ring-1 transition focus:outline-none focus:ring-2 focus:ring-sky-200';
+              const baseClass = 'flex h-10 items-center justify-center rounded-lg text-sm font-bold ring-1 transition focus:outline-none focus:ring-2 focus:ring-sky-200';
               const stateClass = isActive
                 ? 'bg-sky-600 text-white ring-sky-200'
                 : (answered

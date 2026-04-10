@@ -22,14 +22,18 @@ const db = require('./configs/Database.js');
 const User = require('./models/UserModel.js');
 const SuperadminSekolahRoutes = require('./routes/SuperadminSekolahRoutes.js');
 const SuperadminUserRoutes = require('./routes/SuperadminUserRoutes.js');
-const { startExamScheduler } = require('./services/ExamScheduler.js');
+const { connectRedis, closeRedis } = require('./configs/Redis');
+const { closeQueues } = require('./queues');
 
 // ── Startup validation ──
 const appEnv = (process.env.APP_ENV || 'development').toLowerCase();
-if (appEnv === 'production') {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('JWT_SECRET environment variable is required in production');
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
+  if (appEnv === 'production') {
+    throw new Error('JWT_SECRET environment variable is required (min 16 chars) in production');
   }
+  console.warn('[App] WARNING: JWT_SECRET is missing or too short (< 16 chars). Set a strong secret before deploying.');
+}
+if (appEnv === 'production') {
   if (!process.env.ENCRYPTION_KEY) {
     throw new Error('ENCRYPTION_KEY environment variable is required in production');
   }
@@ -102,6 +106,8 @@ app.use((err, _req, res, _next) => {
   }
 });
 
+let server;
+
 (async () => {
   try {
     if (appEnv !== 'production') {
@@ -127,12 +133,68 @@ app.use((err, _req, res, _next) => {
     }
   } catch (error) {
     console.error('[DB init]', error);
+    if (appEnv === 'production') {
+      console.error('[App] Database initialization failed in production, exiting.');
+      process.exit(1);
+    }
   }
 
-  app.listen(PORT, () => {
+  // Connect to Redis (non-blocking — app works without it)
+  await connectRedis();
+
+  server = app.listen(PORT, () => {
     if (appEnv !== 'production') {
       console.log(`Listening Port ` + PORT);
     }
-    startExamScheduler();
   });
 })();
+
+// ── Graceful shutdown ──
+let shuttingDown = false;
+const SHUTDOWN_TIMEOUT_MS = 15000;
+
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[App] ${signal} received, shutting down...`);
+
+  // Force exit after timeout
+  const forceTimer = setTimeout(() => {
+    console.error('[App] Forced shutdown after timeout');
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  forceTimer.unref();
+
+  // Stop accepting new connections and drain existing ones
+  if (server) {
+    await new Promise((resolve) => {
+      server.close(() => {
+        console.log('[App] HTTP server closed');
+        resolve();
+      });
+    });
+  }
+
+  try {
+    await closeQueues();
+    await closeRedis();
+    await db.close();
+  } catch (err) {
+    console.error('[App] Shutdown error:', err.message);
+  }
+
+  console.log('[App] Shutdown complete');
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[App] Unhandled rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[App] Uncaught exception:', err);
+  gracefulShutdown('uncaughtException');
+});

@@ -1,10 +1,12 @@
 import { Button } from 'flowbite-react'
-import React from 'react'
+import React, { useEffect } from 'react'
 import { FaHome } from 'react-icons/fa'
 import { Link } from 'react-router-dom'
 
 export default function PageNotFound() {
-  document.title = "Halaman Tidak Ditemukan"
+  useEffect(() => {
+    document.title = 'Halaman Tidak Ditemukan';
+  }, []);
   return (
     <section className="bg-white dark:bg-gray-900">
       <div className="py-8 px-4 mx-auto max-w-screen-xl lg:py-16 lg:px-6">

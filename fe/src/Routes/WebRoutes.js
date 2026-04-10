@@ -28,6 +28,7 @@ function AuthGuard({ allow, children }) {
 
   if (allow === 'admin' && isPeserta) return <Navigate to='/ujian' replace />;
   if (allow === 'peserta' && !isPeserta) return <Navigate to='/' replace />;
+  if (allow === 'superadmin' && userData?.role !== 'SUPERADMIN') return <Navigate to='/' replace />;
   return children;
 }
 
@@ -45,24 +46,24 @@ export default function WebRoutes() {
     <BrowserRouter>
       <Suspense fallback={<Loading />}>
         <Routes>
-          <Route exact path='/' element={isPeserta ? <Navigate to='/ujian' replace /> : <Dashboard />} />
+          <Route path='/' element={isPeserta ? <Navigate to='/ujian' replace /> : <Dashboard />} />
 
           <Route path='/akun' element={<Akun />} />
           <Route path='/sekolah' element={<AuthGuard allow='admin'><PengaturanSekolah /></AuthGuard>} />
           <Route path='/mapel' element={<AuthGuard allow='admin'><IndexMapel /></AuthGuard>} />
           <Route path='/penilai' element={<AuthGuard allow='admin'><IndexPenilai /></AuthGuard>} />
           <Route path='/peserta' element={<AuthGuard allow='admin'><IndexPeserta /></AuthGuard>} />
-          <Route exact path='/soal' element={<AuthGuard allow='admin'><IndexSoalKategori /></AuthGuard>} />
+          <Route path='/soal' element={<AuthGuard allow='admin'><IndexSoalKategori /></AuthGuard>} />
           <Route path='/soal/:katid' element={<AuthGuard allow='admin'><IndexSoal /></AuthGuard>} />
           <Route path='/soal/:katid/:soalid' element={<AuthGuard allow='admin'><IndexSoalItem /></AuthGuard>} />
-          <Route exact path='/jadwal' element={<AuthGuard allow='admin'><IndexJadwalKategori /></AuthGuard>} />
+          <Route path='/jadwal' element={<AuthGuard allow='admin'><IndexJadwalKategori /></AuthGuard>} />
           <Route path='/jadwal/:jid' element={<AuthGuard allow='admin'><IndexJadwal /></AuthGuard>} />
           <Route path='/jadwal/:jid/:id/monitor' element={<AuthGuard allow='admin'><Monitor /></AuthGuard>} />
           <Route path='/jadwal/:jid/:id/penilaian' element={<AuthGuard allow='admin'><Penilaian /></AuthGuard>} />
           <Route path='/ujian/tes' element={<AuthGuard allow='peserta'><Tes /></AuthGuard>} />
           <Route path='/ujian/*' element={<AuthGuard allow='peserta'><Ujian /></AuthGuard>} />
-          <Route path='/superadmin/sekolah' element={<AuthGuard allow='admin'><SuperadminSekolah /></AuthGuard>} />
-          <Route path='/superadmin/users' element={<AuthGuard allow='admin'><SuperadminUsers /></AuthGuard>} />
+          <Route path='/superadmin/sekolah' element={<AuthGuard allow='superadmin'><SuperadminSekolah /></AuthGuard>} />
+          <Route path='/superadmin/users' element={<AuthGuard allow='superadmin'><SuperadminUsers /></AuthGuard>} />
 
           <Route path='*' element={<PageNotFound />} />
         </Routes>

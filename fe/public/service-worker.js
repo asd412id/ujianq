@@ -1,5 +1,6 @@
 const IMG_CACHE = 'ujianq-images-v2';
 const SHELL_CACHE = 'ujianq-shell-v2';
+const IMG_CACHE_MAX_ENTRIES = 500;
 
 const getShellUrl = () => {
   try {
@@ -29,6 +30,17 @@ const cachePutSafe = async (cache, request, response) => {
     if (!response) return;
     if (!(response.ok || response.type === 'opaque')) return;
     await cache.put(request, response);
+
+    // Evict oldest entries when image cache exceeds size limit
+    if (cache === await caches.open(IMG_CACHE)) {
+      const keys = await cache.keys();
+      if (keys.length > IMG_CACHE_MAX_ENTRIES) {
+        const excess = keys.length - IMG_CACHE_MAX_ENTRIES;
+        for (let i = 0; i < excess; i++) {
+          await cache.delete(keys[i]);
+        }
+      }
+    }
   } catch (e) {
   }
 };

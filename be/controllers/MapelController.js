@@ -11,7 +11,8 @@ module.exports.getMapels = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[MapelController] getMapels:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 

@@ -28,7 +28,8 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
   return (
     <div className="flex flex-col gap-2">
       <div className="flex">
-        <Button size={`xs`} onClick={() => {
+        <Button size={`xs`} disabled={opts.length >= 26} onClick={() => {
+          if (opts.length >= 26) return;
           const k = alphabetRange('A', 'Z')[opts.length];
           const newOpts = [...opts, { key: k, text: null }];
           const newCrts = { ...crts, [k]: false };

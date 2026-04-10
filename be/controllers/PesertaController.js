@@ -11,7 +11,8 @@ module.exports.getPesertas = async (req, res) => {
     });
     return res.status(result.status).json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[PesertaController] getPesertas:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -38,7 +39,8 @@ module.exports.store = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[PesertaController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -52,7 +54,8 @@ module.exports.destroy = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
+    console.error('[PesertaController] destroy:', error);
+    return sendStatus(res, 500, 'Data gagal dihapus');
   }
 };
 
@@ -61,7 +64,8 @@ module.exports.importExcel = async (req, res) => {
     const result = await pesertaService.importExcel(req.body, req.user.sekolahId);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal diimpor: ' + error.message);
+    console.error('[PesertaController] importExcel:', error);
+    return sendStatus(res, 500, 'Data gagal diimpor');
   }
 };
 
@@ -89,7 +93,8 @@ module.exports.resetLogin = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mengambil data: ' + error.message);
+    console.error('[PesertaController] resetLogin:', error);
+    return sendStatus(res, 500, 'Gagal mengambil data');
   }
 };
 
@@ -98,6 +103,7 @@ module.exports.resetAll = async (req, res) => {
     const result = await pesertaService.resetAll(req.user.sekolahId);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mereset data: ' + error.message);
+    console.error('[PesertaController] resetAll:', error);
+    return sendStatus(res, 500, 'Gagal mereset data');
   }
 };

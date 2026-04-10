@@ -10,7 +10,7 @@ const getCookieOptions = (req) => {
   const timeoutMinutes = getLoginTimeoutMinutes();
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
   const isHttps = Boolean(req.secure || forwardedProto === 'https');
-  const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : (process.env.APP_ENV === 'production' && isHttps);
+  const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : ((process.env.APP_ENV || '').toLowerCase() === 'production' && isHttps);
   const sameSite = String(process.env.COOKIE_SAMESITE || 'lax');
   return {
     maxAge: timeoutMinutes * 60 * 1000,
@@ -26,7 +26,7 @@ const clearAuthCookie = (res, req) => {
   if (req) {
     const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
     const isHttps = Boolean(req.secure || forwardedProto === 'https');
-    const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : (process.env.APP_ENV === 'production' && isHttps);
+    const secure = String(process.env.COOKIE_SECURE || '') === 'true' ? true : ((process.env.APP_ENV || '').toLowerCase() === 'production' && isHttps);
     if (secure) opts.secure = true;
   }
   res.clearCookie('_token', opts);

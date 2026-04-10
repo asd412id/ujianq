@@ -11,7 +11,8 @@ module.exports.getSoalKategoris = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SoalKategoriController] getSoalKategoris:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 

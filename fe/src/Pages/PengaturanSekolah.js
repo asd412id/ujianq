@@ -2,7 +2,7 @@ import axios from 'axios'
 import { Button, Label, Spinner, Textarea, TextInput } from 'flowbite-react'
 import React, { useEffect, useRef, useState } from 'react'
 import { MdCloudUpload } from 'react-icons/md';
-import { formatBytes } from '../utils/Helpers';
+import { formatBytes, splitBytes } from '../utils/Helpers';
 import Auth from '../layouts/Auth'
 import BackupSekolahModal from '../components/BackupSekolahModal'
 import RestoreSekolahModal from '../components/RestoreSekolahModal'
@@ -35,8 +35,10 @@ export default function PengaturanSekolah() {
   useEffect(() => {
     const getData = async () => {
       try {
-        const res = await axios.get('/sekolah');
-        const st = await axios.get('/sekolah/status');
+        const [res, st] = await Promise.all([
+          axios.get('/sekolah'),
+          axios.get('/sekolah/status')
+        ]);
         setData(res.data);
         setKopPreview(res.data?.opt?.kop);
         setStorage({
@@ -57,13 +59,7 @@ export default function PengaturanSekolah() {
 
 
 
-  const splitBytes = (value) => {
-    const raw = String(value ?? '').trim();
-    if (!raw) return { num: '-', unit: '' };
-    if (raw === '∞') return { num: '∞', unit: '' };
-    const parts = raw.split(' ').filter(Boolean);
-    return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
-  };
+  // Using imported splitBytes from Helpers
 
 
   const handleChange = (e) => {

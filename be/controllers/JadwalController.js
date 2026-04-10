@@ -12,7 +12,8 @@ exports.getJadwals = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[JadwalController] getJadwals:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -49,7 +50,8 @@ exports.store = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[JadwalController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -76,7 +78,8 @@ exports.getRuangsSearch = async (req, res) => {
     const data = await jadwalService.getRuangsSearch(req.params.id, req.query.search, req.user.sekolahId);
     return res.json(data);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mengambil data: ' + error.message);
+    console.error('[JadwalController] getRuangsSearch:', error);
+    return sendStatus(res, 500, 'Gagal mengambil data');
   }
 };
 
@@ -85,7 +88,8 @@ exports.monitor = async (req, res) => {
     const pesertas = await jadwalService.monitor(req.params.id, req.params.ruang, req.query.search, req.user.sekolahId);
     return res.json(pesertas);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mengambil data: ' + error.message);
+    console.error('[JadwalController] monitor:', error);
+    return sendStatus(res, 500, 'Gagal mengambil data');
   }
 };
 
@@ -95,7 +99,8 @@ exports.stopUjian = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal menghentikan ujian: ' + error.message);
+    console.error('[JadwalController] stopUjian:', error);
+    return sendStatus(res, 500, 'Gagal menghentikan ujian');
   }
 };
 
@@ -105,7 +110,8 @@ exports.resetUjian = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mereset ujian: ' + error.message);
+    console.error('[JadwalController] resetUjian:', error);
+    return sendStatus(res, 500, 'Gagal mereset ujian');
   }
 };
 
@@ -114,6 +120,7 @@ exports.resetLogin = async (req, res) => {
     const result = await jadwalService.resetLogin(req.params.id, req.user.sekolahId);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Gagal mereset data: ' + error.message);
+    console.error('[JadwalController] resetLogin:', error);
+    return sendStatus(res, 500, 'Gagal mereset data');
   }
 };

@@ -21,12 +21,20 @@ const Sekolah = db.define('sekolahs', {
   maxStorageBytes: {
     type: DataTypes.BIGINT,
     allowNull: false,
-    defaultValue: 0
+    defaultValue: 0,
+    get() {
+      const v = this.getDataValue('maxStorageBytes');
+      return v == null ? 0 : Number(v);
+    }
   },
   storageUsedBytes: {
     type: DataTypes.BIGINT,
     allowNull: false,
-    defaultValue: 0
+    defaultValue: 0,
+    get() {
+      const v = this.getDataValue('storageUsedBytes');
+      return v == null ? 0 : Number(v);
+    }
   },
   opt: {
     type: DataTypes.TEXT,

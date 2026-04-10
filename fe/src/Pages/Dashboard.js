@@ -7,7 +7,7 @@ import { MdLibraryBooks, MdSchedule, MdStorage } from 'react-icons/md'
 import { useRecoilValue } from 'recoil'
 import Auth from '../layouts/Auth'
 import { userDataAtom } from '../recoil/atom/userAtom'
-import { formatBytes } from '../utils/Helpers'
+import { formatBytes, splitBytes } from '../utils/Helpers'
 
 const accentMap = {
   emerald: {
@@ -91,13 +91,7 @@ export default function Dashboard() {
     totalMaxStorageBytes: 0
   });
 
-  const splitBytes = (value) => {
-    const raw = String(value ?? '').trim();
-    if (!raw) return { num: '-', unit: '' };
-    if (raw === '∞') return { num: '∞', unit: '' };
-    const parts = raw.split(' ').filter(Boolean);
-    return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
-  };
+  // Using imported splitBytes from Helpers
 
   const getStatus = useCallback(async () => {
     setLoading(true);
@@ -117,7 +111,7 @@ export default function Dashboard() {
         }
       }
       const res = await axios.get('/sekolah/status');
-      setStatus({ ...res.data });
+      setStatus(res.data);
     } catch (error) {
       setError(error.response?.data.message ?? 'Tidak dapat memuat status');
       setTimeout(() => {

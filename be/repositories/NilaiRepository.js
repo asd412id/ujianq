@@ -25,7 +25,10 @@ class NilaiRepository extends BaseRepository {
           model: this.PesertaTest,
           separate: true,
           order: [['num', 'asc']],
-          include: [this.SoalItem]
+          include: [{
+            model: this.SoalItem,
+            attributes: ['id', 'soalId', 'type', 'num', 'bobot', 'content', 'options', 'corrects']
+          }]
         }
       ]
     });
@@ -43,13 +46,14 @@ class NilaiRepository extends BaseRepository {
     });
   }
 
-  async findPesertaTestWithOwnership(testId, loginId, sekolahId) {
-    return this.PesertaTest.findOne({
-      where: { id: testId },
+  async findPesertaTestsByIdsWithOwnership(testIds, loginId, sekolahId) {
+    if (!testIds.length) return [];
+    return this.PesertaTest.findAll({
+      where: { id: testIds },
       include: [{
         model: this.model,
         required: true,
-        attributes: [],
+        attributes: ['id'],
         where: { id: loginId },
         include: [{
           model: this.Peserta,
@@ -67,7 +71,7 @@ class NilaiRepository extends BaseRepository {
 
   async findNilaiByJadwalAndRuang(jid, ruang, sekolahId) {
     const where = { ruang };
-    if (sekolahId) where.sekolahId = sekolahId;
+    where.sekolahId = sekolahId;
     return this.Peserta.findAll({
       where,
       include: [

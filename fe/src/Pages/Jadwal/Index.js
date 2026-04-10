@@ -32,7 +32,7 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
-  const [tm, setTm] = useState(null)
+  const tmRef = useRef(null);
   const [filters, setFilters] = useState({
     search: '',
     page: 0,
@@ -167,15 +167,15 @@ export default function Index() {
   };
 
   const searchData = (e) => {
-    if (tm) {
-      clearTimeout(tm);
+    if (tmRef.current) {
+      clearTimeout(tmRef.current);
     }
     if (e.target.value !== filters.search) {
-      setTm(setTimeout(() => {
+      tmRef.current = setTimeout(() => {
         setDatas(null);
         setStatus((s) => ({ ...s, loaded: false }));
         setFilters((p) => ({ ...p, search: e.target.value, page: 0 }));
-      }, 1000));
+      }, 1000);
     }
   };
 
@@ -193,8 +193,7 @@ export default function Index() {
       <DeleteModal
         open={destroy.show}
         onClose={() => {
-          destroy.show = false;
-          setDestroy({ ...destroy });
+          setDestroy(prev => ({ ...prev, show: false }));
         }}
         onSubmit={successResponse}
         onError={errorResponse}
@@ -205,18 +204,14 @@ export default function Index() {
         open={printDaftarHadir.show}
         jadwal={printDaftarHadir.data}
         onClose={() => {
-          printDaftarHadir.show = false;
-          printDaftarHadir.data = {};
-          setprintDaftarHadir({ ...printDaftarHadir });
+          setprintDaftarHadir(prev => ({ ...prev, show: false, data: {} }));
         }}
       />
       <DaftarNilai
         open={printNilai.show}
         jadwal={printNilai.data}
         onClose={() => {
-          printNilai.show = false;
-          printNilai.data = {};
-          setprintNilai({ ...printNilai });
+          setprintNilai(prev => ({ ...prev, show: false, data: {} }));
         }}
       />
 
@@ -344,9 +339,11 @@ export default function Index() {
                               placement='bottom-end'
                             >
                               <Dropdown.Item icon={GoChecklist} onClick={() => {
-                                printDaftarHadir.show = true;
-                                printDaftarHadir.data = v;
-                                setprintDaftarHadir({ ...printDaftarHadir });
+                                setprintDaftarHadir(prev => ({
+                                  ...prev,
+                                  show: true,
+                                  data: v
+                                }));
                               }}>
                                 Daftar Hadir
                               </Dropdown.Item>
@@ -364,40 +361,44 @@ export default function Index() {
                                       Periksa Ujian
                                     </Dropdown.Item>
                                   </Link>
-                                  <Dropdown.Item icon={HiCloudDownload} onClick={() => {
-                                    printNilai.show = true;
-                                    printNilai.data = v;
-                                    setprintNilai({ ...printNilai });
+                              <Dropdown.Item icon={HiCloudDownload} onClick={() => {
+                                    setprintNilai(prev => ({
+                                      ...prev,
+                                      show: true,
+                                      data: v
+                                    }));
                                   }}>
                                     Download Nilai
                                   </Dropdown.Item>
                                 </>
                               }
                               <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
-                                confirm.text = `Yakin ingin mereset login peserta pada jadwal ini?`;
-                                confirm.url = `/jadwals/${jid}/${v.id}/resetlogin`
-                                confirm.show = true;
-                                setConfirm({ ...confirm });
+                                setConfirm(prev => ({
+                                  ...prev,
+                                  text: `Yakin ingin mereset login peserta pada jadwal ini?`,
+                                  url: `/jadwals/${jid}/${v.id}/resetlogin`,
+                                  show: true
+                                }));
                               }}>
                                 Reset Login
                               </Dropdown.Item>
                               <Dropdown.Item icon={HiPencil} onClick={() => {
-                                form.data = { ...initForm, ...v };
-                                form.data.start = new Date(v.start);
-                                form.data.end = new Date(v.end);
-                                form.data.ruangs = v.pesertas;
-                                form.data.penilais = v.users;
-                                form.show = true;
-                                form.title = `Ubah Data ${v.name}`;
-                                setForm({ ...form });
+                                setForm(prev => ({
+                                  ...prev,
+                                  data: { ...initForm, ...v, start: new Date(v.start), end: new Date(v.end), ruangs: v.pesertas, penilais: v.users },
+                                  show: true,
+                                  title: `Ubah Data ${v.name}`
+                                }));
                               }}>
                                 Edit
                               </Dropdown.Item>
                               <Dropdown.Item icon={HiTrash} onClick={() => {
-                                destroy.link = `/jadwals/${jid}/${v.id}`;
-                                destroy.title = v.name;
-                                destroy.show = true;
-                                setDestroy({ ...destroy });
+                                setDestroy(prev => ({
+                                  ...prev,
+                                  link: `/jadwals/${jid}/${v.id}`,
+                                  title: v.name,
+                                  show: true
+                                }));
                               }}>
                                 Hapus
                               </Dropdown.Item>

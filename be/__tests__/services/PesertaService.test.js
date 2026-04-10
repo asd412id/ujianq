@@ -18,6 +18,7 @@ jest.mock('../../repositories/PesertaRepository', () => {
     updateById: jest.fn(),
     resetTokenById: jest.fn(),
     resetAllTokensBySekolah: jest.fn(),
+    findAllByUsernamesInSekolah: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -80,7 +81,7 @@ describe('PesertaService.save', () => {
       password: 'pass',
       sekolahId: 's1'
     });
-    expect(result).toEqual({ error: 'Email "dup" sudah digunakan', status: 406 });
+    expect(result).toEqual({ error: 'Username "dup" sudah digunakan', status: 406 });
   });
 
   test('returns error when creating without required fields', async () => {
@@ -220,7 +221,7 @@ describe('PesertaService.importExcel', () => {
   });
 
   test('imports new pesertas', async () => {
-    repo.findByUsernameInSekolah.mockResolvedValue(null);
+    repo.findAllByUsernamesInSekolah.mockResolvedValue([]);
     repo.createForSekolah.mockResolvedValue({ id: 'new' });
 
     const data = [
@@ -232,7 +233,7 @@ describe('PesertaService.importExcel', () => {
   });
 
   test('updates existing pesertas in same sekolah', async () => {
-    repo.findByUsernameInSekolah.mockResolvedValue({ id: 'existing', sekolahId: 's1' });
+    repo.findAllByUsernamesInSekolah.mockResolvedValue([{ id: 'existing', username: 'user1', sekolahId: 's1' }]);
     repo.updateById.mockResolvedValue([1]);
 
     const data = [
@@ -244,7 +245,7 @@ describe('PesertaService.importExcel', () => {
   });
 
   test('creates new peserta when username not found in sekolah', async () => {
-    repo.findByUsernameInSekolah.mockResolvedValue(null);
+    repo.findAllByUsernamesInSekolah.mockResolvedValue([]);
     repo.createForSekolah.mockResolvedValue({});
 
     const data = [
@@ -262,7 +263,7 @@ describe('PesertaService.importExcel', () => {
       { username: 'user2', name: 'Valid', jk: 'L', password: '', ruang: 'A1' }
     ];
     const result = await PesertaService.importExcel(data, 's1');
-    expect(result).toEqual({ message: '0 data berhasil diimpor', status: 201 });
+    expect(result).toEqual({ message: 'Tidak ada data valid yang diimpor', status: 200 });
   });
 });
 
@@ -282,7 +283,7 @@ describe('PesertaService.getPesertasByRuang', () => {
     repo.findByRuangAndSekolah.mockResolvedValue(pesertas);
 
     const result = await PesertaService.getPesertasByRuang('A1', 's1');
-    expect(repo.findByRuangAndSekolah).toHaveBeenCalledWith('A1', 's1');
+    expect(repo.findByRuangAndSekolah).toHaveBeenCalledWith('A1', 's1', { includePasswordPlain: true });
     expect(result).toEqual({ data: pesertas, status: 200 });
   });
 });

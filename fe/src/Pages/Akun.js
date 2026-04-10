@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { Button, Label, Spinner, TextInput } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
-import { useRecoilState } from 'recoil';
+import { useSetRecoilState } from 'recoil';
 import Auth from '../layouts/Auth';
 import { userDataAtom } from '../recoil/atom/userAtom';
 import PasswordInput from '../components/PasswordInput';
@@ -12,7 +12,7 @@ export default function Akun() {
   const [loading, setLoading] = useState(true);
   const [notifSuccess, setNotifSuccess] = useState(null);
   const [loaded, setLoaded] = useState(false)
-  const [, setUserData] = useRecoilState(userDataAtom);
+  const setUserData = useSetRecoilState(userDataAtom);
 
   useEffect(() => {
     axios.get('/check')
@@ -81,7 +81,12 @@ export default function Akun() {
           <TextInput type={`email`} value={data?.email} name='email' onChange={handleChange} disabled={loading} required />
         </div>
         <div className="flex flex-col gap-1">
-          <Label>Password</Label>
+          <Label>Password Saat Ini</Label>
+          <PasswordInput value={data?.current_password} name='current_password' onChange={handleChange} disabled={loading} autoComplete='current-password' />
+          <p className="text-xs text-gray-500">Wajib diisi untuk mengubah data akun</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label>Password Baru</Label>
           <PasswordInput value={data?.password} name='password' onChange={handleChange} disabled={loading} autoComplete='new-password' />
         </div>
         <div className="flex flex-col gap-1">

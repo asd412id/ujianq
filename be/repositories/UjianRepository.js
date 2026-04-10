@@ -223,7 +223,7 @@ class UjianRepository extends BaseRepository {
 
   async stopPesertaLogin(loginId, pesertaId) {
     return this.PesertaLogin.update({ end: new Date() }, {
-      where: { id: loginId, pesertaId }
+      where: { id: loginId, pesertaId, end: null }
     });
   }
 

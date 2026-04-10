@@ -66,12 +66,11 @@ class PenilaiRepository extends BaseRepository {
   }
 
   async findByEmail(email, excludeId) {
-    return this.findOne({
-      where: {
-        email,
-        id: { [Op.ne]: excludeId }
-      }
-    });
+    const where = { email };
+    if (excludeId) {
+      where.id = { [Op.ne]: excludeId };
+    }
+    return this.findOne({ where });
   }
 
   async updateByIdAndSekolah(id, sekolahId, data, options = {}) {

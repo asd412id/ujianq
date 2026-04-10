@@ -26,8 +26,7 @@ export default function Form({ open = false, data = {}, title = 'Sekolah Baru', 
   const handleChange = (e) => {
     const name = e.target.name;
     const value = e.target.value;
-    form[name] = value;
-    setForm({ ...form });
+    setForm(prev => ({ ...prev, [name]: value }));
   };
 
   const submit = async (e) => {

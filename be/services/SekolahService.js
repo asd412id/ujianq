@@ -12,6 +12,7 @@ const Jadwal = require('../models/JadwalModel');
 const JadwalKategori = require('../models/JadwalKategoriModel');
 const { isOperatorLike } = require('../utils/ResponseHelper');
 const { assertSekolahStorageQuota, applySekolahStorageDelta, getFileSizeSafe, isWithin } = require('../utils/StorageUsage');
+const { cacheGet, cacheSet } = require('../utils/RedisCache');
 
 const repo = new SekolahRepository(Sekolah, Mapel, User, Peserta, Soal, SoalKategori, Jadwal, JadwalKategori);
 
@@ -51,7 +52,7 @@ async function update({ sekolahId, name, opt, files }) {
       return { error: 'File kop tidak boleh lebih dari 2MB', status: 406 };
     }
 
-    const ext = extname(kop.name);
+    const ext = extname(kop.name).toLowerCase();
     const allowedExt = ['.jpg', '.jpeg', '.png'];
     if (!allowedExt.includes(ext)) {
       return { error: 'File kop hanya boleh berekstensi jpg, jpeg, atau png', status: 406 };
@@ -100,30 +101,32 @@ async function update({ sekolahId, name, opt, files }) {
 }
 
 async function getStatus({ user }) {
-  const sekolah = await repo.findByIdWithStorage(user.sekolahId);
+  const cacheKey = `dashboard:status:${user.sekolahId}:${user.id}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached) return { data: cached };
+
   const isOp = isOperatorLike(user);
 
-  const mapel = await repo.countMapel(user.sekolahId);
-  const penilai = await repo.countPenilai(user.sekolahId);
-  const peserta = await repo.countPeserta(user.sekolahId);
-  const soal = isOp
-    ? await repo.countSoalAll(user.sekolahId)
-    : await repo.countSoalByUser(user.sekolahId, user.id);
-  const jadwal = isOp
-    ? await repo.countJadwalAll(user.sekolahId)
-    : await repo.countJadwalByUser(user.sekolahId, user.id);
+  const [sekolah, mapel, penilai, peserta, soal, jadwal] = await Promise.all([
+    repo.findByIdWithStorage(user.sekolahId),
+    repo.countMapel(user.sekolahId),
+    repo.countPenilai(user.sekolahId),
+    repo.countPeserta(user.sekolahId),
+    isOp ? repo.countSoalAll(user.sekolahId) : repo.countSoalByUser(user.sekolahId, user.id),
+    isOp ? repo.countJadwalAll(user.sekolahId) : repo.countJadwalByUser(user.sekolahId, user.id)
+  ]);
 
-  return {
-    data: {
-      mapel,
-      penilai,
-      peserta,
-      soal,
-      jadwal,
-      maxStorageBytes: sekolah?.maxStorageBytes ?? 0,
-      storageUsedBytes: sekolah?.storageUsedBytes ?? 0
-    }
+  const data = {
+    mapel,
+    penilai,
+    peserta,
+    soal,
+    jadwal,
+    maxStorageBytes: sekolah?.maxStorageBytes ?? 0,
+    storageUsedBytes: sekolah?.storageUsedBytes ?? 0
   };
+  await cacheSet(cacheKey, data, 30);
+  return { data };
 }
 
 module.exports = { getData, update, getStatus };

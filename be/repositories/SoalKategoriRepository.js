@@ -46,10 +46,20 @@ class SoalKategoriRepository extends BaseRepository {
     return this.destroy({ where: { id, sekolahId } });
   }
 
-  async findSoalsByKategoriId(kategoriId) {
+  async findSoalsByKategoriId(kategoriId, sekolahId) {
+    const where = { soalKategoryId: kategoriId };
+    const include = sekolahId
+      ? [{
+          model: this.model,
+          required: true,
+          attributes: [],
+          where: { sekolahId }
+        }]
+      : [];
     return this.Soal.findAll({
-      where: { soalKategoryId: kategoriId },
-      attributes: ['id']
+      where,
+      attributes: ['id'],
+      include
     });
   }
 }

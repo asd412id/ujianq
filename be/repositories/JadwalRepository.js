@@ -138,15 +138,36 @@ class JadwalRepository extends BaseRepository {
   }
 
   async findByIdAndKategori(id, jadwalKategoryId, options = {}) {
-    return this.findOne({ where: { id, jadwalKategoryId }, ...options });
+    const include = options.sekolahId
+      ? [{
+          model: this.JadwalKategori,
+          required: true,
+          attributes: [],
+          where: { sekolahId: options.sekolahId }
+        }]
+      : [];
+    const { sekolahId, ...rest } = options;
+    return this.findOne({ where: { id, jadwalKategoryId }, include, ...rest });
   }
 
   async updateByIdAndKategori(id, jadwalKategoryId, data, options = {}) {
-    return this.update(data, { where: { id, jadwalKategoryId }, ...options });
+    // Sequelize Model.update() does not support include, so we use a
+    // find-then-update pattern to enforce sekolahId ownership.
+    const record = await this.findByIdAndKategori(id, jadwalKategoryId, options);
+    if (!record) return [0];
+    const { sekolahId, ...rest } = options;
+    await record.update(data, rest);
+    return [1];
   }
 
   async destroyByIdAndKategori(id, jadwalKategoryId, options = {}) {
-    return this.destroy({ where: { id, jadwalKategoryId }, ...options });
+    // Sequelize Model.destroy() does not support include, so we use a
+    // find-then-destroy pattern to enforce sekolahId ownership.
+    const record = await this.findByIdAndKategori(id, jadwalKategoryId, options);
+    if (!record) return 0;
+    const { sekolahId, ...rest } = options;
+    await record.destroy(rest);
+    return 1;
   }
 
   async countSoalItems(soalIds, options = {}) {
@@ -357,12 +378,12 @@ class JadwalRepository extends BaseRepository {
     return jadwal.addUsers(userIds, options);
   }
 
-  async updateLoginEnd(login) {
-    return login.update({ end: new Date() });
+  async updateLoginEnd(login, options = {}) {
+    return login.update({ end: new Date() }, options);
   }
 
-  async destroyLogin(login) {
-    return login.destroy();
+  async destroyLogin(login, options = {}) {
+    return login.destroy(options);
   }
 }
 

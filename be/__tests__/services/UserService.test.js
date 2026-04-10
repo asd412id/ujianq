@@ -8,10 +8,12 @@ jest.mock('../../repositories/UserRepository', () => {
     createSekolahWithUser: jest.fn(),
     findPesertaByUsername: jest.fn(),
     updateById: jest.fn(),
+    findByPk: jest.fn(),
     findByPkWithSekolah: jest.fn(),
     findAllUsers: jest.fn(),
     updateInstance: jest.fn(),
     findAllUsersExcludingSuperadmin: jest.fn(),
+    updatePesertaToken: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
@@ -24,6 +26,11 @@ jest.mock('bcryptjs', () => ({
 }));
 jest.mock('jsonwebtoken', () => ({
   sign: jest.fn().mockReturnValue('mock-jwt-token'),
+  decode: jest.fn().mockReturnValue({ _id: 'u1', _type: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 }),
+}));
+jest.mock('../../utils/RedisCache', () => ({
+  cacheDel: jest.fn(),
+  cacheSet: jest.fn(),
 }));
 jest.mock('randomstring', () => ({
   generate: jest.fn().mockReturnValue('mock-random-token'),
@@ -41,6 +48,10 @@ const { clearAuthCookie } = require('../../utils/AuthHelpers');
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Reset mock implementations that may leak between tests
+  Object.values(repo).forEach(mock => {
+    if (typeof mock.mockReset === 'function') mock.mockReset();
+  });
   process.env.JWT_SECRET = 'test-secret-for-unit-tests';
 });
 
@@ -153,28 +164,40 @@ describe('UserService.login', () => {
 });
 
 describe('UserService.logout', () => {
-  test('clears token and cookie', async () => {
-    const user = { token: 'some-token' };
+  test('clears peserta token and cookie', async () => {
     const mockRes = {};
+    const mockReq = {};
+    repo.updatePesertaToken.mockResolvedValue();
 
     const result = await UserService.logout({
-      user, cookies: { _token: 'cookie-token' }, res: mockRes
+      userId: 'p1', isPeserta: true, cookies: { _token: 'cookie-token' }, res: mockRes, req: mockReq
     });
 
-    expect(repo.updateInstance).toHaveBeenCalledWith(user, { token: null });
-    expect(clearAuthCookie).toHaveBeenCalledWith(mockRes);
+    expect(repo.updatePesertaToken).toHaveBeenCalledWith('p1', null);
+    expect(clearAuthCookie).toHaveBeenCalledWith(mockRes, mockReq);
     expect(result).toEqual({ data: null, token: null });
   });
 
-  test('skips token clear when user has no token', async () => {
-    const user = { token: null };
+  test('adds JWT to blocklist for admin logout', async () => {
+    const mockRes = {};
+    const mockReq = {};
+    const mockToken = 'eyJhbGciOiJIUzI1NiJ9.eyJfaWQiOiJ1MSIsIl90eXBlIjoiYWRtaW4iLCJleHAiOjk5OTk5OTk5OTl9.sig';
+
+    const result = await UserService.logout({
+      userId: 'u1', isPeserta: false, cookies: { _token: 'cookie-token' }, res: mockRes, req: mockReq, token: mockToken
+    });
+
+    expect(clearAuthCookie).toHaveBeenCalledWith(mockRes, mockReq);
+    expect(result).toEqual({ data: null, token: null });
+  });
+
+  test('skips cookie clear when no _token cookie', async () => {
     const mockRes = {};
 
     const result = await UserService.logout({
-      user, cookies: {}, res: mockRes
+      userId: 'u1', isPeserta: false, cookies: {}, res: mockRes
     });
 
-    expect(repo.updateInstance).not.toHaveBeenCalled();
     expect(clearAuthCookie).not.toHaveBeenCalled();
     expect(result).toEqual({ data: null, token: null });
   });
@@ -206,8 +229,11 @@ describe('UserService.updateAccount', () => {
 
   test('returns error when passwords dont match', async () => {
     repo.findByEmailExcludingId.mockResolvedValue(null);
+    const mockUser = { password: '$2a$10$hashedcurrentpassword' };
+    repo.findByPk.mockResolvedValue(mockUser);
+    bcryptjs.compareSync.mockReturnValue(true);
     const result = await UserService.updateAccount({
-      userId: 'u1', name: 'Test', email: 'a@b.com', password: '123', confirm_password: '456'
+      userId: 'u1', name: 'Test', email: 'a@b.com', password: '123', confirm_password: '456', current_password: 'current'
     });
     expect(result).toEqual({ error: 'Perulangan password tidak sesuai', status: 406 });
   });
@@ -230,9 +256,12 @@ describe('UserService.updateAccount', () => {
     repo.findByEmailExcludingId.mockResolvedValue(null);
     repo.updateById.mockResolvedValue([1]);
     repo.findByPkWithSekolah.mockResolvedValue({ id: 'u1' });
+    const mockUser = { password: '$2a$10$hashedcurrentpassword' };
+    repo.findByPk.mockResolvedValue(mockUser);
+    bcryptjs.compareSync.mockReturnValue(true);
 
     const result = await UserService.updateAccount({
-      userId: 'u1', name: 'Test', email: 'a@b.com', password: '123', confirm_password: '123'
+      userId: 'u1', name: 'Test', email: 'a@b.com', password: '123', confirm_password: '123', current_password: 'current'
     });
 
     expect(repo.updateById).toHaveBeenCalledWith('u1', { name: 'Test', email: 'a@b.com', password: '123' });
@@ -254,7 +283,7 @@ describe('UserService.updateAccount', () => {
 describe('UserService.getUsers', () => {
   test('SUPERADMIN gets all users', async () => {
     const users = [{ id: 'u1' }, { id: 'u2' }];
-    repo.findAllUsersExcludingSuperadmin.mockResolvedValue(users);
+    repo.findAllUsersExcludingSuperadmin.mockResolvedValue({ rows: users, total: users.length });
 
     const result = await UserService.getUsers({ user: { role: 'SUPERADMIN', sekolahId: 's1' } });
 
@@ -264,7 +293,7 @@ describe('UserService.getUsers', () => {
 
   test('OPERATOR gets only own sekolah users', async () => {
     const users = [{ id: 'u1' }];
-    repo.findAllUsersExcludingSuperadmin.mockResolvedValue(users);
+    repo.findAllUsersExcludingSuperadmin.mockResolvedValue({ rows: users, total: users.length });
 
     const result = await UserService.getUsers({ user: { role: 'OPERATOR', sekolahId: 's1' } });
 

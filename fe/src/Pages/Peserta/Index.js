@@ -169,8 +169,7 @@ export default function Index() {
 
   const importExcel = async (e) => {
     if (e.target.files[0] !== undefined) {
-      status.loaded = false;
-      setStatus({ ...status });
+      setStatus((s) => ({ ...s, loaded: false }));
       const workbook = new Excel.Workbook();
       const reader = new FileReader();
       reader.readAsArrayBuffer(e.target.files[0]);
@@ -180,29 +179,24 @@ export default function Index() {
           const wb = await workbook.xlsx.load(buffer);
           const sheet = wb.getWorksheet('Peserta');
           const dp = [];
-          for (let i = 1; i <= sheet.rowCount; i++) {
-            if (i > 1) {
-              const row = sheet.getRow(i);
-              const val = {
-                username: String(row.getCell('B').text),
-                name: String(row.getCell('C').text),
-                jk: String(row.getCell('D').text),
-                password: String(row.getCell('E').text),
-                ruang: String(row.getCell('F').text)
-              };
-              dp.push(val);
-            }
+          const maxRows = 5000;
+          for (let i = 2; i <= Math.min(sheet.rowCount, maxRows + 1); i++) {
+            const row = sheet.getRow(i);
+            dp.push({
+              username: String(row.getCell('B').text),
+              name: String(row.getCell('C').text),
+              jk: String(row.getCell('D').text),
+              password: String(row.getCell('E').text),
+              ruang: String(row.getCell('F').text)
+            });
           }
           uexcel.current.value = ''
           saveImported(dp);
         } catch (error) {
           uexcel.current.value = ''
-          status.error = 'Format file excel tidak dikenali!';
-          status.loaded = true;
-          setStatus({ ...status });
+          setStatus((s) => ({ ...s, error: 'Format file excel tidak dikenali!', loaded: true }));
           setTimeout(() => {
-            status.error = null;
-            setStatus({ ...status });
+            setStatus((s) => ({ ...s, error: null }));
           }, 3000);
         }
       }
@@ -214,12 +208,10 @@ export default function Index() {
       const res = await axios.post('/pesertas/import', data, {
         timeout: 180000
       });
-      status.loaded = true;
-      setStatus({ ...status });
+      setStatus((s) => ({ ...s, loaded: true }));
       successResponse(res);
     } catch (error) {
-      status.loaded = true;
-      setStatus({ ...status });
+      setStatus((s) => ({ ...s, loaded: true }));
       errorResponse(error);
     }
   }
@@ -241,20 +233,14 @@ export default function Index() {
     <Auth title={`Daftar Peserta`} success={status.success} error={status.error}>
       <Form
         open={form.show}
-        onClose={() => {
-          form.show = false;
-          setForm({ ...form });
-        }}
+        onClose={() => setForm((f) => ({ ...f, show: false }))}
         data={form.data}
         onSubmit={successResponse}
         title={form.title} />
 
       <DeleteModal
         open={destroy.show}
-        onClose={() => {
-          destroy.show = false;
-          setDestroy({ ...destroy });
-        }}
+        onClose={() => setDestroy((d) => ({ ...d, show: false }))}
         onSubmit={successResponse}
         onError={errorResponse}
         text={destroy.title}
@@ -264,11 +250,7 @@ export default function Index() {
         open={destroyBatch.show}
         accept='Ya, Saya Yakin'
         reject='Tidak'
-        onClose={() => {
-          destroyBatch.show = false;
-          destroyBatch.ruang = '';
-          setDestroyBatch({ ...destroyBatch });
-        }}
+        onClose={() => setDestroyBatch({ show: false, ruang: '' })}
         onSubmit={destroyAll}>
         <div className="mb-5">
           <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200" />
@@ -278,8 +260,7 @@ export default function Index() {
           <div className="flex justify-center">
             <div className="w-48 text-left">
               <SearchSelect value={destroyBatch?.ruang ? { id: destroyBatch?.ruang, text: destroyBatch?.ruang } : { id: '', text: 'Semua Ruang' }} options={[{ id: '', text: 'Semua Ruang' }, ...ruangs.map(v => { return { id: v, text: v } })]} placeholder='Pilih Ruang' onChange={e => {
-                destroyBatch.ruang = e.id;
-                setDestroyBatch({ ...destroyBatch });
+                setDestroyBatch((b) => ({ ...b, ruang: e.id }));
               }} />
             </div>
           </div>
@@ -290,13 +271,9 @@ export default function Index() {
         open={confirm.show}
         url={confirm.url}
         onError={errorResponse}
-        onClose={() => {
-          confirm.show = false;
-          setConfirm({ ...confirm });
-        }}
+        onClose={() => setConfirm({ show: false, text: '', url: '' })}
         onSubmit={(e) => {
-          confirm.show = false;
-          setConfirm({ ...confirm });
+          setConfirm({ show: false, text: '', url: '' });
           successResponse(e);
         }}
       >
@@ -313,24 +290,16 @@ export default function Index() {
           <div className="flex flex-col md:flex-row flex-wrap gap-2">
             <Button type='button' size={`sm`}
               onClick={() => {
-                form.data = initForm;
-                form.title = 'Data Baru';
-                form.show = true;
-                setForm({ ...form });
+                setForm({ data: initForm, title: 'Data Baru', show: true });
               }} disabled={!status.loaded}>Tambah Data</Button>
             {datas?.datas?.length > 0 &&
               <>
                 <Button type='button' size={`sm`} color='purple' onClick={() => downloadKartu()} disabled={!status.loaded}><FaIdCard className='w-4 h-4 mr-1' /> Download Kartu</Button>
                 <Button type='button' size={`sm`} color='failure' onClick={() => {
-                  destroyBatch.show = true;
-                  destroyBatch.ruang = '';
-                  setDestroyBatch({ ...destroyBatch });
+                  setDestroyBatch({ show: true, ruang: '' });
                 }} disabled={!status.loaded}><BsTrash2 className='w-4 h-4 mr-1' /> Hapus Semua</Button>
                 <Button type='button' size={`sm`} color='success' onClick={() => {
-                  confirm.text = `Yakin ingin mereset login semua peserta?`;
-                  confirm.url = `/pesertas/reset`
-                  confirm.show = true;
-                  setConfirm({ ...confirm });
+                  setConfirm({ text: 'Yakin ingin mereset login semua peserta?', url: '/pesertas/reset', show: true });
                 }} disabled={!status.loaded}><AiOutlineLogout className='w-4 h-4 mr-1' /> Reset Login</Button>
               </>
             }
@@ -417,25 +386,16 @@ export default function Index() {
                           {v.token !== null &&
                             <Button className='py-1 px-0' pill={true} size={`xs`} color='purple' title='Reset Login'
                               onClick={() => {
-                                confirm.text = `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`;
-                                confirm.url = `/pesertas/${v.id}/reset`
-                                confirm.show = true;
-                                setConfirm({ ...confirm });
+                                setConfirm({ text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`, url: `/pesertas/${v.id}/reset`, show: true });
                               }}><AiOutlineLogout className='w-3 h-3' /></Button>
                           }
                           <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
                             onClick={() => {
-                              form.data = { ...initForm, ...v };
-                              form.show = true;
-                              form.title = `Ubah Data ${v.name}`;
-                              setForm({ ...form });
+                              setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
                             }}><HiPencil className='w-3 h-3' /></Button>
                           <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
                             onClick={() => {
-                              destroy.link = `/pesertas/${v.id}`;
-                              destroy.title = v.name;
-                              destroy.show = true;
-                              setDestroy({ ...destroy });
+                              setDestroy({ link: `/pesertas/${v.id}`, title: v.name, show: true });
                             }}><HiTrash className='w-3 h-3' /></Button>
                         </div>
                       </Table.Cell>

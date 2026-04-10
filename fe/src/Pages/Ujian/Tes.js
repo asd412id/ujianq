@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { Button, Card, Checkbox, Modal, Radio, Textarea, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import useOnlineStatus from './hooks/useOnlineStatus'
+import useAssetPrefetch from './hooks/useAssetPrefetch'
 import { useRecoilState } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
 import { useNavigate } from 'react-router-dom';
@@ -42,19 +44,11 @@ export default function Tes() {
   const [, setTm] = useRecoilState(MonitoringInterval);
   const [ready, setReady] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
-  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const { isOnline, isBackendReachable, uiOnline, uiBackendReachable, setIsBackendReachable } = useOnlineStatus();
+  const { assetPrefetch, assetPrefetchBlocking, assetPrefetchProgress, prefetchExamImages, extractImageUrlsFromHtml } = useAssetPrefetch();
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isBackendReachable, setIsBackendReachable] = useState(true);
-  const [uiOnline, setUiOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [uiBackendReachable, setUiBackendReachable] = useState(true);
-  const [assetPrefetch, setAssetPrefetch] = useState({ visible: false, requestId: null, status: null, total: 0, done: 0 });
-  const [assetPrefetchBlocking, setAssetPrefetchBlocking] = useState(false);
   const [storageWarning, setStorageWarning] = useState(null);
   const [transitionBlocking, setTransitionBlocking] = useState({ visible: false, text: '' });
-  const assetPrefetchTimeoutRef = useRef(null);
-  const assetPrefetchHideRef = useRef(null);
-  const uiOnlineTimerRef = useRef(null);
-  const uiBackendTimerRef = useRef(null);
   const [timeUp, setTimeUp] = useState(false);
   const [timeUpDialog, setTimeUpDialog] = useState(false);
   const timeUpFinalizeTimerRef = useRef(null);
@@ -64,9 +58,11 @@ export default function Tes() {
   const xarrowIntervalRef = useRef(null);
   const pollingInFlightRef = useRef(false);
   const pollUjianStatusRef = useRef(null);
+  const getUjianRef = useRef(null);
   const syncInFlightRef = useRef(false);
   const syncRetryTimeoutRef = useRef(null);
   const updateAnswerRef = useRef(null);
+  const jawabanRef = useRef(jawaban);
   const autoSyncTimeoutRef = useRef(null);
   const isFinalizingRef = useRef(false);
   const [pendingFinish, setPendingFinish] = useState(false);
@@ -93,129 +89,6 @@ export default function Tes() {
       return false;
     }
   }, [stableStringify]);
-
-  const backendOrigin = useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    const backendBase = String(process.env.REACT_APP_BACKEND_URL || '');
-    try {
-      return new URL(backendBase, window.location.origin).origin;
-    } catch (e) {
-      return window.location.origin;
-    }
-  }, []);
-
-  const extractImageUrlsFromHtml = useCallback((html) => {
-    const value = String(html || '');
-    const urls = [];
-    const re = /<img\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi;
-    let match;
-    while ((match = re.exec(value))) {
-      const src = String(match[1] || '').trim();
-      if (!src) continue;
-      if (src.startsWith('data:') || src.startsWith('blob:')) continue;
-      if (src.startsWith('/assets/')) {
-        urls.push(`${backendOrigin}${src}`);
-      } else {
-        urls.push(src);
-      }
-    }
-    return urls;
-  }, [backendOrigin]);
-
-  useEffect(() => {
-    try {
-      if (typeof navigator === 'undefined') return;
-      if (!('serviceWorker' in navigator)) return;
-
-      const onMessage = (event) => {
-        const data = event?.data;
-        if (!data || data.type !== 'CACHE_URLS_STATUS') return;
-
-        setAssetPrefetch((prev) => {
-          if (!prev?.requestId) return prev;
-          if (String(data.requestId || '') !== String(prev.requestId || '')) return prev;
-
-          const total = Number.isFinite(data.total) ? data.total : prev.total;
-          const done = Number.isFinite(data.done) ? data.done : prev.done;
-          const status = data.status || prev.status;
-          return { ...prev, visible: true, total, done, status };
-        });
-
-        if (data.status === 'done') {
-          if (assetPrefetchTimeoutRef.current) {
-            clearTimeout(assetPrefetchTimeoutRef.current);
-            assetPrefetchTimeoutRef.current = null;
-          }
-          if (assetPrefetchHideRef.current) {
-            clearTimeout(assetPrefetchHideRef.current);
-            assetPrefetchHideRef.current = null;
-          }
-          setAssetPrefetch((prev) => {
-            if (String(prev?.requestId || '') !== String(data.requestId || '')) return prev;
-            return { ...prev, visible: false };
-          });
-          setAssetPrefetchBlocking(false);
-        }
-      };
-
-      navigator.serviceWorker.addEventListener('message', onMessage);
-      return () => {
-        navigator.serviceWorker.removeEventListener('message', onMessage);
-      };
-    } catch (e) {
-    }
-  }, []);
-
-  const prefetchExamImages = useCallback((ujian) => {
-    try {
-      if (typeof navigator === 'undefined') return;
-      if (!('serviceWorker' in navigator)) return;
-      const tests = Array.isArray(ujian?.peserta_tests) ? ujian.peserta_tests : [];
-      const urls = new Set();
-
-      tests.forEach((t) => {
-        extractImageUrlsFromHtml(t?.text).forEach((u) => urls.add(u));
-        (Array.isArray(t?.options) ? t.options : []).forEach((o) => {
-          extractImageUrlsFromHtml(o?.text).forEach((u) => urls.add(u));
-        });
-        (Array.isArray(t?.relations) ? t.relations : []).forEach((r) => {
-          extractImageUrlsFromHtml(r?.text).forEach((u) => urls.add(u));
-        });
-      });
-
-      const list = Array.from(urls);
-      if (!list.length) return;
-
-      const requestId = `${ujian?.id || 'ujian'}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      setAssetPrefetch({ visible: true, requestId, status: 'start', total: list.length, done: 0 });
-      setAssetPrefetchBlocking(true);
-
-      if (assetPrefetchTimeoutRef.current) {
-        clearTimeout(assetPrefetchTimeoutRef.current);
-        assetPrefetchTimeoutRef.current = null;
-      }
-      if (assetPrefetchHideRef.current) {
-        clearTimeout(assetPrefetchHideRef.current);
-        assetPrefetchHideRef.current = null;
-      }
-      assetPrefetchTimeoutRef.current = setTimeout(() => {
-        assetPrefetchTimeoutRef.current = null;
-        setAssetPrefetch((prev) => {
-          if (String(prev?.requestId || '') !== String(requestId)) return prev;
-          return { ...prev, visible: false };
-        });
-        setAssetPrefetchBlocking(false);
-      }, 45000);
-
-      navigator.serviceWorker.ready
-        .then((reg) => {
-          reg?.active?.postMessage({ type: 'CACHE_URLS', urls: list, requestId });
-        })
-        .catch(() => {
-        });
-    } catch (e) {
-    }
-  }, [extractImageUrlsFromHtml]);
 
   const clearLocalCache = useCallback((id) => {
     if (!id) return;
@@ -309,11 +182,17 @@ export default function Tes() {
     return startMs + durationMs;
   }, [dataUjian?.jadwal?.duration, dataUjian?.start]);
 
+  // AudioContext singleton ref to avoid leaking instances
+  const audioCtxRef = useRef(null);
+
   const playLeaveWarningSound = useCallback(() => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -334,12 +213,6 @@ export default function Tes() {
 
       osc.start(t0);
       osc.stop(t0 + 0.26);
-      osc.onended = () => {
-        try {
-          ctx.close?.();
-        } catch (e) {
-        }
-      };
     } catch (e) {
     }
   }, []);
@@ -361,86 +234,10 @@ export default function Tes() {
   }, [updateXarrow]);
 
   useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
-
-  useEffect(() => {
-    const thresholdMs = 1200;
-
-    if (!isOnline) {
-      if (uiOnlineTimerRef.current) {
-        clearTimeout(uiOnlineTimerRef.current);
-        uiOnlineTimerRef.current = null;
-      }
-      setUiOnline(false);
-      return;
-    }
-
-    if (!uiOnline) {
-      if (!uiOnlineTimerRef.current) {
-        uiOnlineTimerRef.current = setTimeout(() => {
-          uiOnlineTimerRef.current = null;
-          setUiOnline(true);
-        }, thresholdMs);
-      }
-    }
-
-    return () => {
-      if (uiOnlineTimerRef.current) {
-        clearTimeout(uiOnlineTimerRef.current);
-        uiOnlineTimerRef.current = null;
-      }
-    };
-  }, [isOnline, uiOnline]);
-
-  useEffect(() => {
-    const thresholdMs = 1200;
-
-    if (!isOnline) {
-      if (uiBackendTimerRef.current) {
-        clearTimeout(uiBackendTimerRef.current);
-        uiBackendTimerRef.current = null;
-      }
-      setUiBackendReachable(true);
-      return;
-    }
-
-    if (isBackendReachable) {
-      if (uiBackendTimerRef.current) {
-        clearTimeout(uiBackendTimerRef.current);
-        uiBackendTimerRef.current = null;
-      }
-      setUiBackendReachable(true);
-      return;
-    }
-
-    if (uiBackendReachable && !uiBackendTimerRef.current) {
-      uiBackendTimerRef.current = setTimeout(() => {
-        uiBackendTimerRef.current = null;
-        setUiBackendReachable(false);
-      }, thresholdMs);
-    }
-
-    return () => {
-      if (uiBackendTimerRef.current) {
-        clearTimeout(uiBackendTimerRef.current);
-        uiBackendTimerRef.current = null;
-      }
-    };
-  }, [isBackendReachable, isOnline, uiBackendReachable]);
-
-  useEffect(() => {
-    setJawaban({});
     setNumber(0);
     setStopUjian(false);
-  }, [setJawaban, setNumber, setStopUjian]);
+    // jawaban is reset inside getUjian to avoid flash-clearing answers
+  }, [setNumber, setStopUjian]);
 
   const getUjian = useCallback(async () => {
     try {
@@ -633,6 +430,10 @@ export default function Tes() {
     pollUjianStatusRef.current = pollUjianStatus;
   }, [pollUjianStatus]);
 
+  useEffect(() => {
+    getUjianRef.current = getUjian;
+  }, [getUjian]);
+
   const clearLeaveGuard = useCallback(() => {
     leaveArmedRef.current = false;
     leaveDeadlineRef.current = null;
@@ -649,9 +450,20 @@ export default function Tes() {
       if (!id) return;
       const apiBase = process.env.REACT_APP_BACKEND_URL || '';
       const url = `${apiBase}/ujian/${id}/force-stop`;
-      const body = new Blob([JSON.stringify({})], { type: 'application/json' });
-      if (navigator?.sendBeacon) {
-        navigator.sendBeacon(url, body);
+      // Use fetch with keepalive for reliable cross-origin stop
+      if (typeof fetch === 'function') {
+        // Use Blob with text/plain to avoid CORS preflight (no custom headers)
+        const blob = new Blob(['{}'], { type: 'text/plain' });
+        fetch(url, {
+          method: 'POST',
+          keepalive: true,
+          credentials: 'include',
+          body: blob
+        }).catch(() => {});
+      } else if (navigator?.sendBeacon) {
+        const fd = new FormData();
+        fd.append('payload', '{}');
+        navigator.sendBeacon(url, fd);
       }
     } catch (e) {
     }
@@ -782,14 +594,6 @@ export default function Tes() {
     return isSyncing ? 'Online • Mengirim...' : 'Online';
   }, [isSyncing, uiBackendReachable, uiOnline]);
 
-  const assetPrefetchProgress = useMemo(() => {
-    const total = Number(assetPrefetch?.total) || 0;
-    const doneRaw = Number(assetPrefetch?.done) || 0;
-    const done = Math.min(Math.max(0, doneRaw), total);
-    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-    return { total, done, pct };
-  }, [assetPrefetch?.done, assetPrefetch?.total]);
-
   const unansweredNumbers = useMemo(() => {
     const tests = Array.isArray(dataUjian?.peserta_tests) ? dataUjian.peserta_tests : [];
     const missing = [];
@@ -847,9 +651,10 @@ export default function Tes() {
     if (!dataUjian?.id) return;
     if (!isOnline) return;
     if (syncInFlightRef.current) return;
-    if (!jawaban || Object.keys(jawaban).length === 0) return;
+    const currentJawaban = jawabanRef.current;
+    if (!currentJawaban || Object.keys(currentJawaban).length === 0) return;
 
-    let filter = Object.entries(jawaban).filter(([i, v]) => v?.sent === false);
+    let filter = Object.entries(currentJawaban).filter(([i, v]) => v?.sent === false);
     filter = Object.fromEntries(filter);
     if (Object.keys(filter).length === 0) return;
 
@@ -916,7 +721,11 @@ export default function Tes() {
       syncInFlightRef.current = false;
       setIsSyncing(false);
     }
-  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, jawaban, navigate, setJawaban]);
+  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, navigate, setJawaban]);
+
+  useEffect(() => {
+    jawabanRef.current = jawaban;
+  }, [jawaban]);
 
   useEffect(() => {
     updateAnswerRef.current = updateAnswer;
@@ -959,14 +768,6 @@ export default function Tes() {
 
   useEffect(() => {
     return () => {
-      if (assetPrefetchTimeoutRef.current) {
-        clearTimeout(assetPrefetchTimeoutRef.current);
-        assetPrefetchTimeoutRef.current = null;
-      }
-      if (assetPrefetchHideRef.current) {
-        clearTimeout(assetPrefetchHideRef.current);
-        assetPrefetchHideRef.current = null;
-      }
       if (syncRetryTimeoutRef.current) {
         clearTimeout(syncRetryTimeoutRef.current);
         syncRetryTimeoutRef.current = null;
@@ -1145,13 +946,14 @@ export default function Tes() {
 
   useEffect(() => {
     initOfflineStorage().finally(() => {
-      getUjian();
+      getUjianRef.current?.();
     });
-  }, [getUjian]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (isLogin && dataUjian?.id) {
-      pollUjianStatus();
+      pollUjianStatusRef.current?.();
     }
     return () => {
       setTm((prev) => {
@@ -1159,7 +961,8 @@ export default function Tes() {
         return null;
       });
     };
-  }, [dataUjian?.id, isLogin, pollUjianStatus, setTm]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataUjian?.id, isLogin, setTm]);
 
   useEffect(() => {
     if (dataUjian && dataUjian.peserta_tests && number < dataUjian.peserta_tests.length) {
@@ -1196,7 +999,7 @@ export default function Tes() {
 
     xarrowIntervalRef.current = setInterval(() => {
       updateXarrowRef.current?.();
-    }, 100);
+    }, 500);
     return () => {
       if (xarrowIntervalRef.current) {
         clearInterval(xarrowIntervalRef.current);
@@ -1406,12 +1209,23 @@ export default function Tes() {
               blockIfUnanswered={unansweredNumbers.length}
             >
               <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
-              <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+              {(!isOnline || !isBackendReachable) && (
+                <div className='mt-3 mb-2 rounded-lg bg-rose-50 p-3 text-center text-sm font-semibold text-rose-700 ring-1 ring-rose-200'>
+                  {!isOnline ? 'Kamu sedang offline.' : 'Tidak dapat terhubung ke server.'} Jawaban akan disimpan lokal dan ujian akan diselesaikan otomatis saat koneksi pulih.
+                </div>
+              )}
+              {(!isOnline || !isBackendReachable) ? (
+                <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Jawaban yang sudah tersimpan tidak akan hilang.</p>
+              ) : unansweredNumbers.length > 0 ? (
+                <p className='mt-2 mb-4 text-center text-sm text-slate-600'>Kamu belum menjawab semua soal. Soal yang tidak dijawab akan mendapat <span className='font-bold text-rose-600'>nilai 0</span>.</p>
+              ) : (
+                <p className='mt-2 mb-6 text-center text-sm text-slate-600'>Pastikan jawaban kamu sudah sesuai. Ujian akan diakhiri setelah kamu konfirmasi.</p>
+              )}
               {unansweredNumbers.length > 0 && (
-                <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-xs font-semibold text-amber-800 ring-1 ring-amber-200'>
-                  Masih ada {unansweredNumbers.length} soal belum dijawab. Cek kembali nomor:
-                  <div className='mt-1 break-words font-bold text-amber-900'>
-                    {unansweredNumbersText}
+                <div className='mb-4 rounded-lg bg-amber-50 p-3 text-left text-sm text-amber-800 ring-1 ring-amber-200'>
+                  <div className='font-semibold'><span className='text-amber-900'>{unansweredNumbers.length}</span> dari <span className='text-amber-900'>{dataUjian?.peserta_tests?.length ?? 0}</span> soal belum dijawab:</div>
+                  <div className='mt-1 break-words text-xs font-bold text-amber-900'>
+                    Nomor {unansweredNumbersText}
                   </div>
                 </div>
               )}
@@ -1763,7 +1577,12 @@ export default function Tes() {
                                 </tbody>
                               </table>
                               {jawaban[soal.id]?.jawaban?.corrects !== undefined && Object.keys(jawaban[soal.id]?.jawaban?.corrects).map(k => {
-                                return jawaban[soal.id]?.jawaban?.corrects?.[k] != null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${jawaban[soal.id]?.jawaban?.corrects?.[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
+                                const relValue = jawaban[soal.id]?.jawaban?.corrects?.[k];
+                                if (relValue == null) return null;
+                                const startEl = document.getElementById(`opt-${k}`);
+                                const endEl = document.getElementById(`rel-${relValue}`);
+                                if (!startEl || !endEl) return null;
+                                return <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${relValue}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
                               })}
                             </div>
                             : null}
@@ -1788,16 +1607,6 @@ export default function Tes() {
               }}>Berikutnya <MdArrowForward className='w-5 h-5 ml-2' /></Button>
 
             <Button color={'failure'} className='col-span-2 sm:col-span-1 flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
-              if (!isOnline) {
-                setError('Sedang offline. Pastikan online sebelum menyelesaikan ujian.');
-                setTimeout(() => setError(null), 3000);
-                return;
-              }
-              if (!isBackendReachable) {
-                setError('Tidak dapat terhubung ke server. Coba lagi setelah jaringan/server membaik.');
-                setTimeout(() => setError(null), 3000);
-                return;
-              }
               if (isSyncing) {
                 setError('Sedang mengirim jawaban. Tunggu sebentar.');
                 setTimeout(() => setError(null), 3000);

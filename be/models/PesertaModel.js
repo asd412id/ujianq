@@ -61,9 +61,6 @@ const Peserta = db.define('pesertas', {
     },
     {
       fields: ['sekolahId', 'ruang']
-    },
-    {
-      fields: ['sekolahId', 'username']
     }
   ],
   charset: 'utf8mb4',

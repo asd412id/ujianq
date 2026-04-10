@@ -2,7 +2,7 @@ import axios from 'axios'
 import { Dropdown } from 'flowbite-react'
 import React, { useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useRecoilState, useRecoilValue } from 'recoil'
+import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil'
 import { DataUjian } from '../recoil/atom/DataUjian'
 import { ServerTimeOffset } from '../recoil/atom/ServerTimeOffset'
 import { expandSidebar } from '../recoil/atom/navigation'
@@ -19,7 +19,7 @@ export default function NavbarMenu() {
   const dataUjian = useRecoilValue(DataUjian);
   const serverTimeOffset = useRecoilValue(ServerTimeOffset);
   const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
-  const [, setStopUjian] = useRecoilState(StopUjian);
+  const setStopUjian = useSetRecoilState(StopUjian);
   const navigate = useNavigate();
   const activeSekolahId = localStorage.getItem('activeSekolahId');
   const activeSekolahName = localStorage.getItem('activeSekolahName');
@@ -54,8 +54,8 @@ export default function NavbarMenu() {
 
   return (
     <header className='fixed inset-x-0 top-0 z-40 overflow-visible border-b border-gray-200 bg-white/80 backdrop-blur dark:border-gray-800 dark:bg-gray-900/80'>
-      <div className='mx-auto flex h-14 w-full max-w-screen-2xl min-w-0 items-center justify-between px-3 sm:px-6 lg:px-10'>
-        <div className='flex min-w-0 items-center gap-3'>
+      <div className='mx-auto flex h-14 w-full max-w-screen-2xl min-w-0 items-center px-3 sm:px-6 lg:px-10'>
+        <div className='flex min-w-0 flex-1 items-center gap-3'>
           <button
             type='button'
             className='inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white/60 p-2 text-slate-700 shadow-sm shadow-slate-900/5 hover:bg-white focus:outline-none focus:ring-2 focus:ring-sky-200 dark:border-gray-800 dark:bg-gray-900/60 dark:text-slate-200'
@@ -80,15 +80,16 @@ export default function NavbarMenu() {
 
         {dataUjian !== null && (
           <>
-            <div className='hidden sm:flex'>
+            <div className='hidden sm:flex justify-center flex-1'>
               <div className='font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg shadow-sm px-3 text-lg'>
                 {endMs && <Timer endMs={endMs} onComplete={setEndUjian} now={serverNow} />}
               </div>
             </div>
           </>
         )}
+        {dataUjian === null && <div className='flex-1' />}
 
-        <div className='flex shrink-0 items-center gap-2'>
+        <div className='flex shrink-0 flex-1 items-center justify-end gap-2'>
           {dataUjian !== null && (
             <div className='flex sm:hidden'>
               <div className='inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-sm font-bold tabular-nums text-emerald-700 shadow-sm shadow-slate-900/5'>

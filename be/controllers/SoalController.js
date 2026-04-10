@@ -12,7 +12,8 @@ module.exports.getSoals = async (req, res) => {
     });
     return res.status(200).json(result);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat mengambil data: ' + error.message);
+    console.error('[SoalController] getSoals:', error);
+    return sendStatus(res, 500, 'Tidak dapat mengambil data');
   }
 };
 
@@ -40,7 +41,8 @@ module.exports.store = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SoalController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 

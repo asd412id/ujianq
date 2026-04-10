@@ -39,30 +39,46 @@ class UserRepository extends BaseRepository {
     });
   }
 
-  async findAllUsers(where) {
-    return this.model.scope('hidePassword').findAll({
+  async findAllUsers(where, { limit, offset } = {}) {
+    const opts = {
       where,
       order: [['name', 'asc']],
       include: this.Sekolah
-    });
+    };
+    if (limit != null) {
+      opts.limit = limit;
+      opts.offset = offset || 0;
+      const { count, rows } = await this.model.scope('hidePassword').findAndCountAll(opts);
+      return { rows, total: count };
+    }
+    const rows = await this.model.scope('hidePassword').findAll(opts);
+    return { rows, total: rows.length };
   }
 
   async updateInstance(instance, data) {
     return instance.update(data);
   }
 
-  async findAllUsersExcludingSuperadmin(sekolahId, isSuperadmin) {
+  async findAllUsersExcludingSuperadmin(sekolahId, isSuperadmin, { limit, offset } = {}) {
     const where = {
       role: { [Op.ne]: 'SUPERADMIN' }
     };
     if (!isSuperadmin) {
       where.sekolahId = sekolahId;
     }
-    return this.model.scope('hidePassword').findAll({
+    const opts = {
       where,
       order: [['name', 'asc']],
       include: this.Sekolah
-    });
+    };
+    if (limit != null) {
+      opts.limit = limit;
+      opts.offset = offset || 0;
+      const { count, rows } = await this.model.scope('hidePassword').findAndCountAll(opts);
+      return { rows, total: count };
+    }
+    const rows = await this.model.scope('hidePassword').findAll(opts);
+    return { rows, total: rows.length };
   }
 }
 

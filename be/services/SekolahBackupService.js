@@ -8,6 +8,7 @@ const unzipper = require('unzipper');
 const SekolahBackupRepository = require('../repositories/SekolahBackupRepository');
 const db = require('../configs/Database.js');
 const Sekolah = require('../models/SekolahModel.js');
+const { encrypt, decrypt } = require('../utils/Crypto.js');
 const {
   assertSekolahStorageQuota,
   getDirSizeSafe,
@@ -136,40 +137,56 @@ async function buildBackupPayload(sekolahId, include) {
   const sekolah = await repo.findSekolahByPk(sekolahId);
   if (!sekolah) throw new Error('Data sekolah tidak ditemukan');
 
-  const userRows = include.has('users') ? await repo.fetchUsersBySekolah(sekolahId) : [];
-  const mapelRows = include.has('mapel') ? await repo.fetchMapelsBySekolah(sekolahId) : [];
-  const pesertaRows = include.has('peserta') ? await repo.fetchPesertasBySekolah(sekolahId) : [];
+  // Phase 1: independent base-table fetches in parallel
+  const [userRows, mapelRows, pesertaRowsRaw, soalKategoriRows, soalRows, jadwalKategoriRows] = await Promise.all([
+    include.has('users') ? repo.fetchUsersBySekolah(sekolahId) : [],
+    include.has('mapel') ? repo.fetchMapelsBySekolah(sekolahId) : [],
+    include.has('peserta') ? repo.fetchPesertasBySekolah(sekolahId) : [],
+    include.has('soal') ? repo.fetchSoalKategoriesBySekolah(sekolahId) : [],
+    include.has('soal') ? repo.fetchSoalsBySekolah(sekolahId) : [],
+    include.has('jadwal') ? repo.fetchJadwalKategoriesBySekolah(sekolahId) : []
+  ]);
 
-  const soalKategoriRows = include.has('soal') ? await repo.fetchSoalKategoriesBySekolah(sekolahId) : [];
-  const soalRows = include.has('soal') ? await repo.fetchSoalsBySekolah(sekolahId) : [];
+  const pesertaRows = pesertaRowsRaw.map(r => {
+    const decrypted = r.password_plain ? decrypt(r.password_plain) : null;
+    return {
+      ...r,
+      password_plain: decrypted !== null ? decrypted : r.password_plain
+    };
+  });
+
+  // Derive IDs for phase-2 queries
   const soalIds = include.has('soal') ? readIds(soalRows) : [];
-  const soalItemRows = include.has('soal') && soalIds.length ? await repo.fetchSoalItemsBySoalIds(soalIds) : [];
-
-  const jadwalKategoriRows = include.has('jadwal') ? await repo.fetchJadwalKategoriesBySekolah(sekolahId) : [];
   const jadwalKategoriIds = include.has('jadwal') ? readIds(jadwalKategoriRows) : [];
-  const jadwalRows = include.has('jadwal') && jadwalKategoriIds.length ? await repo.fetchJadwalsByKategoriIds(jadwalKategoriIds) : [];
-  const jadwalIds = include.has('jadwal') ? readIds(jadwalRows) : [];
-
   const pesertaIds = include.has('peserta') ? readIds(pesertaRows) : [];
-  const loginRows = include.has('history') && pesertaIds.length ? await repo.fetchPesertaLoginsByPesertaIds(pesertaIds) : [];
-  const loginIds = include.has('history') ? readIds(loginRows) : [];
-  const testRows = include.has('history') && loginIds.length ? await repo.fetchPesertaTestsByLoginIds(loginIds) : [];
-
   const userIds = include.has('users') ? readIds(userRows) : [];
   const mapelIds = include.has('mapel') ? readIds(mapelRows) : [];
-
-  const userMapelRows = shouldIncludePivot(include, 'users', 'mapel') && userIds.length && mapelIds.length
-    ? await repo.fetchUserMapel(userIds, mapelIds) : [];
-  const userJadwalRows = shouldIncludePivot(include, 'users', 'jadwal') && userIds.length && jadwalIds.length
-    ? await repo.fetchUserJadwal(userIds, jadwalIds) : [];
-
   const soalKategoriIds = include.has('soal') ? readIds(soalKategoriRows) : [];
-  const jadwalKategoriSoalKategoriRows = shouldIncludePivot(include, 'jadwal', 'soal') && jadwalKategoriIds.length && soalKategoriIds.length
-    ? await repo.fetchJadwalKategoriSoalKategori(jadwalKategoriIds, soalKategoriIds) : [];
-  const jadwalSoalRows = shouldIncludePivot(include, 'jadwal', 'soal') && jadwalIds.length && soalIds.length
-    ? await repo.fetchJadwalSoal(jadwalIds, soalIds) : [];
-  const jadwalPesertaRows = shouldIncludePivot(include, 'jadwal', 'peserta') && jadwalIds.length && pesertaIds.length
-    ? await repo.fetchJadwalPeserta(jadwalIds, pesertaIds) : [];
+
+  // Phase 2: dependent queries (need IDs from phase 1)
+  const [soalItemRows, jadwalRows, loginRows] = await Promise.all([
+    include.has('soal') && soalIds.length ? repo.fetchSoalItemsBySoalIds(soalIds) : [],
+    include.has('jadwal') && jadwalKategoriIds.length ? repo.fetchJadwalsByKategoriIds(jadwalKategoriIds) : [],
+    include.has('history') && pesertaIds.length ? repo.fetchPesertaLoginsByPesertaIds(pesertaIds) : []
+  ]);
+
+  const jadwalIds = include.has('jadwal') ? readIds(jadwalRows) : [];
+  const loginIds = include.has('history') ? readIds(loginRows) : [];
+
+  // Phase 3: queries needing jadwalIds and loginIds
+  const [testRows, userMapelRows, userJadwalRows, jadwalKategoriSoalKategoriRows, jadwalSoalRows, jadwalPesertaRows] = await Promise.all([
+    include.has('history') && loginIds.length ? repo.fetchPesertaTestsByLoginIds(loginIds) : [],
+    shouldIncludePivot(include, 'users', 'mapel') && userIds.length && mapelIds.length
+      ? repo.fetchUserMapel(userIds, mapelIds) : [],
+    shouldIncludePivot(include, 'users', 'jadwal') && userIds.length && jadwalIds.length
+      ? repo.fetchUserJadwal(userIds, jadwalIds) : [],
+    shouldIncludePivot(include, 'jadwal', 'soal') && jadwalKategoriIds.length && soalKategoriIds.length
+      ? repo.fetchJadwalKategoriSoalKategori(jadwalKategoriIds, soalKategoriIds) : [],
+    shouldIncludePivot(include, 'jadwal', 'soal') && jadwalIds.length && soalIds.length
+      ? repo.fetchJadwalSoal(jadwalIds, soalIds) : [],
+    shouldIncludePivot(include, 'jadwal', 'peserta') && jadwalIds.length && pesertaIds.length
+      ? repo.fetchJadwalPeserta(jadwalIds, pesertaIds) : []
+  ]);
 
   return {
     meta: {
@@ -229,12 +246,17 @@ async function calcExtractedAssetsBytes(tmpDir, backup) {
   return total;
 }
 
+const MAX_EXTRACT_BYTES = 1024 * 1024 * 1024; // 1 GB limit
+
 async function safeExtractZipBuffer(zipBuffer, tmpDir) {
   await new Promise((resolve, reject) => {
     const writes = [];
-    Readable.from(zipBuffer)
+    let totalBytes = 0;
+    let aborted = false;
+    const stream = Readable.from(zipBuffer)
       .pipe(unzipper.Parse())
       .on('entry', (entry) => {
+        if (aborted) { entry.autodrain(); return; }
         const rel = String(entry.path || '');
         const target = path.resolve(tmpDir, rel);
         if (!isWithin(tmpDir, target)) { entry.autodrain(); return; }
@@ -242,6 +264,15 @@ async function safeExtractZipBuffer(zipBuffer, tmpDir) {
         mkdirSync(path.dirname(target), { recursive: true });
         const out = createWriteStream(target);
         writes.push(new Promise((r, j) => { out.on('close', r); out.on('finish', r); out.on('error', j); }));
+        entry.on('data', (chunk) => {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_EXTRACT_BYTES) {
+            aborted = true;
+            entry.destroy();
+            out.destroy();
+            stream.destroy(new Error('Zip extraction exceeds maximum size limit'));
+          }
+        });
         entry.pipe(out);
       })
       .on('error', reject)
@@ -462,7 +493,7 @@ async function restore({ paramId, sekolahId, mode: rawMode, include: rawInclude,
       }
     }
 
-    if ((mode === 'append' || isDifferentSekolah) && include.has('assets')) {
+    if (mode === 'append' && include.has('assets')) {
       assertAppendNoAssetConflicts(tmpDir, backupEffective);
     }
 
@@ -482,7 +513,7 @@ async function restore({ paramId, sekolahId, mode: rawMode, include: rawInclude,
 
     const tr = await repo.beginTransaction();
     try {
-      if (mode === 'append' || isDifferentSekolah) {
+      if (mode === 'append') {
         await assertAppendNoDbConflicts({
           ...backupEffective,
           tables: {
@@ -518,7 +549,19 @@ async function restore({ paramId, sekolahId, mode: rawMode, include: rawInclude,
       const tables = backupEffective.tables;
       if (include.has('users')) await repo.bulkInsertRaw('users', normalizeRowsDates(tables.users), tr);
       if (include.has('mapel')) await repo.bulkInsertRaw('mapels', normalizeRowsDates(tables.mapels), tr);
-      if (include.has('peserta')) await repo.bulkInsertRaw('pesertas', normalizeRowsDates(tables.pesertas), tr);
+      if (include.has('peserta')) {
+        const pesertasToInsert = normalizeRowsDates(tables.pesertas).map(r => {
+          if (!r.password_plain) return r;
+          // Try to decrypt: if it succeeds, value is already encrypted
+          const decrypted = decrypt(r.password_plain);
+          if (decrypted !== null && decrypted !== r.password_plain) return r;
+          return {
+            ...r,
+            password_plain: encrypt(r.password_plain)
+          };
+        });
+        await repo.bulkInsertRaw('pesertas', pesertasToInsert, tr);
+      }
       if (include.has('soal')) {
         await repo.bulkInsertRaw('soal_kategories', normalizeRowsDates(tables.soal_kategories), tr);
         await repo.bulkInsertRaw('soals', normalizeRowsDates(tables.soals), tr);

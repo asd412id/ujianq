@@ -57,16 +57,16 @@ class SoalItemRepository extends BaseRepository {
     return this.update(data, { where: { id, soalId } });
   }
 
-  async createForSoal(data) {
-    return this.create(data);
+  async createForSoal(data, options = {}) {
+    return this.create(data, options);
   }
 
   async destroyByIdAndSoal(id, soalId) {
     return this.destroy({ where: { id, soalId } });
   }
 
-  async destroyBySoal(soalId) {
-    return this.destroy({ where: { soalId } });
+  async destroyBySoal(soalId, options = {}) {
+    return this.destroy({ where: { soalId }, ...options });
   }
 }
 

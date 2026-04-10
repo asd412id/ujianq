@@ -12,7 +12,8 @@ import { AiOutlineLogout } from 'react-icons/ai';
 import Timer from '../../components/Timer';
 import SearchSelect from '../../components/SearchSelect';
 import SafeHtml from '../../components/SafeHtml';
-import TableCard from '../../components/TableCard';\nimport { escapeHtml } from '../../utils/Helpers';
+import TableCard from '../../components/TableCard';
+import { escapeHtml } from '../../utils/Helpers';
 
 export default function Monitor() {
   const { jid, id } = useParams();
@@ -36,6 +37,7 @@ export default function Monitor() {
 
   const pollTimeoutRef = React.useRef(null);
   const inFlightRef = React.useRef(false);
+  const isMountedRef = React.useRef(true);
   const ruangRef = React.useRef('');
   const searchRef = React.useRef('');
 
@@ -85,6 +87,7 @@ export default function Monitor() {
       setLoading(false);
       inFlightRef.current = false;
 
+      if (!isMountedRef.current) return;
       if (pollTimeoutRef.current) {
         clearTimeout(pollTimeoutRef.current);
         pollTimeoutRef.current = null;
@@ -101,6 +104,7 @@ export default function Monitor() {
   }, [getJadwal, getRuangs]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     ruangRef.current = ruang;
     searchRef.current = searchValue;
 
@@ -112,6 +116,7 @@ export default function Monitor() {
     if (ruang) getPesertas();
 
     return () => {
+      isMountedRef.current = false;
       if (pollTimeoutRef.current) {
         clearTimeout(pollTimeoutRef.current);
         pollTimeoutRef.current = null;
@@ -138,25 +143,31 @@ export default function Monitor() {
   const handleSearch = (e) => {
     setSearch(e.target.value);
     if (tm) clearTimeout(tm);
-    setTm(setTimeout(() => {
+    const timerId = setTimeout(() => {
       setSearchValue(e.target.value);
-    }, 500));
+    }, 500);
+    setTm(timerId);
   }
+
+  // Cleanup search debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (tm) clearTimeout(tm);
+    };
+  }, [tm]);
   return (
     <Auth title={`Monitoring Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}>
       <MonitorConfirm
         open={confirm.show}
         url={confirm.url}
         onError={(e) => {
-          errorResponse(e.response.data.message);
+          errorResponse(e?.response?.data?.message ?? 'Terjadi kesalahan');
         }}
         onClose={() => {
-          confirm.show = false;
-          setConfirm({ ...confirm });
+          setConfirm(prev => ({ ...prev, show: false }));
         }}
         onSubmit={(e) => {
-          confirm.show = false;
-          setConfirm({ ...confirm });
+          setConfirm(prev => ({ ...prev, show: false }));
           successResponse(e.data.message);
           getPesertas();
         }}
@@ -280,12 +291,14 @@ export default function Monitor() {
                             color={'gray'}
                             placement='bottom-end'
                           >
-                            {v.token &&
+                             {v.token &&
                               <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
-                                confirm.text = `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`;
-                                confirm.url = `/pesertas/${v.id}/reset`
-                                confirm.show = true;
-                                setConfirm({ ...confirm });
+                                setConfirm(prev => ({
+                                  ...prev,
+                                  text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`,
+                                  url: `/pesertas/${v.id}/reset`,
+                                  show: true
+                                }));
                               }}>
                                 Reset Login
                               </Dropdown.Item>
@@ -294,19 +307,23 @@ export default function Monitor() {
                               <>
                                 {v?.peserta_logins?.[0]?.end === null &&
                                   <Dropdown.Item icon={BsStopCircle} onClick={() => {
-                                    confirm.text = `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`;
-                                    confirm.url = `/jadwals/${jid}/${id}/stop/${v?.peserta_logins?.[0]?.id}`
-                                    confirm.show = true;
-                                    setConfirm({ ...confirm });
+                                    setConfirm(prev => ({
+                                      ...prev,
+                                      text: `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`,
+                                      url: `/jadwals/${jid}/${id}/stop/${v?.peserta_logins?.[0]?.id}`,
+                                      show: true
+                                    }));
                                   }}>
                                     Hentikan Ujian
                                   </Dropdown.Item>
                                 }
                                 <Dropdown.Item icon={BiReset} onClick={() => {
-                                  confirm.text = `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`;
-                                  confirm.url = `/jadwals/${jid}/${id}/reset/${v?.peserta_logins?.[0]?.id}`
-                                  confirm.show = true;
-                                  setConfirm({ ...confirm });
+                                  setConfirm(prev => ({
+                                    ...prev,
+                                    text: `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`,
+                                    url: `/jadwals/${jid}/${id}/reset/${v?.peserta_logins?.[0]?.id}`,
+                                    show: true
+                                  }));
                                 }}>
                                   Reset Ujian
                                 </Dropdown.Item>

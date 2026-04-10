@@ -1,6 +1,7 @@
 const PesertaRepository = require('../repositories/PesertaRepository');
 const Peserta = require('../models/PesertaModel.js');
 const Sekolah = require('../models/SekolahModel.js');
+const { cacheDel } = require('../utils/RedisCache');
 
 const repo = new PesertaRepository(Peserta, Sekolah);
 
@@ -18,7 +19,7 @@ async function save({ id, name, jk, username, password, ruang, sekolahId }) {
   // Check duplicate username
   const checkUsername = await repo.findByUsernameInSekolah(username, sekolahId, id);
   if (checkUsername) {
-    return { error: `Email "${username}" sudah digunakan`, status: 406 };
+    return { error: `Username "${username}" sudah digunakan`, status: 406 };
   }
 
   if (id) {
@@ -79,24 +80,33 @@ async function importExcel(dataArray, sekolahId) {
     return { message: 'Tidak ada data yang diimpor', status: 200 };
   }
 
+  // Filter valid rows
+  const validRows = arr.filter(v => v.username !== '' && v.name !== '' && v.password !== '');
+  if (!validRows.length) {
+    return { message: 'Tidak ada data valid yang diimpor', status: 200 };
+  }
+
   const tr = await repo.model.sequelize.transaction();
   try {
+    // Pre-fetch existing usernames in one query
+    const usernames = validRows.map(v => v.username);
+    const existing = await repo.findAllByUsernamesInSekolah(usernames, sekolahId, { transaction: tr });
+    const existingMap = new Map(existing.map(p => [p.username, p]));
+
     let count = 0;
-    for (const v of arr) {
-      if (v.username !== '' && v.name !== '' && v.password !== '') {
-        const { username, name, jk, password, ruang } = v;
-        const checkUsername = await repo.findByUsernameInSekolah(username, sekolahId);
-        if (checkUsername) {
-          await repo.updateById(checkUsername.id, {
-            username, name, jk, password, password_plain: password, ruang, token: null
-          }, { transaction: tr });
-        } else {
-          await repo.createForSekolah({
-            username, name, jk, password, password_plain: password, ruang, sekolahId
-          }, { transaction: tr });
-        }
-        count++;
+    for (const v of validRows) {
+      const { username, name, jk, password, ruang } = v;
+      const found = existingMap.get(username);
+      if (found) {
+        await repo.updateById(found.id, {
+          username, name, jk, password, password_plain: password, ruang, token: null
+        }, { transaction: tr });
+      } else {
+        await repo.createForSekolah({
+          username, name, jk, password, password_plain: password, ruang, sekolahId
+        }, { transaction: tr });
       }
+      count++;
     }
     await tr.commit();
     return { message: count + ' data berhasil diimpor', status: 201 };
@@ -112,7 +122,7 @@ async function getRuangs(sekolahId) {
 }
 
 async function getPesertasByRuang(ruang, sekolahId) {
-  const data = await repo.findByRuangAndSekolah(ruang, sekolahId);
+  const data = await repo.findByRuangAndSekolah(ruang, sekolahId, { includePasswordPlain: true });
   return { data, status: 200 };
 }
 
@@ -122,6 +132,7 @@ async function resetLogin(id, sekolahId) {
     return { error: 'Data peserta tidak ditemukan', status: 404 };
   }
   await repo.resetTokenById(id);
+  await cacheDel(`auth:peserta:${id}`);
   return { message: 'Data login ' + peserta.name + ' berhasil direset', status: 202 };
 }
 

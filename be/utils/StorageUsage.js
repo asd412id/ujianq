@@ -29,13 +29,15 @@ const getFileSizeSafe = async (fullPath) => {
 
 const getDirSizeSafe = async (dirPath) => {
   try {
-    const stat = await fsp.stat(dirPath);
+    const stat = await fsp.lstat(dirPath);
+    if (stat.isSymbolicLink()) return 0;
     if (!stat.isDirectory()) return stat.size;
 
     const entries = await fsp.readdir(dirPath, { withFileTypes: true });
     const sizes = await Promise.all(
       entries.map((entry) => {
         const full = path.join(dirPath, entry.name);
+        if (entry.isSymbolicLink()) return 0;
         if (entry.isDirectory()) return getDirSizeSafe(full);
         if (entry.isFile()) return getFileSizeSafe(full);
         return 0;
@@ -86,14 +88,20 @@ const getSekolahStorageUsedBytes = async (sekolahId) => {
   }
 
   const soalIds = await getSoalIdsBySekolah(sekolahId);
-  const dirSizes = await Promise.all(
-    soalIds.map((soalId) => {
-      const targetDir = path.resolve(assetsBase, soalId);
-      if (isWithin(assetsBase, targetDir)) return getDirSizeSafe(targetDir);
-      return 0;
-    })
-  );
-  total += dirSizes.reduce((sum, s) => sum + s, 0);
+
+  // Process in batches of 20 to avoid unbounded concurrency
+  const BATCH_SIZE = 20;
+  for (let i = 0; i < soalIds.length; i += BATCH_SIZE) {
+    const batch = soalIds.slice(i, i + BATCH_SIZE);
+    const dirSizes = await Promise.all(
+      batch.map((soalId) => {
+        const targetDir = path.resolve(assetsBase, soalId);
+        if (isWithin(assetsBase, targetDir)) return getDirSizeSafe(targetDir);
+        return 0;
+      })
+    );
+    total += dirSizes.reduce((sum, s) => sum + s, 0);
+  }
 
   return { sekolah, usedBytes: total };
 };
@@ -109,19 +117,18 @@ const syncSekolahStorageUsedBytes = async (sekolahId) => {
 };
 
 const applySekolahStorageDelta = async (sekolahId, deltaBytes) => {
-  const { fn, col, literal } = Sekolah.sequelize;
+  // fn, col, literal no longer needed after switching to raw parameterized query
   const delta = Math.trunc(Number(deltaBytes) || 0);
   if (!delta) {
     return;
   }
 
-  await Sekolah.update({
-    storageUsedBytes: fn('GREATEST', literal('storageUsedBytes + ' + String(Number.isFinite(delta) ? delta : 0)), 0)
-  }, {
-    where: {
-      id: sekolahId
-    }
-  });
+  const safeDelta = Number.isFinite(delta) ? delta : 0;
+  if (!safeDelta) return;
+  await Sekolah.sequelize.query(
+    'UPDATE sekolahs SET storageUsedBytes = GREATEST(IFNULL(storageUsedBytes, 0) + :delta, 0) WHERE id = :id',
+    { replacements: { delta: safeDelta, id: sekolahId }, type: Sekolah.sequelize.QueryTypes.UPDATE }
+  );
 };
 
 const assertSekolahStorageQuota = async ({ sekolahId, bytesToAdd = 0, bytesToRemove = 0 }) => {

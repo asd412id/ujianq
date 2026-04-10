@@ -28,21 +28,33 @@ async function save({ id, name, desc, sekolahId }) {
 }
 
 async function remove(id, sekolahId) {
-  const soals = await repo.findSoalsByKategoriId(id);
+  const soals = await repo.findSoalsByKategoriId(id, sekolahId);
 
   const basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
   const assetsBase = basePath ? path.resolve(basePath, 'assets') : null;
 
+  // Collect directories to delete
+  const dirsToDelete = [];
   if (soals.length && assetsBase) {
     soals.forEach(v => {
       const targetDir = path.resolve(assetsBase, String(v.id));
-      if ((targetDir.startsWith(assetsBase + path.sep) || targetDir === assetsBase) && existsSync(targetDir)) {
-        rmSync(targetDir, { recursive: true, force: true });
+      if (targetDir.startsWith(assetsBase + path.sep) && existsSync(targetDir)) {
+        dirsToDelete.push(targetDir);
       }
     });
   }
 
+  // DB delete first, then filesystem
   await repo.destroyByIdAndSekolah(id, sekolahId);
+
+  for (const dir of dirsToDelete) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      console.error('[SoalKategoriService] Failed to delete asset dir:', dir, e.message);
+    }
+  }
+
   await syncSekolahStorageUsedBytes(sekolahId);
   return { message: 'Data berhasil dihapus', status: 202 };
 }

@@ -167,7 +167,9 @@ const deleteAssets = (assets, dassets) => {
       try {
         const fullPath = resolveAssetPath(v.filename);
         if (fullPath && existsSync(fullPath)) rmSync(fullPath);
-      } catch (e) { void e; }
+      } catch (e) {
+        console.error('[SoalItemService] deleteAssets failed:', v.filename, e.message);
+      }
     }
   });
 };
@@ -218,7 +220,7 @@ async function save({ id, soalId, sekolahId, type, num, text, bobot, options, co
 
   if (id) {
     // Update path
-    const data = await repo.findByIdAndSoal(id, soalId);
+    const data = await repo.findByIdAndSoal(id, soalId, { sekolahId });
     if (!data) {
       return { error: 'Data tidak ditemukan', status: 404 };
     }
@@ -281,52 +283,62 @@ async function importExcel({ soals, soalId, sekolahId }) {
     await assertSekolahStorageQuota({ sekolahId, bytesToAdd: incomingBytes, bytesToRemove: removeBytes });
   }
 
+  // DB operations inside transaction; FS mutations deferred until after commit
+  const tr = await repo.model.sequelize.transaction();
+  const allPendingWrites = [];
+  let count = 0;
+  try {
+    await repo.destroyBySoal(soalId, { transaction: tr });
+
+    for (const item of safeSoals) {
+      const { type, num, text, bobot, options, corrects, relations, labels, assets, shuffle, answer } = item;
+      const safeText = sanitizeRichHtml(text);
+      const safeOptions = sanitizeOptions(options);
+      const safeRelations = sanitizeRelations(relations);
+      const safeAnswer = type === 'U' ? sanitizeRichHtml(answer) : (type === 'IS' ? sanitizePlainText(answer) : answer);
+      const { newAssets, pendingWrites } = prepareAssets(soalId, assets);
+      await repo.createForSoal({
+        type, num, text: safeText, bobot, options: safeOptions, corrects,
+        relations: safeRelations, labels, assets: newAssets, shuffle, answer: safeAnswer, soalId
+      }, { transaction: tr });
+      allPendingWrites.push(...pendingWrites);
+      count++;
+    }
+    await tr.commit();
+  } catch (error) {
+    await tr.rollback();
+    throw error;
+  }
+
+  // FS mutations only after successful DB commit — outside transaction try/catch
+  // so a rollback() on an already-committed transaction never fires.
   if (existsSync(targetDir)) {
     rmSync(targetDir, { recursive: true, force: true });
-    if (removeBytes > 0) {
-      await applySekolahStorageDelta(sekolahId, -removeBytes);
-    }
   }
+  flushAssetWrites(allPendingWrites);
 
-  await repo.destroyBySoal(soalId);
-
-  let count = 0;
-  for (const item of safeSoals) {
-    const { type, num, text, bobot, options, corrects, relations, labels, assets, shuffle, answer } = item;
-    const safeText = sanitizeRichHtml(text);
-    const safeOptions = sanitizeOptions(options);
-    const safeRelations = sanitizeRelations(relations);
-    const safeAnswer = type === 'U' ? sanitizeRichHtml(answer) : (type === 'IS' ? sanitizePlainText(answer) : answer);
-    const incomingItemBytes = calculateIncomingAssetsBytes(soalId, assets);
-    if (incomingItemBytes > 0) {
-      await assertSekolahStorageQuota({ sekolahId, bytesToAdd: incomingItemBytes });
-    }
-    const { newAssets, pendingWrites } = prepareAssets(soalId, assets);
-    await repo.createForSoal({
-      type, num, text: safeText, bobot, options: safeOptions, corrects,
-      relations: safeRelations, labels, assets: newAssets, shuffle, answer: safeAnswer, soalId
-    });
-    flushAssetWrites(pendingWrites);
-    count++;
-  }
-
-  if (incomingBytes > 0) {
-    await applySekolahStorageDelta(sekolahId, incomingBytes);
+  const netDelta = incomingBytes - removeBytes;
+  if (netDelta) {
+    await applySekolahStorageDelta(sekolahId, netDelta);
   }
 
   return { message: `${count} soal berhasil diimpor`, status: 201 };
 }
 
 async function remove(id, soalId, sekolahId) {
-  const data = await repo.findByIdAndSoal(id, soalId);
+  const data = await repo.findByIdAndSoal(id, soalId, { sekolahId });
+  const oldAssets = data ? data.assets : [];
+  const removedBytes = data ? await calculateRemovedAssetsBytes(oldAssets, []) : 0;
+
+  // DB delete first, then filesystem cleanup
+  await repo.destroyByIdAndSoal(id, soalId);
+
   if (data) {
-    const removedBytes = await calculateRemovedAssetsBytes(data.assets, []);
-    deleteAssets([], data.assets);
+    deleteAssets([], oldAssets);
     if (removedBytes > 0) {
       await applySekolahStorageDelta(sekolahId, -removedBytes);
     }
   }
-  await repo.destroyByIdAndSoal(id, soalId);
   return { message: 'Data berhasil dihapus', status: 202 };
 }
 

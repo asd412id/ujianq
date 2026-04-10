@@ -47,8 +47,11 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
     return { error: 'Tanggal selesai harus setelah tanggal mulai', status: 406 };
   }
 
-  const s = soals.map(v => v.id);
-  const r = ruangs.map(v => v.text);
+  const s = soals.map(v => v?.id).filter(Boolean);
+  const r = ruangs.map(v => v?.text).filter(Boolean);
+  if (!s.length || !r.length) {
+    return { error: 'Data soal atau ruang tidak valid', status: 406 };
+  }
   const u = Array.isArray(penilais) ? penilais.map(v => v.id) : [];
 
   const tr = await db.transaction();
@@ -68,9 +71,9 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         show_score,
         strict_page,
         active
-      }, { transaction: tr });
+      }, { transaction: tr, sekolahId: user.sekolahId });
 
-      const jadwal = await repo.findByIdAndKategori(id, jadwalKategoryId, { transaction: tr });
+      const jadwal = await repo.findByIdAndKategori(id, jadwalKategoryId, { transaction: tr, sekolahId: user.sekolahId });
       if (!jadwal) {
         await tr.rollback();
         return { error: 'Data tidak ditemukan', status: 404 };
@@ -124,27 +127,53 @@ async function monitor(jadwalId, ruang, search, sekolahId) {
 }
 
 async function stopUjian(loginId, jadwalId, sekolahId) {
-  const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId);
-  if (!login) {
-    return { error: 'Data tidak ditemukan', status: 404 };
+  const tr = await db.transaction();
+  try {
+    const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
+    if (!login) {
+      await tr.rollback();
+      return { error: 'Data tidak ditemukan', status: 404 };
+    }
+    await repo.updateLoginEnd(login, { transaction: tr });
+    await tr.commit();
+    return { message: 'Ujian berhasil dihentikan', status: 202 };
+  } catch (error) {
+    await tr.rollback();
+    throw error;
   }
-  await repo.updateLoginEnd(login);
-  return { message: 'Ujian berhasil dihentikan', status: 202 };
 }
 
 async function resetUjian(loginId, jadwalId, sekolahId) {
-  const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId);
-  if (!login) {
-    return { error: 'Data tidak ditemukan', status: 404 };
+  const tr = await db.transaction();
+  try {
+    const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
+    if (!login) {
+      await tr.rollback();
+      return { error: 'Data tidak ditemukan', status: 404 };
+    }
+    await repo.destroyLogin(login, { transaction: tr });
+    await tr.commit();
+    return { message: 'Ujian berhasil direset', status: 202 };
+  } catch (error) {
+    await tr.rollback();
+    throw error;
   }
-  await repo.destroyLogin(login);
-  return { message: 'Ujian berhasil direset', status: 202 };
 }
 
 async function resetLogin(jadwalId, sekolahId) {
-  const pesertaIds = await repo.findPesertaIdsByJadwal(jadwalId, sekolahId);
-  await repo.clearPesertaTokens(pesertaIds, sekolahId);
-  return { message: 'Data login berhasil direset', status: 202 };
+  const tr = await db.transaction();
+  try {
+    const pesertaIds = await repo.findPesertaIdsByJadwal(jadwalId, sekolahId, { transaction: tr });
+    await repo.clearPesertaTokens(pesertaIds, sekolahId, { transaction: tr });
+    // Invalidate auth cache for affected peserta
+    const { cacheDel } = require('../utils/RedisCache');
+    await Promise.all(pesertaIds.map(id => cacheDel(`auth:peserta:${id}`)));
+    await tr.commit();
+    return { message: 'Data login berhasil direset', status: 202 };
+  } catch (error) {
+    await tr.rollback();
+    throw error;
+  }
 }
 
 module.exports = { list, findOne, save, remove, getRuangs, getRuangsSearch, monitor, stopUjian, resetUjian, resetLogin };

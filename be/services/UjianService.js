@@ -4,6 +4,7 @@ const stringSimilarity = require('string-similarity');
 const { shuffle, shuffleSeeded } = require('../utils/Helpers');
 const { sanitizePlainText } = require('../utils/SanitizeHtml');
 const UjianRepository = require('../repositories/UjianRepository');
+const { cacheGet, cacheSet } = require('../utils/RedisCache');
 const Jadwal = require('../models/JadwalModel');
 const Peserta = require('../models/PesertaModel');
 const PesertaLogin = require('../models/PesertaLoginModel');
@@ -15,34 +16,21 @@ const JadwalSoal = require('../models/JadwalSoalModel');
 
 const repo = new UjianRepository(Jadwal, Peserta, PesertaLogin, PesertaTest, SoalItem, Soal, JadwalKategori, JadwalSoal);
 
-const soalItemIdCacheByJadwal = new Map();
-
 const getCachedSoalItemIdsForJadwal = async (jadwalId, jadwalEnd) => {
-  const key = String(jadwalId);
-  const now = Date.now();
-  const cached = soalItemIdCacheByJadwal.get(key);
-  if (cached && cached.expiresAt > now && Array.isArray(cached.ids) && cached.ids.length) {
-    return cached.ids;
+  const cacheKey = `soal:jadwal:${jadwalId}:itemIds`;
+
+  const cached = await cacheGet(cacheKey);
+  if (Array.isArray(cached) && cached.length) {
+    return cached;
   }
 
   const ids = await repo.findSoalItemIdsByJadwal(jadwalId);
   if (!ids.length) return [];
 
+  const now = Date.now();
   const endTs = jadwalEnd ? new Date(jadwalEnd).getTime() : NaN;
-  const expiresAt = Number.isFinite(endTs) ? endTs : (now + 10 * 60 * 1000);
-  soalItemIdCacheByJadwal.set(key, { expiresAt, ids });
-
-  // Evict expired entries + cap at 200
-  if (soalItemIdCacheByJadwal.size > 200) {
-    for (const [k, v] of soalItemIdCacheByJadwal) {
-      if (v.expiresAt <= now) soalItemIdCacheByJadwal.delete(k);
-    }
-    while (soalItemIdCacheByJadwal.size > 200) {
-      const firstKey = soalItemIdCacheByJadwal.keys().next().value;
-      if (firstKey) soalItemIdCacheByJadwal.delete(firstKey);
-      else break;
-    }
-  }
+  const ttlMs = Number.isFinite(endTs) ? Math.max(endTs - now, 60000) : (10 * 60 * 1000);
+  await cacheSet(cacheKey, ids, Math.ceil(ttlMs / 1000));
 
   return ids;
 };
@@ -163,10 +151,10 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
 
         const denom = Object.keys(corrects).length || 1;
         nilai = benar / denom * test.bobot;
-        if (safeType === 'PG' && nilai != test.bobot) {
+        if (safeType === 'PG' && Math.abs(nilai - test.bobot) > 0.001) {
           nilai = 0;
         }
-        if (safeType === 'PGK' && nilai != test.bobot) {
+        if (safeType === 'PGK' && Math.abs(nilai - test.bobot) > 0.001) {
           const values = Object.keys(normalized).map(k => normalized[k]);
           const allTrue = values.length && values.every(x => x === true);
           const allFalse = values.length && values.every(x => x === false);

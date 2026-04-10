@@ -89,7 +89,8 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
               <div className="flex flex-col gap-4">
                 <div className="flex">
                   <div className="flex">
-                    <Button size={`xs`} onClick={() => {
+                    <Button size={`xs`} disabled={opts.length >= 26} onClick={() => {
+                      if (opts.length >= 26) return;
                       const k = alphabetRange('A', 'Z')[opts.length];
                       const newOpts = [...opts, { key: k, text: null }];
                       const newCrts = { ...crts, [k]: null };
@@ -147,6 +148,7 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                 <div className="flex justify-end">
                   <div className="flex">
                     <Button size={`xs`} onClick={() => {
+                      if (rlts.length >= 26) return;
                       const k = alphabetRange('A', 'Z')[rlts.length];
                       const newRlts = [...rlts, { key: k, text: null }];
                       setRlts(newRlts);

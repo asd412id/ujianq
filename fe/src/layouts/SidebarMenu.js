@@ -18,7 +18,7 @@ export default function SidebarMenu() {
   const location = useLocation();
   const activeSekolahId = localStorage.getItem('activeSekolahId');
   const activeSekolahName = localStorage.getItem('activeSekolahName');
-  const superadminScoped = userData.role === 'SUPERADMIN' && Boolean(activeSekolahId);
+  const superadminScoped = userData?.role === 'SUPERADMIN' && Boolean(activeSekolahId);
 
   const roleLabel = userData?.role === 'SUPERADMIN'
     ? 'Superadmin'
@@ -36,7 +36,7 @@ export default function SidebarMenu() {
   return (
     <div className="w-fit">
       <Sidebar aria-label="Sidebar with logo branding example"
-        className={'w-64 left-0 bottom-0 fixed z-30 top-14 border-r border-gray-200 bg-white/80 backdrop-blur shadow-xl shadow-slate-900/5 transition-transform duration-200 ease-out dark:border-gray-800 dark:bg-gray-900/80 ' + (sidebarToggle ? 'translate-x-0' : '-translate-x-full')}>
+        className={'w-72 left-0 bottom-0 fixed z-30 top-14 border-r border-gray-200 bg-white/80 backdrop-blur shadow-xl shadow-slate-900/5 transition-transform duration-200 ease-out dark:border-gray-800 dark:bg-gray-900/80 ' + (sidebarToggle ? 'translate-x-0' : '-translate-x-full')}>
         <Sidebar.Items>
           <Sidebar.ItemGroup className='list-none ml-0 space-y-1 px-2 pb-3'>
             {userData.role !== undefined &&

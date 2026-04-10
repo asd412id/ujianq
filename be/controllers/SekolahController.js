@@ -6,7 +6,8 @@ module.exports.getData = async (req, res) => {
     const sekolah = await sekolahService.getData(req.user.sekolahId);
     return res.status(200).json(sekolah);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat memuat data: ' + error.message);
+    console.error('[SekolahController] getData:', error);
+    return sendStatus(res, 500, 'Tidak dapat memuat data');
   }
 };
 
@@ -21,7 +22,8 @@ module.exports.updateSekolah = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[SekolahController] updateSekolah:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -30,6 +32,7 @@ module.exports.getStatus = async (req, res) => {
     const result = await sekolahService.getStatus({ user: req.user });
     return res.json(result.data);
   } catch (error) {
-    return sendStatus(res, 500, 'Tidak dapat memuat data: ' + error.message);
+    console.error('[SekolahController] getStatus:', error);
+    return sendStatus(res, 500, 'Tidak dapat memuat data');
   }
 };

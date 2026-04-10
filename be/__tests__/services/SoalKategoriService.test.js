@@ -88,7 +88,7 @@ describe('SoalKategoriService.remove', () => {
 
     const result = await SoalKategoriService.remove('k1', 's1');
 
-    expect(repo.findSoalsByKategoriId).toHaveBeenCalledWith('k1');
+    expect(repo.findSoalsByKategoriId).toHaveBeenCalledWith('k1', 's1');
     expect(rmSync).toHaveBeenCalledTimes(2);
     expect(repo.destroyByIdAndSekolah).toHaveBeenCalledWith('k1', 's1');
     expect(syncSekolahStorageUsedBytes).toHaveBeenCalledWith('s1');

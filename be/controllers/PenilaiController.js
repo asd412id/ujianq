@@ -39,7 +39,8 @@ module.exports.store = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal disimpan: ' + error.message);
+    console.error('[PenilaiController] store:', error);
+    return sendStatus(res, 500, 'Data gagal disimpan');
   }
 };
 
@@ -49,6 +50,7 @@ module.exports.destroy = async (req, res) => {
     if (result.error) return sendStatus(res, result.status, result.error);
     return sendStatus(res, result.status, result.message);
   } catch (error) {
-    return sendStatus(res, 500, 'Data gagal dihapus: ' + error.message);
+    console.error('[PenilaiController] destroy:', error);
+    return sendStatus(res, 500, 'Data gagal dihapus');
   }
 };

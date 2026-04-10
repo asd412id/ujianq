@@ -44,7 +44,10 @@ jest.mock('../../models/PesertaTestModel', () => ({}));
 const mockCommit = jest.fn();
 const mockRollback = jest.fn();
 jest.mock('../../configs/Database', () => ({
-  transaction: jest.fn(() => Promise.resolve({ commit: mockCommit, rollback: mockRollback }))
+  transaction: jest.fn(() => Promise.resolve({ commit: mockCommit, rollback: mockRollback, LOCK: { UPDATE: 'UPDATE' } }))
+}));
+jest.mock('../../utils/RedisCache', () => ({
+  cacheDel: jest.fn().mockResolvedValue(true)
 }));
 
 const JadwalRepository = require('../../repositories/JadwalRepository');
@@ -305,7 +308,7 @@ describe('JadwalService.stopUjian', () => {
     const mockLogin = { id: 'l1' };
     repo.findPesertaLogin.mockResolvedValue(mockLogin);
     const result = await JadwalService.stopUjian('l1', 'j1', 's1');
-    expect(repo.updateLoginEnd).toHaveBeenCalledWith(mockLogin);
+    expect(repo.updateLoginEnd).toHaveBeenCalledWith(mockLogin, expect.any(Object));
     expect(result).toEqual({ message: 'Ujian berhasil dihentikan', status: 202 });
   });
 
@@ -321,7 +324,7 @@ describe('JadwalService.resetUjian', () => {
     const mockLogin = { id: 'l1' };
     repo.findPesertaLogin.mockResolvedValue(mockLogin);
     const result = await JadwalService.resetUjian('l1', 'j1', 's1');
-    expect(repo.destroyLogin).toHaveBeenCalledWith(mockLogin);
+    expect(repo.destroyLogin).toHaveBeenCalledWith(mockLogin, expect.any(Object));
     expect(result).toEqual({ message: 'Ujian berhasil direset', status: 202 });
   });
 
@@ -337,7 +340,7 @@ describe('JadwalService.resetLogin', () => {
     repo.findPesertaIdsByJadwal.mockResolvedValue(['p1', 'p2']);
     repo.clearPesertaTokens.mockResolvedValue([2]);
     const result = await JadwalService.resetLogin('j1', 's1');
-    expect(repo.clearPesertaTokens).toHaveBeenCalledWith(['p1', 'p2'], 's1');
+    expect(repo.clearPesertaTokens).toHaveBeenCalledWith(['p1', 'p2'], 's1', expect.any(Object));
     expect(result).toEqual({ message: 'Data login berhasil direset', status: 202 });
   });
 });

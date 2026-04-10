@@ -29,13 +29,19 @@ async function setNilai(data, loginId, sekolahId) {
 
   const tr = await db.transaction();
   try {
+    // Batch: load all PesertaTest records in one query instead of N+1
+    const ptests = await repo.findPesertaTestsByIdsWithOwnership(keys, loginId, sekolahId);
+    const ptestMap = new Map(ptests.map(pt => [String(pt.id), pt]));
+
+    const updates = [];
     for (const testId of keys) {
-      const ptest = await repo.findPesertaTestWithOwnership(testId, loginId, sekolahId);
+      const ptest = ptestMap.get(testId);
       if (!ptest) continue;
       const rawVal = parseFloat(data[testId]);
       const nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
-      await repo.updateInstance(ptest, { nilai }, { transaction: tr });
+      updates.push(repo.updateInstance(ptest, { nilai }, { transaction: tr }));
     }
+    await Promise.all(updates);
     await repo.updateInstance(login, { checked: true }, { transaction: tr });
     await tr.commit();
     return { message: 'Nilai berhasil diupdate', status: 200 };

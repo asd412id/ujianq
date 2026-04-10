@@ -7,7 +7,7 @@ import { RecoilRoot } from 'recoil';
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
 axios.defaults.withCredentials = true;
-axios.defaults.timeout = 300000;
+axios.defaults.timeout = 30000;
 
 axios.interceptors.request.use((config) => {
   const sekolahId = localStorage.getItem('activeSekolahId');

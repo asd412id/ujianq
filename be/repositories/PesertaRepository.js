@@ -38,14 +38,10 @@ class PesertaRepository extends BaseRepository {
     });
   }
 
-  async findByUsernameInSekolah(username, sekolahId, excludeId) {
-    return this.findOne({
-      where: {
-        username,
-        sekolahId,
-        id: { [Op.ne]: excludeId }
-      }
-    });
+  async findByUsernameInSekolah(username, sekolahId, excludeId, options = {}) {
+    const where = { username, sekolahId };
+    if (excludeId) where.id = { [Op.ne]: excludeId };
+    return this.findOne({ where, ...options });
   }
 
   async updateByIdAndSekolah(id, sekolahId, data) {
@@ -55,8 +51,8 @@ class PesertaRepository extends BaseRepository {
     });
   }
 
-  async createForSekolah(data) {
-    return this.create(data);
+  async createForSekolah(data, options = {}) {
+    return this.create(data, options);
   }
 
   async destroyByIdAndSekolah(id, sekolahId) {
@@ -82,9 +78,10 @@ class PesertaRepository extends BaseRepository {
     return results.map(e => e.ruang);
   }
 
-  async findByRuangAndSekolah(ruang, sekolahId) {
+  async findByRuangAndSekolah(ruang, sekolahId, { includePasswordPlain = false } = {}) {
+    const exclude = includePasswordPlain ? ['password'] : ['password', 'password_plain'];
     return this.findAll({
-      attributes: { exclude: ['password', 'password_plain'] },
+      attributes: { exclude },
       where: {
         ruang: { [Op.eq]: ruang },
         sekolahId
@@ -96,6 +93,14 @@ class PesertaRepository extends BaseRepository {
     });
   }
 
+  async findAllByUsernamesInSekolah(usernames, sekolahId, options = {}) {
+    if (!usernames.length) return [];
+    return this.findAll({
+      where: { username: { [Op.in]: usernames }, sekolahId },
+      ...options
+    });
+  }
+
   async findByUsernameExact(username) {
     return this.findOne({
       where: {
@@ -104,10 +109,11 @@ class PesertaRepository extends BaseRepository {
     });
   }
 
-  async updateById(id, data) {
+  async updateById(id, data, options = {}) {
     return this.update(data, {
       where: { id },
-      individualHooks: true
+      individualHooks: true,
+      ...options
     });
   }
 

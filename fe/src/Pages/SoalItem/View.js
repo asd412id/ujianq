@@ -43,8 +43,9 @@ export default function View({ open = false, data = {}, loading = false, onClose
       setLineId('line');
     }
 
+    // Use a slower interval to reduce CPU usage (was 100ms, now 500ms)
     if (!intervalRef.current) {
-      intervalRef.current = setInterval(() => updateXarrow(), 100);
+      intervalRef.current = setInterval(() => updateXarrow(), 500);
       if (!lint) {
         setLint(intervalRef.current);
       }

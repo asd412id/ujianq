@@ -39,15 +39,12 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const handleChange = (e) => {
     const name = e.target.name;
     const value = e.target.value;
-    form[name] = value;
-    setForm({ ...form });
+    setForm(prev => ({ ...prev, [name]: value }));
   }
 
   const submit = async (e) => {
     e.preventDefault();
-    status.disabled = true;
-    status.error = null;
-    setStatus({ ...status });
+    setStatus(prev => ({ ...prev, disabled: true, error: null }));
     try {
       let res;
       if (form.id) {
@@ -57,9 +54,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
-      status.disabled = false;
-      setStatus({ ...status });
+      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
     }
   }
   return (
@@ -91,8 +86,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   id={'start'}
                   value={form.start}
                   onChange={v => {
-                    form.start = v;
-                    setForm({ ...form });
+                    setForm(prev => ({ ...prev, start: v }));
                   }}
                   showTime={true}
                   disabled={status.disabled} />
@@ -103,8 +97,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   id={'end'}
                   value={form.end}
                   onChange={v => {
-                    form.end = v;
-                    setForm({ ...form });
+                    setForm(prev => ({ ...prev, end: v }));
                   }}
                   showTime={true}
                   disabled={status.disabled} />
@@ -117,9 +110,8 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
             <div className="flex w-full flex-col gap-2">
               <div className="flex flex-col">
                 <Label htmlFor='soals'>Pilih Soal</Label>
-                <SearchSelect url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
-                  form.soals = e;
-                  setForm({ ...form });
+              <SearchSelect url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
+                  setForm(prev => ({ ...prev, soals: e }));
                 }} />
               </div>
               <div className="flex flex-col">
@@ -128,37 +120,31 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               </div>
               <div className="flex flex-col">
                 <Label htmlFor='ruangs'>Pilih Ruang</Label>
-                <SearchSelect value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
-                  form.ruangs = e;
-                  setForm({ ...form });
+              <SearchSelect value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
+                  setForm(prev => ({ ...prev, ruangs: e }));
                 }} url='/search/ruang' />
               </div>
               {operatorLike &&
                 <div className="flex flex-col">
                   <Label htmlFor='ruangs'>Pilih Penilai</Label>
                   <SearchSelect multiple value={form.penilais} placeholder='Pilih Penilai' onChange={e => {
-                    form.penilais = e;
-                    setForm({ ...form });
+                    setForm(prev => ({ ...prev, penilais: e }));
                   }} url='/search/penilai' />
                 </div>
               }
               <ToggleSwitch name='shuffle' label='Acak  Soal' checked={form.shuffle} onChange={(e) => {
-                form.shuffle = e;
-                setForm({ ...form });
+                setForm(prev => ({ ...prev, shuffle: e }));
               }} />
               <ToggleSwitch name='show_score' label='Tampilkan Nilai' checked={form.show_score} onChange={(e) => {
-                form.show_score = e;
-                setForm({ ...form });
+                setForm(prev => ({ ...prev, show_score: e }));
               }} />
               <div className='py-0.5'>
                 <ToggleSwitch name='strict_page' label='Kunci Halaman' checked={Boolean(form.strict_page)} onChange={(e) => {
-                  form.strict_page = e;
-                  setForm({ ...form });
+                  setForm(prev => ({ ...prev, strict_page: e }));
                 }} />
               </div>
               <ToggleSwitch name='active' label='Aktifkan Jadwal' checked={form.active} onChange={(e) => {
-                form.active = e;
-                setForm({ ...form });
+                setForm(prev => ({ ...prev, active: e }));
               }} />
             </div>
           </div>

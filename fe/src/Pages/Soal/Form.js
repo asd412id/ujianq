@@ -20,6 +20,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   })
 
   useEffect(() => {
+    if (!open) return;
     const getMapels = async () => {
       try {
         setFetchError(null);
@@ -43,7 +44,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     if (operatorLike) {
       getPenilais();
     }
-  }, [dataUser?.role, open, operatorLike]);
+  }, [open, operatorLike]);
 
   useEffect(() => {
     setStatus((s) => ({
@@ -59,15 +60,12 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const handleChange = (e) => {
     const name = e.target.name;
     const value = e.target.value;
-    form[name] = value;
-    setForm({ ...form });
+    setForm(prev => ({ ...prev, [name]: value }));
   }
 
   const submit = async (e) => {
     e.preventDefault();
-    status.disabled = true;
-    status.error = null;
-    setStatus({ ...status });
+    setStatus(prev => ({ ...prev, disabled: true, error: null }));
     try {
       let res;
       if (form.id) {
@@ -77,9 +75,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
-      status.disabled = false;
-      setStatus({ ...status });
+      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
     }
   }
   return (
