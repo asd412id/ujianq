@@ -37,6 +37,11 @@ const autoMigrate = async (sequelize) => {
       if (err.original && err.original.code === 'ER_NO_SUCH_TABLE') {
         continue;
       }
+      // Race condition: another instance already added the column
+      if (err.original && err.original.code === 'ER_DUP_FIELDNAME') {
+        console.log(`[Migration] Skipped ${m.table}.${m.column} (already exists)`);
+        continue;
+      }
       console.error(`[Migration] FATAL: ${m.table}.${m.column}:`, err.message);
       throw err;
     }
