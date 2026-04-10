@@ -69,8 +69,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    command: >-
-      sh -c 'redis-server /etc/redis/redis.conf --requirepass "${REDIS_PASSWORD}"'
+    command: ["redis-server", "/etc/redis/redis.conf", "--requirepass", "${REDIS_PASSWORD}"]
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     volumes:
       - ujianq_redis_data:/data
       - ./redis.conf:/etc/redis/redis.conf:ro
