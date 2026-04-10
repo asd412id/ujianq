@@ -138,6 +138,9 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <ToggleSwitch name='show_score' label='Tampilkan Nilai' checked={form.show_score} onChange={(e) => {
                 setForm(prev => ({ ...prev, show_score: e }));
               }} />
+              <ToggleSwitch name='partial_scoring' label='Nilai Parsial (PGK/BS/JD)' checked={form.partial_scoring !== false} onChange={(e) => {
+                setForm(prev => ({ ...prev, partial_scoring: e }));
+              }} />
               <div className='py-0.5'>
                 <ToggleSwitch name='strict_page' label='Kunci Halaman' checked={Boolean(form.strict_page)} onChange={(e) => {
                   setForm(prev => ({ ...prev, strict_page: e }));

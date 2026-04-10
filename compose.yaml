@@ -43,6 +43,7 @@ services:
     build:
       context: ./fe
       dockerfile: Dockerfile
+      target: build
       args:
         - REACT_APP_APPNAME=${REACT_APP_APPNAME:-UjianQ}
         - REACT_APP_APPDESC=${REACT_APP_APPDESC:-Platform Ujian Online Modern dan Mudah}
@@ -50,7 +51,7 @@ services:
         - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
         - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
     restart: "no"
-    command: sh -c "cp -r /usr/share/nginx/html/* /output/"
+    command: sh -c "cp -r /app/build/* /output/"
     volumes:
       - ujianq_fe_build:/output
     deploy:
@@ -228,6 +229,7 @@ services:
       - ./uploads:/app/uploads:ro
     networks:
       - app_net
+      - public_net
     depends_on:
       app:
         condition: service_healthy
@@ -238,7 +240,7 @@ services:
         soft: 65535
         hard: 65535
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:${NGINX_LISTEN_PORT:-80}/ || exit 1"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:${NGINX_LISTEN_PORT:-80}/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -264,4 +266,6 @@ networks:
   app_net:
     driver: bridge
     internal: true
+  public_net:
+    driver: bridge
 

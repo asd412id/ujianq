@@ -197,7 +197,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               </div>
             </div>
             <div className="flex flex-col">
-              <Label>Skor Soal</Label>
+              <Label>Bobot</Label>
               <div className="flex gap-3 items-center">
                 <TextInput type={`number`} name='bobot' value={ftemp?.bobot} onChange={handleChange} disabled={status.disabled} required />
                 {(ftemp.type !== 'U' && ftemp.type !== 'IS') && <ToggleSwitch checked={ftemp?.shuffle} onChange={e => {

@@ -106,3 +106,51 @@ describe('NilaiService.getNilaiByJadwal', () => {
     expect(result).toEqual(data);
   });
 });
+
+describe('NilaiService.setNilai (weighted scoring clamp)', () => {
+  test('clamps nilai to max allowed for weighted exam', async () => {
+    const mockLogin = { id: 'l1', total_bobot: 6 };
+    const mockPtest = { id: 't1', bobot: 2 };
+    repo.findLoginBySekolah.mockResolvedValue(mockLogin);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
+
+    // maxNilai = (2/6)*100 = 33.33
+    // Input 50 should be clamped to 33.33
+    const result = await NilaiService.setNilai({ t1: '50' }, 'l1', 's1');
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 33.33 }, expect.any(Object));
+    expect(result.message).toBe('Nilai berhasil diupdate');
+  });
+
+  test('allows full score within max allowed', async () => {
+    const mockLogin = { id: 'l1', total_bobot: 4 };
+    const mockPtest = { id: 't1', bobot: 2 };
+    repo.findLoginBySekolah.mockResolvedValue(mockLogin);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
+
+    // maxNilai = (2/4)*100 = 50
+    // Input 45 is within range
+    const result = await NilaiService.setNilai({ t1: '45' }, 'l1', 's1');
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 45 }, expect.any(Object));
+  });
+
+  test('does not clamp for legacy exam (total_bobot=0)', async () => {
+    const mockLogin = { id: 'l1', total_bobot: 0 };
+    const mockPtest = { id: 't1', bobot: 10 };
+    repo.findLoginBySekolah.mockResolvedValue(mockLogin);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
+
+    // Legacy: no clamp, value passes through
+    const result = await NilaiService.setNilai({ t1: '80' }, 'l1', 's1');
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 80 }, expect.any(Object));
+  });
+
+  test('clamps negative values to 0', async () => {
+    const mockLogin = { id: 'l1', total_bobot: 10 };
+    const mockPtest = { id: 't1', bobot: 5 };
+    repo.findLoginBySekolah.mockResolvedValue(mockLogin);
+    repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
+
+    const result = await NilaiService.setNilai({ t1: '-10' }, 'l1', 's1');
+    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 0 }, expect.any(Object));
+  });
+});

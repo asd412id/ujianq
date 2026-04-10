@@ -17,6 +17,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
   const [nilais, setNilais] = useState([]);
   const [title, setTitle] = useState('...');
   const [total, setTotal] = useState(0);
+  const [totalBobot, setTotalBobot] = useState(0);
   const [nSoal, setNSoal] = useState({});
   const [disabled, setDisabled] = useState(false);
   const updateXarrow = useXarrow();
@@ -47,6 +48,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
     try {
       const res = await axios.get(`/nilais/${lId}`);
       setNilais(res.data);
+      setTotalBobot(parseFloat(res.data?.total_bobot) || 0);
       setTitle(`${res.data?.peserta?.name} (${res.data?.peserta?.ruang}) - ${res.data?.jadwal?.name}`);
       setLoaded(true);
     } catch (error) {
@@ -117,7 +119,17 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
   }
 
   const handleBlur = (e) => {
-    nSoal[e.target.id] = parseFloat(nSoal[e.target.id]);
+    let val = parseFloat(nSoal[e.target.id]);
+    if (isNaN(val)) val = 0;
+    // Clamp to max allowed for this question when weighted scoring active
+    if (totalBobot > 0) {
+      const pt = nilais?.peserta_tests?.find(p => String(p.id) === e.target.id);
+      if (pt) {
+        const maxNilai = parseFloat(((pt.bobot / totalBobot) * 100).toFixed(2));
+        val = Math.max(0, Math.min(val, maxNilai));
+      }
+    }
+    nSoal[e.target.id] = val;
     setNSoal({ ...nSoal });
   }
 
@@ -171,7 +183,8 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                   <Table.HeadCell className='px-1'>JENIS</Table.HeadCell>
                   <Table.HeadCell className='px-1'>JAWABAN</Table.HeadCell>
                   <Table.HeadCell className='px-1'>JAWABAN PESERTA</Table.HeadCell>
-                  <Table.HeadCell className='px-1 text-center'>NILAI BENAR</Table.HeadCell>
+                  <Table.HeadCell className='px-1 text-center'>BOBOT</Table.HeadCell>
+                  <Table.HeadCell className='px-1 text-center'>MAKS</Table.HeadCell>
                   <Table.HeadCell className='px-1'>NILAI</Table.HeadCell>
                 </Table.Head>
                 <Table.Body>
@@ -398,13 +411,16 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                       <Table.Cell className='px-1 py-2 align-top text-center'>
                         {v.bobot}
                       </Table.Cell>
+                      <Table.Cell className='px-1 py-2 align-top text-center'>
+                        {totalBobot > 0 ? (v.bobot / totalBobot * 100).toFixed(2) : v.bobot}
+                      </Table.Cell>
                       <Table.Cell className='px-1 py-2 align-top'>
                         <TextInput type={'text'} onWheel={(e) => e.target.blur()} id={v.id} value={nSoal[v.id]} onChange={handleChange} onBlur={handleBlur} className='w-16' />
                       </Table.Cell>
                     </Table.Row>
                   })}
                   <Table.Row className='text-lg font-bold'>
-                    <Table.HeadCell colSpan={6} align='right'>TOTAL NILAI</Table.HeadCell>
+                    <Table.HeadCell colSpan={7} align='right'>TOTAL NILAI</Table.HeadCell>
                     <Table.HeadCell>{total.toFixed(2)}</Table.HeadCell>
                   </Table.Row>
                 </Table.Body>

@@ -27,6 +27,8 @@ async function setNilai(data, loginId, sekolahId) {
     return { error: 'Data tidak ditemukan', status: 404 };
   }
 
+  const totalBobot = parseFloat(login.total_bobot) || 0;
+
   const tr = await db.transaction();
   try {
     // Batch: load all PesertaTest records in one query instead of N+1
@@ -38,7 +40,15 @@ async function setNilai(data, loginId, sekolahId) {
       const ptest = ptestMap.get(testId);
       if (!ptest) continue;
       const rawVal = parseFloat(data[testId]);
-      const nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
+      let nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
+      // Clamp to max allowed score for this question (weighted proportion)
+      if (totalBobot > 0) {
+        const bobot = parseFloat(ptest.bobot) || 0;
+        const maxNilai = parseFloat(((bobot / totalBobot) * 100).toFixed(2));
+        nilai = Math.min(nilai, maxNilai);
+      }
+      // Always enforce non-negative
+      nilai = Math.max(0, nilai);
       updates.push(repo.updateInstance(ptest, { nilai }, { transaction: tr }));
     }
     await Promise.all(updates);

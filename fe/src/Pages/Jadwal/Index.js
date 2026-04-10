@@ -51,6 +51,7 @@ export default function Index() {
     soal_count: 1,
     shuffle: false,
     show_score: false,
+    partial_scoring: true,
     active: true,
     jid: jid
   };

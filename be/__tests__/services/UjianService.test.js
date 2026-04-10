@@ -487,7 +487,7 @@ describe('UjianService._saveJawabanProc (JD scoring)', () => {
 });
 
 describe('UjianService._saveJawabanProc (PGK scoring)', () => {
-  test('scores PGK all-true as 0', async () => {
+  test('scores PGK all-selected as 0 (selected > correct count)', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
 
@@ -503,7 +503,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    // All answers true - if not all correct, and all normalized values are true => score 0
+    // Selected 3, correct count 2 => 3 > 2 => score 0
     await UjianService._saveJawabanProc(
       { t1: { jawaban: { corrects: { a: true, b: true, c: true } } } },
       'l1', 'p1', 0
@@ -515,7 +515,63 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     );
   });
 
-  test('scores PGK correct answer', async () => {
+  test('scores PGK none-selected as 0', async () => {
+    const mockLogin = { id: 'l1', current_number: 0 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1',
+      num: 0,
+      type: 'PGK',
+      corrects: { a: true, b: true, c: false },
+      relations: [],
+      answer: '',
+      bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    // Selected 0 => score 0
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: false, b: false, c: false } } } },
+      'l1', 'p1', 0
+    );
+
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: { corrects: { a: false, b: false, c: false } } },
+      expect.any(Object)
+    );
+  });
+
+  test('scores PGK over-selected as 0 (3 selected, 1 correct)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1',
+      num: 0,
+      type: 'PGK',
+      corrects: { a: true, b: false, c: false, d: false },
+      relations: [],
+      answer: '',
+      bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    // Correct count = 1, selected 3 => 3 > 1 => score 0
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: true, c: true, d: false } } } },
+      'l1', 'p1', 0
+    );
+
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: { corrects: { a: true, b: true, c: true, d: false } } },
+      expect.any(Object)
+    );
+  });
+
+  test('scores PGK correct answer (exact match)', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
 
@@ -538,6 +594,397 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
 
     expect(repo.updatePesertaTest).toHaveBeenCalledWith(
       mockTest, { nilai: 9, jawaban: { corrects: { a: true, b: true, c: false } } },
+      expect.any(Object)
+    );
+  });
+
+  test('scores PGK partial (1 of 2 correct, within limit)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1',
+      num: 0,
+      type: 'PGK',
+      corrects: { a: true, b: true, c: false },
+      relations: [],
+      answer: '',
+      bobot: 9,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    // Selected 1 (a), correct count 2 => 1 <= 2 => allowed, partial credit
+    // benar: a matches(true=true), b doesn't(true!=false), c matches(false=false) => 2/3
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
+      'l1', 'p1', 0
+    );
+
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 6, jawaban: { corrects: { a: true, b: false, c: false } } },
+      expect.any(Object)
+    );
+  });
+});
+
+// ==========================================================================
+// Weighted scoring tests (total_bobot > 0 → normalize to 100)
+// ==========================================================================
+
+describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
+  test('scores PG correct answer normalized to 100 (single question)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PG',
+      corrects: { a: true, b: false },
+      relations: [], answer: '', bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true } } } },
+      'l1', 'p1', 0
+    );
+
+    // bobot=10, total_bobot=10 => maxNilai = (10/10)*100 = 100
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 100, jawaban: { corrects: { a: true, b: false } } },
+      expect.any(Object)
+    );
+  });
+
+  test('scores PG correct with 3 questions bobot 1,2,3', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 6 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTests = [
+      { id: 't1', num: 0, type: 'PG', corrects: { a: true }, relations: [], answer: '', bobot: 1 },
+      { id: 't2', num: 1, type: 'PG', corrects: { b: true }, relations: [], answer: '', bobot: 2 },
+      { id: 't3', num: 2, type: 'PG', corrects: { c: true }, relations: [], answer: '', bobot: 3 },
+    ];
+    repo.findPesertaTestsByIds.mockResolvedValue(mockTests);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      {
+        t1: { jawaban: { corrects: { a: true } } },
+        t2: { jawaban: { corrects: { b: true } } },
+        t3: { jawaban: { corrects: { c: true } } },
+      },
+      'l1', 'p1', 0
+    );
+
+    // t1: bobot=1 => (1/6)*100 = 16.666...
+    // t2: bobot=2 => (2/6)*100 = 33.333...
+    // t3: bobot=3 => (3/6)*100 = 50
+    const calls = repo.updatePesertaTest.mock.calls;
+    expect(calls).toHaveLength(3);
+    expect(calls[0][1].nilai).toBeCloseTo(100 / 6, 2);     // ~16.67
+    expect(calls[1][1].nilai).toBeCloseTo(200 / 6, 2);     // ~33.33
+    expect(calls[2][1].nilai).toBeCloseTo(50, 2);           // 50.00
+  });
+
+  test('scores PG wrong answer as 0 even with weighted scoring', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 20 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PG',
+      corrects: { a: true, b: false },
+      relations: [], answer: '', bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { b: true } } } },
+      'l1', 'p1', 0
+    );
+
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: { corrects: { a: false, b: true } } },
+      expect.any(Object)
+    );
+  });
+});
+
+describe('UjianService._saveJawabanProc (weighted IS scoring)', () => {
+  test('scores IS with weighted normalization', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 5 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'IS',
+      corrects: {}, relations: [], answer: 'Jakarta', bobot: 2,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { answer: 'jakarta' } } },
+      'l1', 'p1', 0
+    );
+
+    // stringSimilarity mock returns 0.8, maxNilai = (2/5)*100 = 40
+    // nilai = 0.8 * 40 = 32
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 32, jawaban: { answer: 'jakarta' } },
+      expect.any(Object)
+    );
+  });
+});
+
+describe('UjianService._saveJawabanProc (weighted BS scoring)', () => {
+  test('scores BS partially correct with weighted normalization', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 4 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'BS',
+      corrects: { a: true, b: false, c: true, d: false },
+      relations: [], answer: '', bobot: 2,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: false, c: false, d: false } } } },
+      'l1', 'p1', 0
+    );
+
+    // 3 correct out of 4 => benar=3, denom=4
+    // maxNilai = (2/4)*100 = 50
+    // nilai = (3/4) * 50 = 37.5
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 37.5, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+});
+
+describe('UjianService._saveJawabanProc (backward compat total_bobot=0)', () => {
+  test('uses old formula when total_bobot is 0 (legacy exam)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 0 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PG',
+      corrects: { a: true, b: false },
+      relations: [], answer: '', bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true } } } },
+      'l1', 'p1', 0
+    );
+
+    // Legacy: nilai = bobot = 10 (not normalized)
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 10, jawaban: { corrects: { a: true, b: false } } },
+      expect.any(Object)
+    );
+  });
+
+  test('uses old formula when total_bobot is undefined (legacy)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'IS',
+      corrects: {}, relations: [], answer: 'test', bobot: 10,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { answer: 'test' } } },
+      'l1', 'p1', 0
+    );
+
+    // stringSimilarity returns 0.8 => 0.8 * 10 = 8
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 8, jawaban: { answer: 'test' } },
+      expect.any(Object)
+    );
+  });
+});
+
+describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
+  test('PGK partial_scoring=true gives partial credit', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: true };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PGK',
+      corrects: { a: true, b: true, c: false },
+      relations: [], answer: '', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
+      'l1', 'p1', 0
+    );
+
+    // benar=2 (a correct, c correct), denom=3
+    // maxNilai = (5/10)*100 = 50
+    // nilai = (2/3)*50 = 33.33
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 33.33, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+
+  test('PGK partial_scoring=false gives all-or-nothing (0 when not all correct)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: false };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PGK',
+      corrects: { a: true, b: true, c: false },
+      relations: [], answer: '', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
+      'l1', 'p1', 0
+    );
+
+    // benar=2, denom=3 => not all correct => partial_scoring=false => 0
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+
+  test('PGK partial_scoring=false gives full marks when all correct', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: false };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'PGK',
+      corrects: { a: true, b: true, c: false },
+      relations: [], answer: '', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: true, c: false } } } },
+      'l1', 'p1', 0
+    );
+
+    // All 3 correct => benar=3, denom=3 => partial_scoring=false but all correct => full marks
+    // maxNilai = (5/10)*100 = 50
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 50, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+
+  test('BS partial_scoring=false gives 0 when not all correct', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 4, partial_scoring: false };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'BS',
+      corrects: { a: true, b: false, c: true, d: false },
+      relations: [], answer: '', bobot: 2,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: false, c: false, d: false } } } },
+      'l1', 'p1', 0
+    );
+
+    // benar=3, denom=4 => not all correct => partial_scoring=false => 0
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+
+  test('JD partial_scoring=false gives 0 when not all correct', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: false };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'JD',
+      corrects: { a: 'r1', b: 'r2' },
+      relations: [{ key: 'r1' }, { key: 'r2' }], answer: '', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: 'r1', b: 'r1' } } } },
+      'l1', 'p1', 0
+    );
+
+    // benar=1 (a correct), denom=2 => partial_scoring=false => 0
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 0, jawaban: expect.any(Object) },
+      expect.any(Object)
+    );
+  });
+
+  test('IS scoring is NOT affected by partial_scoring=false', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: false };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'IS',
+      corrects: {}, relations: [], answer: 'hello', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { answer: 'helo' } } },
+      'l1', 'p1', 0
+    );
+
+    // stringSimilarity returns 0.8 => 0.8 * (5/10)*100 = 40
+    // IS is NOT affected by partial_scoring toggle
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 40, jawaban: { answer: 'helo' } },
+      expect.any(Object)
+    );
+  });
+
+  test('partial_scoring=undefined defaults to true (backward compat)', async () => {
+    const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10 };
+    repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
+
+    const mockTest = {
+      id: 't1', num: 0, type: 'BS',
+      corrects: { a: true, b: false },
+      relations: [], answer: '', bobot: 5,
+    };
+    repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
+    repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
+
+    await UjianService._saveJawabanProc(
+      { t1: { jawaban: { corrects: { a: true, b: true } } } },
+      'l1', 'p1', 0
+    );
+
+    // benar=1, denom=2, partial_scoring undefined => treated as true => partial credit
+    // maxNilai = (5/10)*100 = 50
+    // nilai = (1/2)*50 = 25
+    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
+      mockTest, { nilai: 25, jawaban: expect.any(Object) },
       expect.any(Object)
     );
   });

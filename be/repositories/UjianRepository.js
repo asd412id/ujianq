@@ -175,7 +175,7 @@ class UjianRepository extends BaseRepository {
         required: true,
         attributes: ['duration']
       }],
-      attributes: ['id', 'start', 'end']
+      attributes: ['id', 'start', 'end', 'total_bobot', 'partial_scoring']
     });
   }
 
@@ -198,7 +198,7 @@ class UjianRepository extends BaseRepository {
     }
     return this.PesertaLogin.findOne({
       where: whereClause,
-      attributes: ['id', 'current_number'],
+      attributes: ['id', 'current_number', 'total_bobot', 'partial_scoring'],
       transaction,
       lock: transaction ? transaction.LOCK.UPDATE : undefined
     });

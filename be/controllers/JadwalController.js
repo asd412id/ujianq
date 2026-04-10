@@ -28,7 +28,7 @@ exports.getJadwal = async (req, res) => {
 
 exports.store = async (req, res) => {
   try {
-    const { name, desc, start, end, duration, soal_count, shuffle, show_score, strict_page, active, soals, ruangs, penilais } = req.body;
+    const { name, desc, start, end, duration, soal_count, shuffle, show_score, partial_scoring, strict_page, active, soals, ruangs, penilais } = req.body;
     const result = await jadwalService.save({
       id: req.params?.id,
       name,
@@ -39,6 +39,7 @@ exports.store = async (req, res) => {
       soal_count,
       shuffle,
       show_score,
+      partial_scoring,
       strict_page,
       active,
       soals,

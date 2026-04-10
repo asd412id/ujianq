@@ -111,7 +111,10 @@ let server;
 (async () => {
   try {
     if (appEnv !== 'production') {
-      await db.sync();
+      await db.sync({ alter: true });
+    } else {
+      const autoMigrate = require('./migrations/autoMigrate');
+      await autoMigrate(db);
     }
     const userCount = await User.count();
     if (!userCount) {

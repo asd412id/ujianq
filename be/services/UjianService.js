@@ -88,6 +88,11 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
 
     const tests = await repo.findPesertaTestsByIds(keys, loginId, tr);
 
+    // Weighted scoring: normalize to 100 when total_bobot > 0 (new exams)
+    // Backward compat: total_bobot = 0 means legacy exam, use old absolute formula
+    const totalBobot = parseFloat(login.total_bobot) || 0;
+    const partialScoring = login.partial_scoring !== false;
+
     let maxTouchedNum = null;
 
     for (const test of tests) {
@@ -108,6 +113,7 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
       let nilai = 0;
       let benar = 0;
       let newJawaban = null;
+      const maxNilai = totalBobot > 0 ? (test.bobot / totalBobot) * 100 : test.bobot;
 
       if (safeType === 'PG' || safeType === 'PGK' || safeType === 'BS' || safeType === 'JD') {
         const corrects = test.corrects || {};
@@ -150,15 +156,20 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
         });
 
         const denom = Object.keys(corrects).length || 1;
-        nilai = benar / denom * test.bobot;
-        if (safeType === 'PG' && Math.abs(nilai - test.bobot) > 0.001) {
+        nilai = benar / denom * maxNilai;
+        if (safeType === 'PG' && Math.abs(nilai - maxNilai) > 0.001) {
           nilai = 0;
         }
-        if (safeType === 'PGK' && Math.abs(nilai - test.bobot) > 0.001) {
-          const values = Object.keys(normalized).map(k => normalized[k]);
-          const allTrue = values.length && values.every(x => x === true);
-          const allFalse = values.length && values.every(x => x === false);
-          if (allTrue || allFalse) {
+        if (safeType === 'PGK') {
+          const selectedCount = Object.values(normalized).filter(v => v === true).length;
+          const correctCount = Object.values(corrects).filter(v => v === true).length;
+          if (selectedCount === 0 || selectedCount > correctCount) {
+            nilai = 0;
+          }
+        }
+        // All-or-nothing mode: partial_scoring=false means no partial credit for PGK/BS/JD
+        if (!partialScoring && (safeType === 'PGK' || safeType === 'BS' || safeType === 'JD')) {
+          if (benar < denom) {
             nilai = 0;
           }
         }
@@ -168,7 +179,7 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
         const pesertaAnswer = sanitizePlainText(v?.jawaban?.answer ?? '');
         const kunciAnswer = sanitizePlainText(test.answer ?? '');
         const n = stringSimilarity.compareTwoStrings(stripTags(pesertaAnswer).toLowerCase(), stripTags(kunciAnswer).toLowerCase());
-        nilai = n * test.bobot;
+        nilai = n * maxNilai;
         newJawaban = { answer: pesertaAnswer };
       } else {
         continue;
@@ -243,12 +254,15 @@ async function getTes({ jadwalId, pesertaId }) {
   }
 
   const items = await populateSoal(soals);
+  const totalBobot = items.reduce((sum, item) => sum + (parseFloat(item.bobot) || 0), 0);
   const tr = await db.transaction();
   try {
     const login = await repo.createPesertaLoginWithTests({
       start: new Date(),
       jadwalId: jadwal.id,
       pesertaId,
+      total_bobot: totalBobot,
+      partial_scoring: jadwal.partial_scoring !== false,
       peserta_tests: items
     }, [PesertaTest], tr);
     await tr.commit();

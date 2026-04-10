@@ -479,7 +479,7 @@ export default function Index() {
                     Tipe Soal
                   </Table.HeadCell>
                   <Table.HeadCell>
-                    Nilai
+                    Bobot
                   </Table.HeadCell>
                   <Table.HeadCell>
                     <span className="sr-only">

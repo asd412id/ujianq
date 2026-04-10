@@ -37,6 +37,7 @@ class NilaiRepository extends BaseRepository {
   async findLoginBySekolah(loginId, sekolahId) {
     return this.findOne({
       where: { id: loginId },
+      attributes: ['id', 'total_bobot'],
       include: [{
         model: this.Peserta,
         required: true,

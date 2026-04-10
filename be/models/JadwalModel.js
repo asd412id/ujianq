@@ -46,6 +46,10 @@ const Jadwal = db.define('jadwals', {
     type: DataTypes.BOOLEAN,
     defaultValue: false
   },
+  partial_scoring: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: true
+  },
   strict_page: {
     type: DataTypes.BOOLEAN,
     defaultValue: false

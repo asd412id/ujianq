@@ -24,7 +24,7 @@ async function findOne(id, jadwalKategoryId, sekolahId) {
   return repo.findByIdAndKategori(id, jadwalKategoryId, { sekolahId });
 }
 
-async function save({ id, name, desc, start, end, duration, soal_count, shuffle, show_score, strict_page, active, soals, ruangs, penilais, jadwalKategoryId, user }) {
+async function save({ id, name, desc, start, end, duration, soal_count, shuffle, show_score, partial_scoring, strict_page, active, soals, ruangs, penilais, jadwalKategoryId, user }) {
   if (!name || !start || !end || !duration || !soal_count || !Array.isArray(soals) || !soals.length || !Array.isArray(ruangs) || !ruangs.length) {
     return { error: 'Data yang dikirim tidak lengkap', status: 406 };
   }
@@ -69,6 +69,7 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
         shuffle,
         show_score,
+        partial_scoring: partial_scoring !== false,
         strict_page,
         active
       }, { transaction: tr, sekolahId: user.sekolahId });
@@ -93,6 +94,7 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
         shuffle,
         show_score,
+        partial_scoring: partial_scoring !== false,
         strict_page,
         active,
         jadwalKategoryId,

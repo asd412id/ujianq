@@ -24,6 +24,15 @@ const PesertaLogin = db.define('peserta_logins', {
   checked: {
     type: DataTypes.BOOLEAN,
     defaultValue: false
+  },
+  total_bobot: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0
+  },
+  partial_scoring: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: true
   }
 }, {
   indexes: [
