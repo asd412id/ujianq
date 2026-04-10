@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { userDataAtom } from '../recoil/atom/userAtom';
 import BaseAuthLayout from './BaseAuthLayout';
 
-export default function Auth({ title, children, success = null, error = null }) {
+export default function Auth({ title, children, success = null, error = null, breadcrumb = null }) {
   const userData = useRecoilValue(userDataAtom);
   const navigate = useNavigate();
 
@@ -29,7 +29,7 @@ export default function Auth({ title, children, success = null, error = null }) 
   }
 
   return (
-    <BaseAuthLayout title={title} success={success} processError={processError} showTitle={true}>
+    <BaseAuthLayout title={title} success={success} processError={processError} showTitle={true} breadcrumb={breadcrumb}>
       {children}
     </BaseAuthLayout>
   )

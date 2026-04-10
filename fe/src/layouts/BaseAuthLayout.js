@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useRecoilState } from 'recoil';
 import Notifications from '../components/Notifications';
 import { expandSidebar } from '../recoil/atom/navigation';
+import Breadcrumb from '../components/Breadcrumb';
 import NavbarMenu from './NavbarMenu';
 import SidebarMenu from './SidebarMenu';
 import { MonitoringInterval } from '../recoil/atom/MonitoringInterval';
 
-export default function BaseAuthLayout({ title, children, success = null, processError, showTitle = true }) {
+export default function BaseAuthLayout({ title, children, success = null, processError, showTitle = true, breadcrumb = null }) {
   const [notifSuccess, setNotifSuccess] = useState(null);
   const [notifError, setNotifError] = useState(null);
   const [sidebarToggle, setSidebarToggle] = useRecoilState(expandSidebar);
@@ -83,8 +84,11 @@ export default function BaseAuthLayout({ title, children, success = null, proces
           <main id='app-scroll-container' className={'w-full overflow-y-auto pt-20 transition-[padding] duration-200 ease-out ' + (sidebarToggle ? 'md:pl-80' : 'md:pl-0')}>
             <div className='px-4 sm:px-6 lg:px-10 py-6 flex flex-col gap-6'>
               {showTitle && (
-                <div className='flex items-center justify-between'>
-                  <h2 className='font-bold tracking-tight text-2xl text-slate-800'>{title}</h2>
+                <div>
+                  <Breadcrumb items={breadcrumb} />
+                  <div className='flex items-center justify-between'>
+                    <h2 className='font-bold tracking-tight text-2xl text-slate-800'>{title}</h2>
+                  </div>
                 </div>
               )}
               <div className="relative">{children}</div>

@@ -20,6 +20,7 @@ export default function Monitor() {
   const [success, setSuccess] = useState(null);
   const [error, setError] = useState(null);
   const [title, setTitle] = useState('...');
+  const [kategoriTitle, setKategoriTitle] = useState('...');
   const [ruangs, setRuangs] = useState([]);
   const [ruang, setRuang] = useState('');
   const [pesertas, setPesertas] = useState([]);
@@ -98,10 +99,18 @@ export default function Monitor() {
     }
   }, [id, jid]);
 
+  const loadKategori = useCallback(async () => {
+    try {
+      const res = await axios.get(`/jadwal-kategories/${jid}`);
+      setKategoriTitle(res.data.name);
+    } catch (_) { /* breadcrumb fallback */ }
+  }, [jid]);
+
   useEffect(() => {
     getJadwal();
     getRuangs();
-  }, [getJadwal, getRuangs]);
+    loadKategori();
+  }, [getJadwal, getRuangs, loadKategori]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -156,7 +165,12 @@ export default function Monitor() {
     };
   }, [tm]);
   return (
-    <Auth title={`Monitoring Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}>
+    <Auth title={`Monitoring Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}
+      breadcrumb={[
+        { label: 'Jadwal Ujian', to: '/jadwal' },
+        { label: kategoriTitle, to: `/jadwal/${jid}` },
+        { label: `Monitoring ${title}` }
+      ]}>
       <MonitorConfirm
         open={confirm.show}
         url={confirm.url}

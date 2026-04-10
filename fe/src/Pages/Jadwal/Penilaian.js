@@ -14,6 +14,7 @@ export default function Penilaian() {
   const [success, setSuccess] = useState(null);
   const [error, setError] = useState(null);
   const [title, setTitle] = useState('...');
+  const [kategoriTitle, setKategoriTitle] = useState('...');
   const [ruangs, setRuangs] = useState([]);
   const [ruang, setRuang] = useState('');
   const [pesertas, setPesertas] = useState([]);
@@ -37,6 +38,13 @@ export default function Penilaian() {
       errorResponse('Tidak dapat memuat data');
     }
   }, [id, jid]);
+
+  const loadKategori = useCallback(async () => {
+    try {
+      const res = await axios.get(`/jadwal-kategories/${jid}`);
+      setKategoriTitle(res.data.name);
+    } catch (_) { /* breadcrumb fallback */ }
+  }, [jid]);
 
   const getRuangs = useCallback(async () => {
     try {
@@ -72,7 +80,8 @@ export default function Penilaian() {
   useEffect(() => {
     getJadwal();
     getRuangs();
-  }, [getJadwal, getRuangs]);
+    loadKategori();
+  }, [getJadwal, getRuangs, loadKategori]);
 
   useEffect(() => {
     if (ruang) {
@@ -106,7 +115,12 @@ export default function Penilaian() {
     }, 500));
   }
   return (
-    <Auth title={`Penilaian Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}>
+    <Auth title={`Penilaian Ujian ${title}${ruang ? ' (' + ruang + ')' : ''}`} success={success} error={error}
+      breadcrumb={[
+        { label: 'Jadwal Ujian', to: '/jadwal' },
+        { label: kategoriTitle, to: `/jadwal/${jid}` },
+        { label: `Penilaian ${title}` }
+      ]}>
       <InputNilai
         open={confirm.show}
         id={confirm.id}

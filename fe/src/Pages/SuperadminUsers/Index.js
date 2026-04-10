@@ -145,6 +145,7 @@ export default function Index() {
       title='Superadmin: User Sekolah'
       success={status.success}
       error={status.error}
+      breadcrumb={[{ label: 'Superadmin: Sekolah', to: '/superadmin/sekolah' }, { label: 'User Sekolah' }]}
     >
       <Form
         open={form.show}

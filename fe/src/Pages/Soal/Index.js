@@ -156,7 +156,8 @@ export default function Index() {
   };
 
   return (
-    <Auth title={`Bank Soal ${title}`} success={status.success} error={status.error}>
+    <Auth title={`Bank Soal ${title}`} success={status.success} error={status.error}
+      breadcrumb={[{ label: 'Bank Soal', to: '/soal' }, { label: title || '...' }]}>
       <Form
         open={form.show}
         onClose={() => {

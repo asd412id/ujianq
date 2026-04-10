@@ -24,6 +24,7 @@ export default function Index() {
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [title, setTitle] = useState('...');
+  const [kategoriTitle, setKategoriTitle] = useState('...');
   const [status, setStatus] = useState({
     loaded: false,
     success: null,
@@ -130,9 +131,17 @@ export default function Index() {
     }
   }, [filters.size, soalid]);
 
+  const loadKategori = useCallback(async () => {
+    try {
+      const res = await axios.get(`/soal-kategories/${katid}`);
+      setKategoriTitle(res.data.name);
+    } catch (_) { /* breadcrumb fallback to '...' */ }
+  }, [katid]);
+
   useEffect(() => {
     loadSoal();
-  }, [loadSoal]);
+    loadKategori();
+  }, [loadSoal, loadKategori]);
 
   useEffect(() => {
     const append = filters.page > 0;
@@ -393,7 +402,12 @@ export default function Index() {
   }
 
   return (
-    <Auth title={`Soal ${title}`} success={status.success} error={status.error}>
+    <Auth title={`Soal ${title}`} success={status.success} error={status.error}
+      breadcrumb={[
+        { label: 'Bank Soal', to: '/soal' },
+        { label: kategoriTitle, to: `/soal/${katid}` },
+        { label: title || '...' }
+      ]}>
       <Form
         open={form.show}
         onClose={() => {

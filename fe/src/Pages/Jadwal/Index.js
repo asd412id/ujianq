@@ -181,7 +181,8 @@ export default function Index() {
   };
 
   return (
-    <Auth title={`Jadwal Ujian ${title}`} success={status.success} error={status.error}>
+    <Auth title={`Jadwal Ujian ${title}`} success={status.success} error={status.error}
+      breadcrumb={[{ label: 'Jadwal Ujian', to: '/jadwal' }, { label: title || '...' }]}>
       <Form
         open={form.show}
         onClose={() => {
