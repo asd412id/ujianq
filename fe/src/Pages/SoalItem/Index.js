@@ -435,7 +435,7 @@ export default function Index() {
               color='gray'
               label={<div className='flex items-center text-green-600'><BsFileSpreadsheet className='w-4 h-4 mr-1' /> Excel</div>}
             >
-              <DropdownItem icon={HiCloudDownload} onClick={e => handleDownload('/assets/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
+              <DropdownItem icon={HiCloudDownload} onClick={e => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
                 Download Template Excel
               </DropdownItem>
               <DropdownItem icon={HiCloudUpload}
