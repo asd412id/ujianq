@@ -114,8 +114,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
  
 
   const handleChange = (e) => {
-    nSoal[e.target.id] = parseNumber(e.target.value);
-    setNSoal({ ...nSoal });
+    setNSoal(prev => ({ ...prev, [e.target.id]: parseNumber(e.target.value) }));
   }
 
   const handleBlur = (e) => {
@@ -129,8 +128,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
         val = Math.max(0, Math.min(val, maxNilai));
       }
     }
-    nSoal[e.target.id] = val;
-    setNSoal({ ...nSoal });
+    setNSoal(prev => ({ ...prev, [e.target.id]: val }));
   }
 
   const simpanNilai = async (e) => {

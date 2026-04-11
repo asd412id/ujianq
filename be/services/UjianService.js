@@ -5,6 +5,9 @@ const { shuffle, shuffleSeeded } = require('../utils/Helpers');
 const { sanitizePlainText } = require('../utils/SanitizeHtml');
 const UjianRepository = require('../repositories/UjianRepository');
 const { cacheGet, cacheSet } = require('../utils/RedisCache');
+const { isRedisReady } = require('../configs/Redis');
+const examStore = require('../utils/ExamRedisStore');
+const { getExamFlushQueue } = require('../queues');
 const Jadwal = require('../models/JadwalModel');
 const Peserta = require('../models/PesertaModel');
 const PesertaLogin = require('../models/PesertaLoginModel');
@@ -29,8 +32,10 @@ const getCachedSoalItemIdsForJadwal = async (jadwalId, jadwalEnd) => {
 
   const now = Date.now();
   const endTs = jadwalEnd ? new Date(jadwalEnd).getTime() : NaN;
+  const MAX_CACHE_TTL_S = 24 * 60 * 60; // 24h safety cap
   const ttlMs = Number.isFinite(endTs) ? Math.max(endTs - now, 60000) : (10 * 60 * 1000);
-  await cacheSet(cacheKey, ids, Math.ceil(ttlMs / 1000));
+  const ttlS = Math.min(Math.ceil(ttlMs / 1000), MAX_CACHE_TTL_S);
+  await cacheSet(cacheKey, ids, ttlS);
 
   return ids;
 };
@@ -70,16 +75,185 @@ const CLOCK_SKEW_TOLERANCE_MS = 5000;
 // Client may have been offline when cron auto-closed the exam.
 const LATE_SUBMIT_WINDOW_MS = parseInt(process.env.LATE_SUBMIT_WINDOW_MS, 10) || 30 * 60 * 1000;
 
-const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) => {
+// Debounce interval for DB flush jobs (ms)
+const FLUSH_DEBOUNCE_MS = parseInt(process.env.EXAM_FLUSH_DEBOUNCE_MS, 10) || 3000;
+
+// ── Shared scoring logic (works on plain objects, no DB dependency) ──
+
+function scoreAnswer(test, incomingPayload, totalBobot, partialScoring) {
+  const safeType = test.type;
+  let nilai = 0;
+  let benar = 0;
+  let newJawaban = null;
+  const bobot = parseFloat(test.bobot) || 0;
+  const maxNilai = totalBobot > 0 ? (bobot / totalBobot) * 100 : bobot;
+
+  if (safeType === 'PG' || safeType === 'PGK' || safeType === 'BS' || safeType === 'JD') {
+    const corrects = test.corrects || {};
+    const allowedKeys = Object.keys(corrects);
+    const incoming = (incomingPayload?.jawaban && typeof incomingPayload.jawaban === 'object' && incomingPayload.jawaban.corrects && typeof incomingPayload.jawaban.corrects === 'object') ? incomingPayload.jawaban.corrects : {};
+    const normalized = {};
+
+    if (safeType === 'PG') {
+      let chosenKey = null;
+      for (const k of allowedKeys) {
+        if (incoming[k] === true) { chosenKey = k; break; }
+      }
+      for (const k of allowedKeys) {
+        normalized[k] = chosenKey !== null && k === chosenKey;
+      }
+    } else if (safeType === 'PGK') {
+      for (const k of allowedKeys) {
+        normalized[k] = incoming[k] === true;
+      }
+    } else if (safeType === 'BS') {
+      for (const k of allowedKeys) {
+        const val = incoming[k];
+        normalized[k] = (val === true || val === false) ? val : null;
+      }
+    } else if (safeType === 'JD') {
+      const relationKeys = Array.isArray(test.relations) ? test.relations.map(r => r?.key).filter(Boolean) : [];
+      for (const k of allowedKeys) {
+        const val = incoming[k];
+        normalized[k] = relationKeys.includes(val) ? val : null;
+      }
+    }
+
+    for (const k of Object.keys(corrects)) {
+      if (corrects[k] === normalized[k]) benar++;
+    }
+
+    const denom = Object.keys(corrects).length || 1;
+    nilai = (benar / denom) * maxNilai;
+    if (safeType === 'PG' && Math.abs(nilai - maxNilai) > 0.001) {
+      nilai = 0;
+    }
+    if (safeType === 'PGK') {
+      const selectedCount = Object.values(normalized).filter(v => v === true).length;
+      const correctCount = Object.values(corrects).filter(v => v === true).length;
+      if (selectedCount === 0 || selectedCount > correctCount) {
+        nilai = 0;
+      }
+    }
+    if (!partialScoring && (safeType === 'PGK' || safeType === 'BS' || safeType === 'JD')) {
+      if (benar < denom) nilai = 0;
+    }
+    newJawaban = { corrects: normalized };
+  } else if (safeType === 'IS' || safeType === 'U') {
+    const pesertaAnswer = sanitizePlainText(incomingPayload?.jawaban?.answer ?? '');
+    const kunciAnswer = sanitizePlainText(test.answer ?? '');
+    const n = stringSimilarity.compareTwoStrings(stripTags(pesertaAnswer).toLowerCase(), stripTags(kunciAnswer).toLowerCase());
+    nilai = n * maxNilai;
+    newJawaban = { answer: pesertaAnswer };
+  } else {
+    return null;
+  }
+
+  return {
+    nilai: Number(parseFloat(nilai).toFixed(2)),
+    jawaban: newJawaban,
+  };
+}
+
+// ── Redis-first save jawaban ──
+
+async function saveJawabanRedis(data, loginId, pesertaId, examEndMs, session) {
   const payload = data && typeof data === 'object' ? data : {};
   const keys = Object.keys(payload);
-  if (!keys.length) {
+  if (!keys.length) return;
+
+  const totalBobot = session.totalBobot || session.total_bobot || 0;
+  const partialScoring = session.partialScoring !== undefined ? session.partialScoring : session.partial_scoring !== false;
+
+  // Load test data from Redis
+  const allTests = await examStore.getExamTests(loginId);
+  if (!allTests) {
+    // Redis miss — fallback to DB
+    await saveJawabanDb(data, loginId, pesertaId, examEndMs);
     return;
   }
 
+  // Deduplicate testIds to prevent double-scoring on repeated keys
+  const uniqueKeys = [...new Set(keys)];
+
+  let maxTouchedNum = null;
+
+  for (const testId of uniqueKeys) {
+    const test = allTests[testId];
+    if (!test) continue;
+
+    const v = payload[testId];
+    if (!v || typeof v !== 'object') continue;
+
+    // Validate answeredAt
+    if (typeof examEndMs === 'number' && examEndMs > 0) {
+      const answeredAt = typeof v.answeredAt === 'number' ? v.answeredAt : 0;
+      if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) continue;
+    }
+
+    const result = scoreAnswer(test, v, totalBobot, partialScoring);
+    if (!result) continue;
+
+    // Update test in Redis
+    const updatedTest = { ...test, nilai: result.nilai, jawaban: result.jawaban };
+    await examStore.saveAnswer(loginId, testId, updatedTest);
+
+    // Update local snapshot so subsequent iterations on the same test are correct
+    allTests[testId] = updatedTest;
+
+    if (typeof test.num === 'number') {
+      if (maxTouchedNum === null || test.num > maxTouchedNum) {
+        maxTouchedNum = test.num;
+      }
+    }
+  }
+
+  // Update current number
+  if (maxTouchedNum !== null) {
+    const safeNum = Number.isFinite(maxTouchedNum) ? maxTouchedNum : 0;
+    await examStore.updateCurrentNumber(loginId, safeNum);
+  }
+
+  // Recompute totalNilai/dikerja from the FRESH allTests state (post-saves)
+  // This avoids race conditions where concurrent writes corrupt the aggregate
+  let totalNilai = 0;
+  let dikerja = 0;
+  for (const [, t] of Object.entries(allTests)) {
+    totalNilai += parseFloat(t.nilai) || 0;
+    if (t.jawaban) dikerja++;
+  }
+
+  // Update monitor aggregate (ruang is cached in session during warmUp)
+  if (session.jadwalId && session.ruang) {
+    await examStore.updateMonitor(session.jadwalId, session.ruang, String(pesertaId), {
+      totalNilai: Number(parseFloat(totalNilai).toFixed(2)),
+      dikerja,
+      currentNumber: maxTouchedNum !== null ? maxTouchedNum : undefined,
+    });
+  }
+
+  // Enqueue debounced DB flush (unique jobId per call to avoid BullMQ duplicate rejection)
+  try {
+    const q = getExamFlushQueue();
+    await q.add('flush', { loginId }, {
+      delay: FLUSH_DEBOUNCE_MS,
+      removeOnComplete: { age: 60, count: 10 },
+      removeOnFail: { age: 3600, count: 50 },
+    });
+  } catch (err) {
+    console.warn('[UjianService] Failed to enqueue flush job:', err.message);
+  }
+}
+
+// ── DB-only save jawaban (fallback / legacy) ──
+
+const saveJawabanDb = async (data, loginId, pesertaId, examEndMs, opts = {}) => {
+  const payload = data && typeof data === 'object' ? data : {};
+  const keys = Object.keys(payload);
+  if (!keys.length) return;
+
   const tr = await db.transaction();
   try {
-    // opts.allowClosed: skip end-null check (for late submissions after cron cleanup)
     const login = await repo.findPesertaLoginForSave(loginId, pesertaId, opts, tr);
     if (!login) {
       await tr.commit();
@@ -87,9 +261,6 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
     }
 
     const tests = await repo.findPesertaTestsByIds(keys, loginId, tr);
-
-    // Weighted scoring: normalize to 100 when total_bobot > 0 (new exams)
-    // Backward compat: total_bobot = 0 means legacy exam, use old absolute formula
     const totalBobot = parseFloat(login.total_bobot) || 0;
     const partialScoring = login.partial_scoring !== false;
 
@@ -97,96 +268,17 @@ const saveJawabanProc = async (data, loginId, pesertaId, examEndMs, opts = {}) =
 
     for (const test of tests) {
       const v = payload[String(test.id)];
-      if (!v || typeof v !== 'object') {
-        continue;
-      }
+      if (!v || typeof v !== 'object') continue;
 
-      // Validate answeredAt: skip answers given after exam timer expired
       if (typeof examEndMs === 'number' && examEndMs > 0) {
         const answeredAt = typeof v.answeredAt === 'number' ? v.answeredAt : 0;
-        if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) {
-          continue; // Answer was given after timer expired — reject silently
-        }
+        if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) continue;
       }
 
-      const safeType = test.type;
-      let nilai = 0;
-      let benar = 0;
-      let newJawaban = null;
-      const maxNilai = totalBobot > 0 ? (test.bobot / totalBobot) * 100 : test.bobot;
+      const result = scoreAnswer(test, v, totalBobot, partialScoring);
+      if (!result) continue;
 
-      if (safeType === 'PG' || safeType === 'PGK' || safeType === 'BS' || safeType === 'JD') {
-        const corrects = test.corrects || {};
-        const allowedKeys = Object.keys(corrects);
-        const incomingCorrects = (v?.jawaban && typeof v.jawaban === 'object' && v.jawaban.corrects && typeof v.jawaban.corrects === 'object') ? v.jawaban.corrects : {};
-        const normalized = {};
-
-        if (safeType === 'PG') {
-          let chosenKey = null;
-          for (const k of allowedKeys) {
-            if (incomingCorrects[k] === true) {
-              chosenKey = k;
-              break;
-            }
-          }
-          for (const k of allowedKeys) {
-            normalized[k] = chosenKey !== null && k === chosenKey;
-          }
-        } else if (safeType === 'PGK') {
-          for (const k of allowedKeys) {
-            normalized[k] = incomingCorrects[k] === true;
-          }
-        } else if (safeType === 'BS') {
-          for (const k of allowedKeys) {
-            const val = incomingCorrects[k];
-            normalized[k] = (val === true || val === false) ? val : null;
-          }
-        } else if (safeType === 'JD') {
-          const relationKeys = Array.isArray(test.relations) ? test.relations.map(r => r?.key).filter(Boolean) : [];
-          for (const k of allowedKeys) {
-            const val = incomingCorrects[k];
-            normalized[k] = relationKeys.includes(val) ? val : null;
-          }
-        }
-
-        Object.keys(corrects).forEach(k => {
-          if (corrects[k] === normalized[k]) {
-            benar++;
-          }
-        });
-
-        const denom = Object.keys(corrects).length || 1;
-        nilai = benar / denom * maxNilai;
-        if (safeType === 'PG' && Math.abs(nilai - maxNilai) > 0.001) {
-          nilai = 0;
-        }
-        if (safeType === 'PGK') {
-          const selectedCount = Object.values(normalized).filter(v => v === true).length;
-          const correctCount = Object.values(corrects).filter(v => v === true).length;
-          if (selectedCount === 0 || selectedCount > correctCount) {
-            nilai = 0;
-          }
-        }
-        // All-or-nothing mode: partial_scoring=false means no partial credit for PGK/BS/JD
-        if (!partialScoring && (safeType === 'PGK' || safeType === 'BS' || safeType === 'JD')) {
-          if (benar < denom) {
-            nilai = 0;
-          }
-        }
-
-        newJawaban = { corrects: normalized };
-      } else if (safeType === 'IS' || safeType === 'U') {
-        const pesertaAnswer = sanitizePlainText(v?.jawaban?.answer ?? '');
-        const kunciAnswer = sanitizePlainText(test.answer ?? '');
-        const n = stringSimilarity.compareTwoStrings(stripTags(pesertaAnswer).toLowerCase(), stripTags(kunciAnswer).toLowerCase());
-        nilai = n * maxNilai;
-        newJawaban = { answer: pesertaAnswer };
-      } else {
-        continue;
-      }
-
-      const roundedNilai = Number(parseFloat(nilai).toFixed(2));
-      await repo.updatePesertaTest(test, { nilai: roundedNilai, jawaban: newJawaban }, { transaction: tr });
+      await repo.updatePesertaTest(test, { nilai: result.nilai, jawaban: result.jawaban }, { transaction: tr });
 
       if (typeof test.num === 'number') {
         if (maxTouchedNum === null || test.num > maxTouchedNum) {
@@ -283,6 +375,27 @@ async function getTes({ jadwalId, pesertaId }) {
         [PesertaTest, 'id', 'asc']
       ]
     });
+
+    // Warm-up Redis cache for this exam session (non-blocking)
+    const pesertaRow = await Peserta.findByPk(pesertaId, { attributes: ['name', 'username', 'ruang'], raw: true });
+    examStore.warmUpExam({
+      loginId: login.id,
+      pesertaId,
+      jadwalId: jadwal.id,
+      start: login.start,
+      duration: jadwal.duration,
+      totalBobot,
+      partialScoring: jadwal.partial_scoring !== false,
+      showScore: !!jadwal.show_score,
+      strictPage: !!jadwal.strict_page,
+      jadwalName: jadwal.name,
+      jadwalEnd: jadwal.end,
+      ruang: pesertaRow?.ruang || '',
+      pesertaName: pesertaRow?.name || '',
+      pesertaUsername: pesertaRow?.username || '',
+      tests: items,
+    }).catch(err => console.warn('[UjianService] Redis warmup failed:', err.message));
+
     return { data: { ...plogin.toJSON(), server_time: Date.now() } };
   } catch (error) {
     await tr.rollback();
@@ -297,11 +410,30 @@ async function saveJawaban({ data, loginId, pesertaId, login, autoClose }) {
   let examEndMs = 0;
   if (login) {
     const start = new Date(login.start);
-    const duration = login.jadwal?.duration ?? 0;
+    const duration = login.jadwal?.duration ?? login.duration ?? 0;
     examEndMs = start.getTime() + (duration * 60 * 1000);
   }
 
-  await saveJawabanProc(data, loginId, pesertaId, examEndMs);
+  // Redis-first path
+  if (isRedisReady() && login?._fromRedis) {
+    const session = await examStore.getExamSession(loginId);
+    if (session) {
+      await saveJawabanRedis(data, loginId, pesertaId, examEndMs, session);
+
+      if (autoClose) {
+        try {
+          await flushAndClose(loginId, pesertaId, session);
+        } catch (err) {
+          return { error: err.message, status: 500 };
+        }
+        return { message: 'Data disimpan, ujian ditutup otomatis (waktu habis)', status: 202 };
+      }
+      return { message: 'Data berhasil disimpan', status: 202 };
+    }
+  }
+
+  // Fallback: DB-only path
+  await saveJawabanDb(data, loginId, pesertaId, examEndMs);
 
   if (autoClose) {
     await repo.closePesertaLogin(loginId, pesertaId);
@@ -310,12 +442,117 @@ async function saveJawaban({ data, loginId, pesertaId, login, autoClose }) {
   return { message: 'Data berhasil disimpan', status: 202 };
 }
 
+// Force flush all dirty Redis data to DB, then close the exam
+async function flushAndClose(loginId, pesertaId, session) {
+  let flushFailed = false;
+  try {
+    // 1. Flush dirty tests to DB synchronously
+    await flushExamToDb(loginId);
+  } catch (err) {
+    console.error('[UjianService] flushAndClose flush error:', err.message);
+    flushFailed = true;
+  }
+
+  try {
+    // 2. Close in DB (always attempt, even if flush failed)
+    await repo.closePesertaLogin(loginId, pesertaId);
+    // 3. Mark ended in Redis
+    await examStore.markExamEnded(loginId, pesertaId, session.jadwalId, session.ruang || null);
+  } catch (err) {
+    console.error('[UjianService] flushAndClose close error:', err.message);
+  }
+
+  if (flushFailed) {
+    throw new Error('Gagal menyimpan data ujian ke database. Silakan coba lagi.');
+  }
+}
+
+// Flush dirty exam data from Redis to DB (used by BullMQ worker too)
+async function flushExamToDb(loginId) {
+  const dirtyIds = await examStore.getDirtyTestIds(loginId);
+  if (!dirtyIds.length) return;
+
+  const allTests = await examStore.getExamTests(loginId);
+  if (!allTests) return;
+
+  const session = await examStore.getExamSession(loginId);
+
+  const tr = await db.transaction();
+  try {
+    // Batch update all dirty tests
+    for (const testId of dirtyIds) {
+      const test = allTests[testId];
+      if (!test) continue;
+      await PesertaTest.update(
+        { nilai: test.nilai, jawaban: test.jawaban },
+        { where: { id: testId, pesertaLoginId: loginId }, transaction: tr }
+      );
+    }
+
+    // Update current_number
+    if (session) {
+      await PesertaLogin.update(
+        { current_number: session.currentNumber || 0 },
+        { where: { id: loginId }, transaction: tr }
+      );
+    }
+
+    await tr.commit();
+    // Clear dirty set
+    await examStore.clearDirtyTestIds(loginId, dirtyIds);
+  } catch (error) {
+    await tr.rollback();
+    throw error;
+  }
+}
+
 async function stopUjian(loginId, pesertaId) {
+  // Force flush before stopping
+  if (isRedisReady()) {
+    const session = await examStore.getExamSession(loginId);
+    if (session) {
+      try {
+        await flushExamToDb(loginId);
+        await examStore.markExamEnded(loginId, pesertaId, session.jadwalId, session.ruang || null);
+      } catch (err) {
+        console.warn('[UjianService] Redis flush on stop failed:', err.message);
+      }
+    }
+  }
+
   await repo.stopPesertaLogin(loginId, pesertaId);
   return { message: 'Ujian berhasil dihentikan', status: 202 };
 }
 
 async function lateSubmitJawaban({ loginId, pesertaId, data }) {
+  // Try Redis first for the exam session
+  if (isRedisReady()) {
+    const session = await examStore.getExamSession(loginId);
+    if (session && String(session.pesertaId) === String(pesertaId)) {
+      const endStr = session.end;
+      if (endStr) {
+        const closedAt = new Date(endStr).getTime();
+        const now = Date.now();
+        if (now - closedAt > LATE_SUBMIT_WINDOW_MS) {
+          return { error: 'Batas waktu pengiriman jawaban telah habis', status: 410 };
+        }
+      }
+
+      const start = new Date(session.start);
+      const examEndMs = start.getTime() + (session.duration * 60 * 1000);
+
+      await saveJawabanRedis(data, loginId, pesertaId, examEndMs, session);
+
+      // Immediately flush to DB since this is late-submit
+      try { await flushExamToDb(loginId); } catch (err) {
+        console.warn('[UjianService] lateSubmit flush error:', err.message);
+      }
+
+      return { message: 'Jawaban terlambat berhasil disimpan', status: 202 };
+    }
+  }
+
+  // Fallback: DB path
   const login = await repo.findPesertaLoginForLateSubmit(loginId, pesertaId);
   if (!login) {
     return { error: 'Ujian tidak ditemukan', status: 404 };
@@ -331,7 +568,7 @@ async function lateSubmitJawaban({ loginId, pesertaId, data }) {
   const duration = login.jadwal?.duration ?? 0;
   const examEndMs = start.getTime() + (duration * 60 * 1000);
 
-  await saveJawabanProc(data, loginId, pesertaId, examEndMs, { allowClosed: true });
+  await saveJawabanDb(data, loginId, pesertaId, examEndMs, { allowClosed: true });
 
   return { message: 'Jawaban terlambat berhasil disimpan', status: 202 };
 }
@@ -348,7 +585,10 @@ module.exports = {
   stopUjian,
   lateSubmitJawaban,
   getSelesai,
-  _saveJawabanProc: saveJawabanProc,
+  flushExamToDb,
+  _saveJawabanDb: saveJawabanDb,
+  _saveJawabanRedis: saveJawabanRedis,
+  _scoreAnswer: scoreAnswer,
   _LATE_SUBMIT_WINDOW_MS: LATE_SUBMIT_WINDOW_MS,
   _CLOCK_SKEW_TOLERANCE_MS: CLOCK_SKEW_TOLERANCE_MS
 };

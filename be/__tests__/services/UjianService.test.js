@@ -31,13 +31,44 @@ jest.mock('../../repositories/UjianRepository', () => {
 });
 
 jest.mock('../../models/JadwalModel', () => ({}));
-jest.mock('../../models/PesertaModel', () => ({}));
-jest.mock('../../models/PesertaLoginModel', () => ({}));
-jest.mock('../../models/PesertaTestModel', () => ({}));
+jest.mock('../../models/PesertaModel', () => ({
+  findByPk: jest.fn(() => Promise.resolve({ name: 'Test', username: 'test', ruang: 'A' })),
+}));
+jest.mock('../../models/PesertaLoginModel', () => ({
+  update: jest.fn(() => Promise.resolve([1])),
+}));
+jest.mock('../../models/PesertaTestModel', () => ({
+  update: jest.fn(() => Promise.resolve([1])),
+}));
 jest.mock('../../models/SoalItemModel', () => ({}));
 jest.mock('../../models/SoalModel', () => ({}));
 jest.mock('../../models/JadwalKategoriModel', () => ({}));
 jest.mock('../../models/JadwalSoalModel', () => ({}));
+jest.mock('../../configs/Redis', () => ({
+  isRedisReady: jest.fn(() => false),
+  redis: { status: 'end' },
+  connectRedis: jest.fn(),
+  createBullConnection: jest.fn(),
+  closeRedis: jest.fn(),
+}));
+jest.mock('../../utils/ExamRedisStore', () => ({
+  warmUpExam: jest.fn(() => Promise.resolve()),
+  getActiveLoginId: jest.fn(() => Promise.resolve(null)),
+  getExamSession: jest.fn(() => Promise.resolve(null)),
+  getExamTests: jest.fn(() => Promise.resolve(null)),
+  getExamTest: jest.fn(() => Promise.resolve(null)),
+  saveAnswer: jest.fn(() => Promise.resolve(true)),
+  updateCurrentNumber: jest.fn(() => Promise.resolve()),
+  updateMonitor: jest.fn(() => Promise.resolve()),
+  getDirtyTestIds: jest.fn(() => Promise.resolve([])),
+  clearDirtyTestIds: jest.fn(() => Promise.resolve()),
+  markExamEnded: jest.fn(() => Promise.resolve()),
+  cleanupExam: jest.fn(() => Promise.resolve()),
+  getAllDirtyLoginIds: jest.fn(() => Promise.resolve([])),
+}));
+jest.mock('../../queues', () => ({
+  getExamFlushQueue: jest.fn(() => ({ add: jest.fn(() => Promise.resolve()) })),
+}));
 jest.mock('striptags', () => jest.fn(s => s));
 jest.mock('string-similarity', () => ({
   compareTwoStrings: jest.fn(() => 0.8)
@@ -215,7 +246,7 @@ describe('UjianService.saveJawaban', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (PG scoring)', () => {
+describe('UjianService._saveJawabanDb (PG scoring)', () => {
   test('scores PG answer correctly', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -232,7 +263,7 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true } } } },
       'l1', 'p1', 0
     );
@@ -260,7 +291,7 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { b: true } } } },
       'l1', 'p1', 0
     );
@@ -272,7 +303,7 @@ describe('UjianService._saveJawabanProc (PG scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (IS scoring)', () => {
+describe('UjianService._saveJawabanDb (IS scoring)', () => {
   test('scores IS answer with similarity', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -289,7 +320,7 @@ describe('UjianService._saveJawabanProc (IS scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { answer: 'jakarta' } } },
       'l1', 'p1', 0
     );
@@ -302,7 +333,7 @@ describe('UjianService._saveJawabanProc (IS scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
+describe('UjianService._saveJawabanDb (answeredAt validation)', () => {
   test('rejects answer after exam end', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -319,7 +350,7 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
 
     const examEndMs = 1000;
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { answeredAt: examEndMs + 10000, jawaban: { corrects: { a: true } } } },
       'l1', 'p1', examEndMs
     );
@@ -346,7 +377,7 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
 
     const examEndMs = 1000;
     // answeredAt within tolerance (examEnd + 3000 < examEnd + 5000)
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { answeredAt: examEndMs + 3000, jawaban: { corrects: { a: true } } } },
       'l1', 'p1', examEndMs
     );
@@ -355,13 +386,13 @@ describe('UjianService._saveJawabanProc (answeredAt validation)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (allowClosed)', () => {
+describe('UjianService._saveJawabanDb (allowClosed)', () => {
   test('passes allowClosed to repo', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
     repo.findPesertaTestsByIds.mockResolvedValue([]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: {} } } },
       'l1', 'p1', 0, { allowClosed: true }
     );
@@ -428,7 +459,7 @@ describe('UjianService.getSelesai', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (BS scoring)', () => {
+describe('UjianService._saveJawabanDb (BS scoring)', () => {
   test('scores BS answer', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -445,7 +476,7 @@ describe('UjianService._saveJawabanProc (BS scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false } } } },
       'l1', 'p1', 0
     );
@@ -457,7 +488,7 @@ describe('UjianService._saveJawabanProc (BS scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (JD scoring)', () => {
+describe('UjianService._saveJawabanDb (JD scoring)', () => {
   test('scores JD answer', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -474,7 +505,7 @@ describe('UjianService._saveJawabanProc (JD scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: 'r1', b: 'r2' } } } },
       'l1', 'p1', 0
     );
@@ -486,7 +517,7 @@ describe('UjianService._saveJawabanProc (JD scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (PGK scoring)', () => {
+describe('UjianService._saveJawabanDb (PGK scoring)', () => {
   test('scores PGK all-selected as 0 (selected > correct count)', async () => {
     const mockLogin = { id: 'l1', current_number: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -504,7 +535,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
     // Selected 3, correct count 2 => 3 > 2 => score 0
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: true, c: true } } } },
       'l1', 'p1', 0
     );
@@ -532,7 +563,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
     // Selected 0 => score 0
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: false, b: false, c: false } } } },
       'l1', 'p1', 0
     );
@@ -560,7 +591,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
     // Correct count = 1, selected 3 => 3 > 1 => score 0
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: true, c: true, d: false } } } },
       'l1', 'p1', 0
     );
@@ -587,7 +618,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: true, c: false } } } },
       'l1', 'p1', 0
     );
@@ -616,7 +647,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
 
     // Selected 1 (a), correct count 2 => 1 <= 2 => allowed, partial credit
     // benar: a matches(true=true), b doesn't(true!=false), c matches(false=false) => 2/3
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
       'l1', 'p1', 0
     );
@@ -632,7 +663,7 @@ describe('UjianService._saveJawabanProc (PGK scoring)', () => {
 // Weighted scoring tests (total_bobot > 0 → normalize to 100)
 // ==========================================================================
 
-describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
+describe('UjianService._saveJawabanDb (weighted PG scoring)', () => {
   test('scores PG correct answer normalized to 100 (single question)', async () => {
     const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -645,7 +676,7 @@ describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true } } } },
       'l1', 'p1', 0
     );
@@ -669,7 +700,7 @@ describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue(mockTests);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       {
         t1: { jawaban: { corrects: { a: true } } },
         t2: { jawaban: { corrects: { b: true } } },
@@ -700,7 +731,7 @@ describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { b: true } } } },
       'l1', 'p1', 0
     );
@@ -712,7 +743,7 @@ describe('UjianService._saveJawabanProc (weighted PG scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (weighted IS scoring)', () => {
+describe('UjianService._saveJawabanDb (weighted IS scoring)', () => {
   test('scores IS with weighted normalization', async () => {
     const mockLogin = { id: 'l1', current_number: 0, total_bobot: 5 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -724,7 +755,7 @@ describe('UjianService._saveJawabanProc (weighted IS scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { answer: 'jakarta' } } },
       'l1', 'p1', 0
     );
@@ -738,7 +769,7 @@ describe('UjianService._saveJawabanProc (weighted IS scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (weighted BS scoring)', () => {
+describe('UjianService._saveJawabanDb (weighted BS scoring)', () => {
   test('scores BS partially correct with weighted normalization', async () => {
     const mockLogin = { id: 'l1', current_number: 0, total_bobot: 4 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -751,7 +782,7 @@ describe('UjianService._saveJawabanProc (weighted BS scoring)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false, c: false, d: false } } } },
       'l1', 'p1', 0
     );
@@ -766,7 +797,7 @@ describe('UjianService._saveJawabanProc (weighted BS scoring)', () => {
   });
 });
 
-describe('UjianService._saveJawabanProc (backward compat total_bobot=0)', () => {
+describe('UjianService._saveJawabanDb (backward compat total_bobot=0)', () => {
   test('uses old formula when total_bobot is 0 (legacy exam)', async () => {
     const mockLogin = { id: 'l1', current_number: 0, total_bobot: 0 };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -779,7 +810,7 @@ describe('UjianService._saveJawabanProc (backward compat total_bobot=0)', () => 
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true } } } },
       'l1', 'p1', 0
     );
@@ -802,7 +833,7 @@ describe('UjianService._saveJawabanProc (backward compat total_bobot=0)', () => 
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { answer: 'test' } } },
       'l1', 'p1', 0
     );
@@ -815,7 +846,7 @@ describe('UjianService._saveJawabanProc (backward compat total_bobot=0)', () => 
   });
 });
 
-describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
+describe('UjianService._saveJawabanDb (partial_scoring toggle)', () => {
   test('PGK partial_scoring=true gives partial credit', async () => {
     const mockLogin = { id: 'l1', current_number: 0, total_bobot: 10, partial_scoring: true };
     repo.findPesertaLoginForSave.mockResolvedValue(mockLogin);
@@ -828,7 +859,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
       'l1', 'p1', 0
     );
@@ -854,7 +885,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false, c: false } } } },
       'l1', 'p1', 0
     );
@@ -878,7 +909,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: true, c: false } } } },
       'l1', 'p1', 0
     );
@@ -903,7 +934,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: false, c: false, d: false } } } },
       'l1', 'p1', 0
     );
@@ -927,7 +958,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: 'r1', b: 'r1' } } } },
       'l1', 'p1', 0
     );
@@ -950,7 +981,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { answer: 'helo' } } },
       'l1', 'p1', 0
     );
@@ -975,7 +1006,7 @@ describe('UjianService._saveJawabanProc (partial_scoring toggle)', () => {
     repo.findPesertaTestsByIds.mockResolvedValue([mockTest]);
     repo.updatePesertaLoginCurrentNumber.mockResolvedValue([1]);
 
-    await UjianService._saveJawabanProc(
+    await UjianService._saveJawabanDb(
       { t1: { jawaban: { corrects: { a: true, b: true } } } },
       'l1', 'p1', 0
     );

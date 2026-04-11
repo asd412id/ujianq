@@ -88,8 +88,12 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
                       ...v,
                       key: alphabetRange('A', 'Z')[idx]
                     }));
+                    // Preserve existing correct/incorrect values for remaining options
                     const newCrts = {};
-                    newOpts.forEach((v) => { newCrts[v.key] = false; });
+                    newOpts.forEach((v, idx) => {
+                      const origOpt = opts.filter((_, oi) => oi !== i)[idx];
+                      newCrts[v.key] = origOpt ? (crts[origOpt.key] ?? false) : false;
+                    });
                     const newHide = hideElement.filter((_, idx) => idx !== i);
                     setHideElement(newHide);
                     setOpts(newOpts);

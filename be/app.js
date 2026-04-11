@@ -110,9 +110,10 @@ let server;
 
 (async () => {
   try {
-    if (appEnv !== 'production') {
+    if (appEnv !== 'production' && process.env.DB_SYNC === 'true') {
+      console.log('[App] Running db.sync({ alter: true }) because DB_SYNC=true');
       await db.sync({ alter: true });
-    } else {
+    } else if (appEnv === 'production') {
       const autoMigrate = require('./migrations/autoMigrate');
       await autoMigrate(db);
     }
@@ -179,6 +180,16 @@ async function gracefulShutdown(signal) {
   }
 
   try {
+    // Flush all dirty exam data to DB before shutting down
+    const examStore = require('./utils/ExamRedisStore');
+    const { flushExamToDb } = require('./services/UjianService');
+    const dirtyLoginIds = await examStore.getAllDirtyLoginIds();
+    if (dirtyLoginIds.length) {
+      console.log(`[App] Flushing ${dirtyLoginIds.length} dirty exam(s) to DB...`);
+      await Promise.allSettled(dirtyLoginIds.map(id => flushExamToDb(id)));
+      console.log('[App] Exam flush complete');
+    }
+
     await closeQueues();
     await closeRedis();
     await db.close();

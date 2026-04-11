@@ -318,14 +318,6 @@ describe('JadwalService.getRuangs', () => {
   });
 });
 
-describe('JadwalService.getRuangsSearch', () => {
-  test('returns search results', async () => {
-    const mockData = [{ username: 'p1' }];
-    repo.findPesertasWithSearch.mockResolvedValue(mockData);
-    const result = await JadwalService.getRuangsSearch('j1', 'test');
-    expect(result).toEqual(mockData);
-  });
-});
 
 describe('JadwalService.monitor', () => {
   test('returns monitor data', async () => {

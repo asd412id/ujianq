@@ -87,9 +87,15 @@ const auth = async (req, res, next) => {
         user.dataValues.isPeserta = true;
         // Verify peserta token: prefer short-TTL Redis cache, fall back to DB
         const cachedToken = await cacheGet(`auth:peserta:token:${decode._id}`);
-        const freshToken = cachedToken != null
-          ? cachedToken
-          : (await Peserta.findByPk(decode._id, { attributes: ['token'], raw: true }))?.token;
+        let freshToken = cachedToken;
+        if (freshToken == null) {
+          const row = await Peserta.findByPk(decode._id, { attributes: ['token'], raw: true });
+          freshToken = row?.token ?? null;
+          // Populate cache for subsequent requests
+          if (freshToken != null) {
+            await cacheSet(`auth:peserta:token:${decode._id}`, freshToken, AUTH_CACHE_TTL);
+          }
+        }
         if (decode._token !== freshToken) {
           if (req.cookies._token) {
             clearAuthCookie(res, req);

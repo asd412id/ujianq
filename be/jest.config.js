@@ -8,6 +8,10 @@ module.exports = {
     'services/**/*.js',
     'repositories/**/*.js',
     'controllers/**/*.js',
+    'middlewares/**/*.js',
+    'utils/**/*.js',
+    'queues/**/*.js',
+    'workers/**/*.js',
     '!**/node_modules/**'
   ],
   // Reset mocks between tests

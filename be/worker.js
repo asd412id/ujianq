@@ -3,6 +3,7 @@ const db = require('./configs/Database');
 const { connectRedis, closeRedis } = require('./configs/Redis');
 const { startBackupWorker, closeBackupWorker } = require('./workers/backupWorker');
 const { startExamSchedulerWorker, closeExamSchedulerWorker } = require('./workers/examSchedulerWorker');
+const { startExamFlushWorker, closeExamFlushWorker } = require('./workers/examFlushWorker');
 const { examSchedulerQueue } = require('./queues');
 
 let shuttingDown = false;
@@ -20,6 +21,7 @@ async function main() {
 
   startBackupWorker();
   startExamSchedulerWorker();
+  startExamFlushWorker();
 
   // Register the repeatable job for exam cleanup (every 2 minutes)
   const intervalMs = Math.max(30000, parseInt(process.env.EXAM_CLEANUP_INTERVAL_MS, 10) || 120000);
@@ -39,9 +41,20 @@ async function shutdown(signal) {
   console.log(`[Worker] ${signal} received, shutting down...`);
 
   try {
+    // Flush all dirty exam data before shutting down
+    const examStore = require('./utils/ExamRedisStore');
+    const { flushExamToDb } = require('./services/UjianService');
+    const dirtyLoginIds = await examStore.getAllDirtyLoginIds();
+    if (dirtyLoginIds.length) {
+      console.log(`[Worker] Flushing ${dirtyLoginIds.length} dirty exam(s) to DB...`);
+      await Promise.allSettled(dirtyLoginIds.map(id => flushExamToDb(id)));
+      console.log('[Worker] Exam flush complete');
+    }
+
     await Promise.allSettled([
       closeBackupWorker(),
-      closeExamSchedulerWorker()
+      closeExamSchedulerWorker(),
+      closeExamFlushWorker()
     ]);
     await closeRedis();
     await db.close();

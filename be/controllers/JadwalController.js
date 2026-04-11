@@ -75,16 +75,6 @@ exports.getRuangs = async (req, res) => {
   }
 };
 
-exports.getRuangsSearch = async (req, res) => {
-  try {
-    const data = await jadwalService.getRuangsSearch(req.params.id, req.query.search, req.user.sekolahId);
-    return res.json(data);
-  } catch (error) {
-    console.error('[JadwalController] getRuangsSearch:', error);
-    return sendStatus(res, 500, 'Gagal mengambil data');
-  }
-};
-
 exports.monitor = async (req, res) => {
   try {
     const pesertas = await jadwalService.monitor(req.params.id, req.params.ruang, req.query.search, req.user.sekolahId);

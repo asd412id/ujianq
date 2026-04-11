@@ -28,6 +28,10 @@ class Editor extends Component {
   }
 
   render() {
+    const toolbar = this.props.toolbar
+      ? { items: this.props.toolbar }
+      : { shouldNotGroupWhenFull: true };
+
     return (
       <CKEditor
         editor={CustomEditor}
@@ -35,11 +39,7 @@ class Editor extends Component {
         onChange={this.handleChange}
         disabled={this.state.disabled}
         placeholder={this.props.placeholder}
-        config={{
-          toolbar: {
-            shouldNotGroupWhenFull: true
-          }
-        }}
+        config={{ toolbar }}
       />
     );
   }

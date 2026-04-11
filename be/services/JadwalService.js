@@ -10,6 +10,8 @@ const SoalItem = require('../models/SoalItemModel');
 const PesertaLogin = require('../models/PesertaLoginModel');
 const PesertaTest = require('../models/PesertaTestModel');
 const { cacheDel } = require('../utils/RedisCache');
+const { isRedisReady } = require('../configs/Redis');
+const examStore = require('../utils/ExamRedisStore');
 
 const repo = new JadwalRepository(Jadwal, Peserta, Soal, User, JadwalKategori, Mapel, SoalItem, PesertaLogin, PesertaTest);
 
@@ -127,11 +129,15 @@ async function getRuangs(jadwalId, sekolahId) {
   return repo.findRuangsByJadwal(jadwalId, sekolahId);
 }
 
-async function getRuangsSearch(jadwalId, search, sekolahId) {
-  return repo.findPesertasWithSearch({ jadwalId, search, sekolahId });
-}
-
 async function monitor(jadwalId, ruang, search, sekolahId) {
+  // Try Redis cache first (only when no search filter for simplicity)
+  if (isRedisReady() && !search) {
+    const cached = await examStore.getMonitorData(jadwalId, ruang);
+    if (cached && cached.length) {
+      return cached;
+    }
+  }
+  // Fallback: DB query
   return repo.findMonitorPesertas({ jadwalId, ruang, search, sekolahId });
 }
 
@@ -171,17 +177,18 @@ async function resetUjian(loginId, jadwalId, sekolahId) {
 
 async function resetLogin(jadwalId, sekolahId) {
   const tr = await db.transaction();
+  let pesertaIds;
   try {
-    const pesertaIds = await repo.findPesertaIdsByJadwal(jadwalId, sekolahId, { transaction: tr });
+    pesertaIds = await repo.findPesertaIdsByJadwal(jadwalId, sekolahId, { transaction: tr });
     await repo.clearPesertaTokens(pesertaIds, sekolahId, { transaction: tr });
-    // Invalidate auth cache for affected peserta
-    await Promise.all(pesertaIds.map(id => cacheDel(`auth:peserta:${id}`)));
     await tr.commit();
-    return { message: 'Data login berhasil direset', status: 202 };
   } catch (error) {
     await tr.rollback();
     throw error;
   }
+  // Invalidate auth cache AFTER transaction commits (non-critical, outside transaction scope)
+  await Promise.all(pesertaIds.map(id => cacheDel(`auth:peserta:${id}`))).catch(() => {});
+  return { message: 'Data login berhasil direset', status: 202 };
 }
 
-module.exports = { list, findOne, save, remove, getRuangs, getRuangsSearch, monitor, stopUjian, resetUjian, resetLogin };
+module.exports = { list, findOne, save, remove, getRuangs, monitor, stopUjian, resetUjian, resetLogin };

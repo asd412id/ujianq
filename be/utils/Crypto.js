@@ -32,7 +32,7 @@ function encrypt(plaintext) {
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
 
-  return Buffer.concat([iv, tag, encrypted]).toString('base64');
+  return 'enc:' + Buffer.concat([iv, tag, encrypted]).toString('base64');
 }
 
 function decrypt(ciphertext) {
@@ -47,7 +47,9 @@ function decrypt(ciphertext) {
   }
 
   try {
-    const buf = Buffer.from(ciphertext, 'base64');
+    // Handle both prefixed (new) and non-prefixed (legacy) ciphertext
+    const raw = ciphertext.startsWith('enc:') ? ciphertext.slice(4) : ciphertext;
+    const buf = Buffer.from(raw, 'base64');
     if (buf.length < IV_LENGTH + TAG_LENGTH) return ciphertext;
 
     const iv = buf.subarray(0, IV_LENGTH);

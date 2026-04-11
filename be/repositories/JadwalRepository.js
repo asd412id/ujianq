@@ -246,7 +246,7 @@ class JadwalRepository extends BaseRepository {
               required: false,
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
-                [fn('count', col('username')), 'total_soal'],
+                [fn('count', col('peserta_tests.id')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
@@ -292,7 +292,7 @@ class JadwalRepository extends BaseRepository {
               required: false,
               attributes: [
                 [fn('sum', col('nilai')), 'total_nilai'],
-                [fn('count', col('username')), 'total_soal'],
+                [fn('count', col('peserta_tests.id')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
