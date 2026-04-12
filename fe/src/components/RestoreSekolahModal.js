@@ -1,7 +1,10 @@
 import axios from 'axios';
-import { Button, Label, Modal } from 'flowbite-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Label, Modal, Spinner } from 'flowbite-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatBytes } from '../utils/Helpers';
+
+const POLL_INTERVAL_MS = 2000;
+const POLL_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
 
@@ -48,6 +51,17 @@ export default function RestoreSekolahModal({
 
   const [mismatchModal, setMismatchModal] = useState(false);
   const [mismatchInfo, setMismatchInfo] = useState({ fromSekolahId: null, toSekolahId: null });
+  const [pollingStatus, setPollingStatus] = useState(null); // null | 'uploading' | 'processing' | 'completed' | 'failed'
+  const pollingRef = useRef(null);
+  const abortRef = useRef(false);
+
+  const stopPolling = useCallback(() => {
+    abortRef.current = true;
+    if (pollingRef.current) {
+      clearTimeout(pollingRef.current);
+      pollingRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -57,9 +71,17 @@ export default function RestoreSekolahModal({
       setDragActive(false);
       setMismatchModal(false);
       setMismatchInfo({ fromSekolahId: null, toSekolahId: null });
+      setPollingStatus(null);
+      abortRef.current = false;
       if (fileInputRef.current) fileInputRef.current.value = '';
+    } else {
+      stopPolling();
     }
-  }, [open, initInclude]);
+  }, [open, initInclude, stopPolling]);
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, [stopPolling]);
 
   const formatFileSize = (f) => {
     if (!f) return '';
@@ -90,6 +112,8 @@ export default function RestoreSekolahModal({
     }
 
     setLoading(true);
+    setPollingStatus('uploading');
+    abortRef.current = false;
     try {
       const formData = new FormData();
       formData.append('mode', mode);
@@ -106,9 +130,72 @@ export default function RestoreSekolahModal({
       });
 
       setMismatchModal(false);
-      onSuccess && onSuccess(res.data?.message ?? 'Restore berhasil');
-      onClose && onClose();
+
+      const jobId = res.data?.jobId;
+      if (!jobId) {
+        // Fallback: if no jobId, treat like old behavior (direct response)
+        onSuccess && onSuccess(res.data?.message ?? 'Restore berhasil');
+        onClose && onClose();
+        setLoading(false);
+        setPollingStatus(null);
+        return;
+      }
+
+      // Poll for job completion
+      setPollingStatus('processing');
+      const statusUrl = `${restoreUrl}/${jobId}`;
+      const startTime = Date.now();
+
+      const poll = async () => {
+        if (abortRef.current) return;
+        try {
+          const statusRes = await axios.get(statusUrl);
+          const { state, result, error } = statusRes.data || {};
+
+          if (state === 'completed') {
+            stopPolling();
+            setPollingStatus('completed');
+            setLoading(false);
+            onSuccess && onSuccess(result?.message ?? 'Restore berhasil');
+            onClose && onClose();
+            return;
+          }
+
+          if (state === 'failed') {
+            stopPolling();
+            setPollingStatus('failed');
+            setLoading(false);
+            onError && onError(error ?? 'Restore gagal');
+            return;
+          }
+
+          // Timeout check
+          if (Date.now() - startTime > POLL_TIMEOUT_MS) {
+            stopPolling();
+            setPollingStatus(null);
+            setLoading(false);
+            onError && onError('Restore timeout, silakan cek status secara manual');
+            return;
+          }
+
+          // Continue polling (waiting/active/delayed)
+          pollingRef.current = setTimeout(poll, POLL_INTERVAL_MS);
+        } catch {
+          // Network error during polling, retry
+          if (!abortRef.current && Date.now() - startTime < POLL_TIMEOUT_MS) {
+            pollingRef.current = setTimeout(poll, POLL_INTERVAL_MS);
+          } else {
+            stopPolling();
+            setPollingStatus(null);
+            setLoading(false);
+            onError && onError('Gagal mengecek status restore');
+          }
+        }
+      };
+
+      pollingRef.current = setTimeout(poll, POLL_INTERVAL_MS);
     } catch (err) {
+      setPollingStatus(null);
       const status = Number(err?.response?.status);
       const data = err?.response?.data;
       if (status === 406 && data?.message === 'Backup tidak sesuai sekolah' && data?.fromSekolahId && data?.toSekolahId) {
@@ -117,7 +204,6 @@ export default function RestoreSekolahModal({
       } else {
         onError && onError(data?.message ?? 'Gagal restore');
       }
-    } finally {
       setLoading(false);
     }
   };
@@ -245,10 +331,23 @@ export default function RestoreSekolahModal({
               </div>
             </div>
 
+            {pollingStatus === 'processing' && (
+              <div className='flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800'>
+                <Spinner size='sm' color='info' />
+                <span>Restore sedang diproses di server, mohon tunggu...</span>
+              </div>
+            )}
+            {pollingStatus === 'uploading' && (
+              <div className='flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800'>
+                <Spinner size='sm' color='info' />
+                <span>Mengirim file backup...</span>
+              </div>
+            )}
+
             <div className='flex justify-end gap-2'>
-              <Button color='gray' disabled={loading} onClick={() => onClose && onClose()}>Batal</Button>
+              <Button color='gray' disabled={loading} onClick={() => { if (!loading) { stopPolling(); onClose && onClose(); } }}>Batal</Button>
               <Button color='failure' disabled={loading} onClick={() => doRestore(false)}>
-                {loading ? 'MEMPROSES ...' : 'RESTORE'}
+                {loading ? (pollingStatus === 'processing' ? 'MEMPROSES ...' : 'MENGIRIM ...') : 'RESTORE'}
               </Button>
             </div>
           </div>

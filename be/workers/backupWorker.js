@@ -1,10 +1,10 @@
 const { promises: fsp, existsSync, rmSync } = require('fs');
 const path = require('path');
-const os = require('os');
 const { Worker } = require('bullmq');
 const { createBullConnection } = require('../configs/Redis');
 
-const RESTORE_TMP_DIR = path.resolve(os.tmpdir(), 'ujianq-restore-uploads');
+// Must match the path used by the controller — shared volume between app and worker containers.
+const RESTORE_TMP_DIR = path.resolve(process.env.APP_ASSETS_PATH || '/app/uploads', '.restore-tmp');
 
 let worker;
 

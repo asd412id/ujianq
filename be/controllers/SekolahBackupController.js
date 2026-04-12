@@ -1,11 +1,43 @@
 const path = require('path');
-const os = require('os');
+const { Readable } = require('stream');
 const { writeFileSync, mkdirSync, existsSync, rmSync } = require('fs');
+const unzipper = require('unzipper');
 const sekolahBackupService = require('../services/SekolahBackupService');
 const { backupQueue } = require('../queues');
 const { sendStatus } = require('../utils/ResponseHelper');
 
-const RESTORE_TMP_DIR = path.resolve(os.tmpdir(), 'ujianq-restore-uploads');
+// Use shared volume path so the worker container can access the file.
+// APP_ASSETS_PATH is mounted as a shared volume between app and worker containers.
+const RESTORE_TMP_DIR = path.resolve(process.env.APP_ASSETS_PATH || '/app/uploads', '.restore-tmp');
+
+// Read only db.json meta from a zip buffer without extracting the whole archive.
+async function readBackupMeta(zipBuffer) {
+  return new Promise((resolve) => {
+    let found = false;
+    const stream = Readable.from(zipBuffer)
+      .pipe(unzipper.Parse())
+      .on('entry', (entry) => {
+        if (found) { entry.autodrain(); return; }
+        const rel = String(entry.path || '');
+        if (rel === 'db.json' && entry.type === 'File') {
+          found = true;
+          const chunks = [];
+          entry.on('data', (c) => chunks.push(c));
+          entry.on('end', () => {
+            try {
+              const json = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              resolve(json?.meta || null);
+            } catch { resolve(null); }
+            stream.destroy();
+          });
+        } else {
+          entry.autodrain();
+        }
+      })
+      .on('error', () => resolve(null))
+      .on('close', () => resolve(null));
+  });
+}
 
 module.exports.backup = async (req, res) => {
   try {
@@ -42,6 +74,19 @@ module.exports.restore = async (req, res) => {
     const backupFile = req.files?.backup;
     if (!backupFile) {
       return sendStatus(res, 406, 'File backup tidak ditemukan');
+    }
+
+    // Pre-validate sekolahId before queueing so mismatch can be handled synchronously
+    const allowDifferentSchoolId = req.body?.allowDifferentSchoolId;
+    const toSekolahId = String(req.params?.id || req.user.sekolahId);
+    const meta = await readBackupMeta(backupFile.data);
+    const fromSekolahId = String(meta?.sekolahId || '');
+    if (fromSekolahId && fromSekolahId !== toSekolahId && !allowDifferentSchoolId) {
+      return res.status(406).json({
+        message: 'Backup tidak sesuai sekolah',
+        fromSekolahId,
+        toSekolahId
+      });
     }
 
     // Write uploaded file to tmp dir instead of sending binary through Redis
