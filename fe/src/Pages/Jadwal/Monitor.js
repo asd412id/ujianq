@@ -251,7 +251,7 @@ export default function Monitor() {
                       {v.name}
                     </Table.Cell>
                     <Table.Cell>
-                      {v?.peserta_logins.length ?
+                      {v?.peserta_logins?.length ?
                         (() => {
                           const login = v?.peserta_logins?.[0];
                           const start = login?.start;
@@ -276,7 +276,7 @@ export default function Monitor() {
                         : <div className='flex'><Badge className='whitespace-nowrap' color={`purple`}>Standby</Badge></div>}
                     </Table.Cell>
                     <Table.Cell>
-                      {v?.peserta_logins.length > 0 &&
+{v?.peserta_logins?.length > 0 &&
                         (() => {
                           const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
                           const dikerja = Number(stats?.dikerja) || 0;
@@ -298,7 +298,7 @@ export default function Monitor() {
                     </Table.Cell>
                     <Table.Cell>
                       <div className="flex justify-end whitespace-nowrap">
-                        {(v?.peserta_logins.length > 0 || v.token) &&
+                        {(v?.peserta_logins?.length > 0 || v.token) &&
                           <Dropdown
                             label={<HiCog className='w-4 h-4' />}
                             size='xs'

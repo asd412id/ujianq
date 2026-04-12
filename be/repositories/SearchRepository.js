@@ -232,18 +232,16 @@ class SearchRepository extends BaseRepository {
 
   async searchPenilais({ search, sekolahId, limit }) {
     const safeSearch = String(search || '');
+    const escapedSearch = safeSearch.replace(/[%_\\']/g, c => '\\' + c);
     return this.User.findAll({
+      subQuery: false,
       where: {
-        [Op.or]: [
-          { name: { [Op.substring]: safeSearch } },
-          { email: { [Op.substring]: safeSearch } },
-          { '$mapels.name$': { [Op.substring]: safeSearch } },
-          { '$mapels.desc$': { [Op.substring]: safeSearch } }
-        ],
-        role: 'PENILAI',
-        sekolahId: { [Op.eq]: sekolahId }
+        [Op.and]: [
+          literal(`(\`users\`.\`name\` LIKE '%${escapedSearch}%' OR \`users\`.\`email\` LIKE '%${escapedSearch}%' OR \`mapels\`.\`name\` LIKE '%${escapedSearch}%' OR \`mapels\`.\`desc\` LIKE '%${escapedSearch}%')`),
+          { role: 'PENILAI' },
+          { sekolahId: { [Op.eq]: sekolahId } }
+        ]
       },
-      distinct: true,
       attributes: [
         'id',
         ['name', 'text']
@@ -251,6 +249,7 @@ class SearchRepository extends BaseRepository {
       include: [
         { model: this.Mapel, attributes: [] }
       ],
+      group: ['users.id'],
       order: [['name', 'asc']],
       limit
     });

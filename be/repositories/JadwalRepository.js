@@ -2,7 +2,7 @@ const BaseRepository = require('./BaseRepository');
 const { Op, literal, fn, col } = require('sequelize');
 const { getPagination, getPagingData } = require('../utils/Pagination');
 
-const DIKERJA_SQL = "SUM(CASE WHEN jawaban IS NULL OR jawaban = 'null' OR jawaban = '{}' THEN 0 WHEN type IN ('IS','U') THEN (CASE WHEN jawaban LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN type IN ('PG','PGK') THEN (CASE WHEN jawaban LIKE '%:true%' THEN 1 ELSE 0 END) WHEN type = 'BS' THEN (CASE WHEN jawaban LIKE '%:true%' OR jawaban LIKE '%:false%' THEN 1 ELSE 0 END) WHEN type = 'JD' THEN (CASE WHEN jawaban LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)";
+const DIKERJA_SQL = "SUM(CASE WHEN `peserta_logins->peserta_tests`.`jawaban` IS NULL OR `peserta_logins->peserta_tests`.`jawaban` = 'null' OR `peserta_logins->peserta_tests`.`jawaban` = '{}' THEN 0 WHEN `peserta_logins->peserta_tests`.`type` IN ('IS','U') THEN (CASE WHEN `peserta_logins->peserta_tests`.`jawaban` LIKE '%\\\"answer\\\":\\\"\\\"%' THEN 0 ELSE 1 END) WHEN `peserta_logins->peserta_tests`.`type` IN ('PG','PGK') THEN (CASE WHEN `peserta_logins->peserta_tests`.`jawaban` LIKE '%:true%' THEN 1 ELSE 0 END) WHEN `peserta_logins->peserta_tests`.`type` = 'BS' THEN (CASE WHEN `peserta_logins->peserta_tests`.`jawaban` LIKE '%:true%' OR `peserta_logins->peserta_tests`.`jawaban` LIKE '%:false%' THEN 1 ELSE 0 END) WHEN `peserta_logins->peserta_tests`.`type` = 'JD' THEN (CASE WHEN `peserta_logins->peserta_tests`.`jawaban` LIKE '%:\\\"%' THEN 1 ELSE 0 END) ELSE 0 END)";
 
 class JadwalRepository extends BaseRepository {
   constructor(model, pesertaModel, soalModel, userModel, jadwalKategoriModel, mapelModel, soalItemModel, pesertaLoginModel, pesertaTestModel) {
@@ -226,6 +226,7 @@ class JadwalRepository extends BaseRepository {
     };
     if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
+      subQuery: false,
       where: pesertaWhere,
       attributes: { exclude: ['password', 'password_plain'] },
       include: [
@@ -245,8 +246,8 @@ class JadwalRepository extends BaseRepository {
               model: this.PesertaTest,
               required: false,
               attributes: [
-                [fn('sum', col('nilai')), 'total_nilai'],
-                [fn('count', col('peserta_tests.id')), 'total_soal'],
+                [fn('sum', col('`peserta_logins->peserta_tests`.`nilai`')), 'total_nilai'],
+                [fn('count', col('`peserta_logins->peserta_tests`.`id`')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
@@ -257,7 +258,7 @@ class JadwalRepository extends BaseRepository {
         ['username', 'asc'],
         ['name', 'asc']
       ],
-      group: ['username']
+      group: ['pesertas.id']
     });
   }
 
@@ -272,6 +273,7 @@ class JadwalRepository extends BaseRepository {
     };
     if (sekolahId) pesertaWhere.sekolahId = sekolahId;
     return this.Peserta.findAll({
+      subQuery: false,
       where: pesertaWhere,
       attributes: { exclude: ['password', 'password_plain'] },
       include: [
@@ -291,8 +293,8 @@ class JadwalRepository extends BaseRepository {
               model: this.PesertaTest,
               required: false,
               attributes: [
-                [fn('sum', col('nilai')), 'total_nilai'],
-                [fn('count', col('peserta_tests.id')), 'total_soal'],
+                [fn('sum', col('`peserta_logins->peserta_tests`.`nilai`')), 'total_nilai'],
+                [fn('count', col('`peserta_logins->peserta_tests`.`id`')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
             }
@@ -303,7 +305,7 @@ class JadwalRepository extends BaseRepository {
         ['username', 'asc'],
         ['name', 'asc']
       ],
-      group: ['username']
+      group: ['pesertas.id']
     });
   }
 

@@ -134,7 +134,24 @@ async function monitor(jadwalId, ruang, search, sekolahId) {
   if (isRedisReady() && !search) {
     const cached = await examStore.getMonitorData(jadwalId, ruang);
     if (cached && cached.length) {
-      return cached;
+      // Transform Redis flat shape to match Sequelize nested shape expected by frontend
+      return cached.map(e => ({
+        id: e.pesertaId || e.loginId,
+        name: e.name || '',
+        username: e.username || '',
+        token: null,
+        peserta_logins: e.start ? [{
+          id: e.loginId,
+          start: e.start,
+          end: e.end || null,
+          peserta_tests: [{
+            total_soal: e.totalSoal || 0,
+            dikerja: e.dikerja || 0,
+            total_nilai: e.totalNilai || 0,
+          }]
+        }] : [],
+        jadwals: [{ duration: Number(e.duration) || 0 }]
+      }));
     }
   }
   // Fallback: DB query

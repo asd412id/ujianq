@@ -97,6 +97,7 @@ async function warmUpExam({ loginId, pesertaId, jadwalId, start, duration, total
         dikerja: 0,
         totalSoal: tests ? tests.length : 0,
         currentNumber: 0,
+        duration: Number(duration) || 0,
       });
       await redis.hset(KEY.monitor(jadwalId, ruang), String(pesertaId), monitorEntry);
       await cacheExpire(KEY.monitor(jadwalId, ruang), ttl);
