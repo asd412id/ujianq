@@ -19,15 +19,21 @@ jest.mock('../../repositories/PesertaRepository', () => {
     resetTokenById: jest.fn(),
     resetAllTokensBySekolah: jest.fn(),
     findAllByUsernamesInSekolah: jest.fn(),
+    findAll: jest.fn(),
   };
   return jest.fn(() => mocks);
 });
 jest.mock('../../models/PesertaModel.js', () => ({}));
 jest.mock('../../models/SekolahModel.js', () => ({}));
+jest.mock('../../utils/RedisCache', () => ({
+  cacheDel: jest.fn().mockResolvedValue(true),
+  cacheSet: jest.fn().mockResolvedValue(true)
+}));
 
 const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
 
 const PesertaRepository = require('../../repositories/PesertaRepository');
+const { cacheDel, cacheSet } = require('../../utils/RedisCache');
 const repo = new PesertaRepository();
 repo.model = {
   sequelize: {
@@ -229,6 +235,7 @@ describe('PesertaService.importExcel', () => {
     ];
     const result = await PesertaService.importExcel(data, 's1');
     expect(repo.createForSekolah).toHaveBeenCalled();
+    expect(cacheSet).not.toHaveBeenCalledWith('auth:peserta:token:new', '__REVOKED__', 300);
     expect(result).toEqual({ message: '1 data berhasil diimpor', status: 201 });
   });
 
@@ -241,6 +248,8 @@ describe('PesertaService.importExcel', () => {
     ];
     const result = await PesertaService.importExcel(data, 's1');
     expect(repo.updateById).toHaveBeenCalled();
+    expect(cacheDel).toHaveBeenCalledWith('auth:peserta:existing');
+    expect(cacheSet).toHaveBeenCalledWith('auth:peserta:token:existing', '__REVOKED__', 300);
     expect(result).toEqual({ message: '1 data berhasil diimpor', status: 201 });
   });
 
@@ -304,6 +313,9 @@ describe('PesertaService.resetLogin', () => {
     const result = await PesertaService.resetLogin('1', 's1');
     expect(repo.findByIdAndSekolah).toHaveBeenCalledWith('1', 's1');
     expect(repo.resetTokenById).toHaveBeenCalledWith('1');
+    expect(cacheDel).toHaveBeenCalledWith('auth:peserta:1');
+    expect(cacheSet).toHaveBeenCalledWith('auth:peserta:token:1', '__REVOKED__', 300);
+    expect(cacheDel).not.toHaveBeenCalledWith('exam:active:1');
     expect(result).toEqual({ message: 'Data login Student A berhasil direset', status: 202 });
   });
 });
@@ -311,9 +323,13 @@ describe('PesertaService.resetLogin', () => {
 describe('PesertaService.resetAll', () => {
   test('resets all tokens', async () => {
     repo.resetAllTokensBySekolah.mockResolvedValue([10]);
+    repo.findAll.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
 
     const result = await PesertaService.resetAll('s1');
     expect(repo.resetAllTokensBySekolah).toHaveBeenCalledWith('s1');
+    expect(repo.findAll).toHaveBeenCalledWith({ where: { sekolahId: 's1' }, attributes: ['id'], raw: true });
+    expect(cacheSet).toHaveBeenCalledWith('auth:peserta:token:p1', '__REVOKED__', 300);
+    expect(cacheSet).toHaveBeenCalledWith('auth:peserta:token:p2', '__REVOKED__', 300);
     expect(result).toEqual({ message: 'Semua data login berhasil direset', status: 202 });
   });
 });

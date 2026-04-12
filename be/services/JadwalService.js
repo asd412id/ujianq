@@ -9,7 +9,7 @@ const Mapel = require('../models/MapelModel');
 const SoalItem = require('../models/SoalItemModel');
 const PesertaLogin = require('../models/PesertaLoginModel');
 const PesertaTest = require('../models/PesertaTestModel');
-const { cacheDel } = require('../utils/RedisCache');
+const { cacheDel, cacheSet } = require('../utils/RedisCache');
 const { isRedisReady } = require('../configs/Redis');
 const examStore = require('../utils/ExamRedisStore');
 
@@ -151,66 +151,89 @@ async function getRuangs(jadwalId, sekolahId) {
 }
 
 async function monitor(jadwalId, ruang, search, sekolahId) {
-  // Try Redis cache first (only when no search filter for simplicity)
+  // Always query DB first — this returns ALL peserta (standby + active)
+  const dbRows = await repo.findMonitorPesertas({ jadwalId, ruang, search, sekolahId });
+
+  // Enrich with real-time Redis data for active exams (more up-to-date than DB)
   if (isRedisReady() && !search) {
     const cached = await examStore.getMonitorData(jadwalId, ruang);
     if (cached && cached.length) {
-      // Transform Redis flat shape to match Sequelize nested shape expected by frontend
-      return cached.map(e => ({
-        id: e.pesertaId || e.loginId,
-        name: e.name || '',
-        username: e.username || '',
-        token: null,
-        peserta_logins: e.start ? [{
-          id: e.loginId,
-          start: e.start,
-          end: e.end || null,
+      const redisMap = new Map();
+      for (const e of cached) {
+        if (e.pesertaId) redisMap.set(String(e.pesertaId), e);
+      }
+      const plain = dbRows.map(r => (typeof r.toJSON === 'function' ? r.toJSON() : { ...r }));
+      for (const row of plain) {
+        const entry = redisMap.get(String(row.id));
+        if (!entry || !entry.start) continue;
+        // Overwrite peserta_logins with fresher Redis data
+        row.peserta_logins = [{
+          id: entry.loginId,
+          start: entry.start,
+          end: entry.end || null,
           peserta_tests: [{
-            total_soal: e.totalSoal || 0,
-            dikerja: e.dikerja || 0,
-            total_nilai: e.totalNilai || 0,
+            total_soal: entry.totalSoal || 0,
+            dikerja: entry.dikerja || 0,
+            total_nilai: entry.totalNilai || 0,
           }]
-        }] : [],
-        jadwals: [{ duration: Number(e.duration) || 0 }]
-      }));
+        }];
+        if (entry.duration != null) {
+          row.jadwals = [{ duration: Number(entry.duration) || 0 }];
+        }
+      }
+      return plain;
     }
   }
-  // Fallback: DB query
-  return repo.findMonitorPesertas({ jadwalId, ruang, search, sekolahId });
+
+  return dbRows;
 }
 
 async function stopUjian(loginId, jadwalId, sekolahId) {
   const tr = await db.transaction();
+  let login;
   try {
-    const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
+    login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
     if (!login) {
       await tr.rollback();
       return { error: 'Data tidak ditemukan', status: 404 };
     }
+    const { flushExamToDb } = require('./UjianService');
+    await flushExamToDb(loginId);
     await repo.updateLoginEnd(login, { transaction: tr });
     await tr.commit();
-    return { message: 'Ujian berhasil dihentikan', status: 202 };
   } catch (error) {
     await tr.rollback();
     throw error;
   }
+  // Sync Redis after DB commit (stop exam only, do not logout account)
+  const session = await examStore.getExamSession(loginId).catch(() => null);
+  const ruang = session?.ruang || login.pesertum?.ruang || '';
+  await examStore.markExamEnded(loginId, login.pesertaId, jadwalId, ruang).catch(() => {});
+  return { message: 'Ujian berhasil dihentikan', status: 202 };
 }
 
 async function resetUjian(loginId, jadwalId, sekolahId) {
   const tr = await db.transaction();
+  let login;
   try {
-    const login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
+    login = await repo.findPesertaLogin(loginId, jadwalId, sekolahId, { transaction: tr, lock: tr.LOCK.UPDATE });
     if (!login) {
       await tr.rollback();
       return { error: 'Data tidak ditemukan', status: 404 };
     }
     await repo.destroyLogin(login, { transaction: tr });
     await tr.commit();
-    return { message: 'Ujian berhasil direset', status: 202 };
   } catch (error) {
     await tr.rollback();
     throw error;
   }
+  // Clean up only exam session state in Redis after DB commit.
+  // Do NOT revoke auth token here: reset ujian should not force account logout.
+  const session = await examStore.getExamSession(loginId).catch(() => null);
+  const ruang = session?.ruang || login.pesertum?.ruang || '';
+  await examStore.cleanupExam(loginId, login.pesertaId).catch(() => {});
+  await examStore.removeMonitorEntry(jadwalId, ruang, login.pesertaId).catch(() => {});
+  return { message: 'Ujian berhasil direset', status: 202 };
 }
 
 async function resetLogin(jadwalId, sekolahId) {
@@ -224,8 +247,14 @@ async function resetLogin(jadwalId, sekolahId) {
     await tr.rollback();
     throw error;
   }
-  // Invalidate auth cache AFTER transaction commits (non-critical, outside transaction scope)
-  await Promise.all(pesertaIds.map(id => cacheDel(`auth:peserta:${id}`))).catch(() => {});
+  // Invalidate auth cache AFTER transaction commits so peserta is logged out.
+  // Do NOT clear exam session keys here, because reset login should not reset/stop exam data.
+  const REVOKED = '__REVOKED__';
+  const TTL = 300;
+  await Promise.all(pesertaIds.flatMap(id => [
+    cacheDel(`auth:peserta:${id}`),
+    cacheSet(`auth:peserta:token:${id}`, REVOKED, TTL),
+  ])).catch(() => {});
   return { message: 'Data login berhasil direset', status: 202 };
 }
 

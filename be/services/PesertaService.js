@@ -1,7 +1,7 @@
 const PesertaRepository = require('../repositories/PesertaRepository');
 const Peserta = require('../models/PesertaModel.js');
 const Sekolah = require('../models/SekolahModel.js');
-const { cacheDel } = require('../utils/RedisCache');
+const { cacheDel, cacheSet } = require('../utils/RedisCache');
 
 const repo = new PesertaRepository(Peserta, Sekolah);
 
@@ -94,6 +94,7 @@ async function importExcel(dataArray, sekolahId) {
     const existingMap = new Map(existing.map(p => [p.username, p]));
 
     let count = 0;
+    const updatedPesertaIds = [];
     for (const v of validRows) {
       const { username, name, jk, password, ruang } = v;
       const found = existingMap.get(username);
@@ -101,6 +102,7 @@ async function importExcel(dataArray, sekolahId) {
         await repo.updateById(found.id, {
           username, name, jk, password, password_plain: password, ruang, token: null
         }, { transaction: tr });
+        updatedPesertaIds.push(String(found.id));
       } else {
         await repo.createForSekolah({
           username, name, jk, password, password_plain: password, ruang, sekolahId
@@ -109,6 +111,16 @@ async function importExcel(dataArray, sekolahId) {
       count++;
     }
     await tr.commit();
+
+    // Revoke cached auth for updated existing participants immediately
+    if (updatedPesertaIds.length) {
+      const ids = Array.from(new Set(updatedPesertaIds));
+      await Promise.all(ids.flatMap(id => [
+        cacheDel(`auth:peserta:${id}`),
+        cacheSet(`auth:peserta:token:${id}`, '__REVOKED__', 300)
+      ])).catch(() => {});
+    }
+
     return { message: count + ' data berhasil diimpor', status: 201 };
   } catch (error) {
     await tr.rollback();
@@ -132,12 +144,23 @@ async function resetLogin(id, sekolahId) {
     return { error: 'Data peserta tidak ditemukan', status: 404 };
   }
   await repo.resetTokenById(id);
-  await cacheDel(`auth:peserta:${id}`);
+  // Force immediate logout on next request (avoid cache->DB race).
+  // Do NOT clear exam session keys here, reset login should not reset/stop exam state.
+  await Promise.all([
+    cacheDel(`auth:peserta:${id}`),
+    cacheSet(`auth:peserta:token:${id}`, '__REVOKED__', 300)
+  ]).catch(() => {});
   return { message: 'Data login ' + peserta.name + ' berhasil direset', status: 202 };
 }
 
 async function resetAll(sekolahId) {
   await repo.resetAllTokensBySekolah(sekolahId);
+  const pesertas = await repo.findAll({ where: { sekolahId }, attributes: ['id'], raw: true });
+  const ids = pesertas.map(p => p.id);
+  await Promise.all(ids.flatMap(id => [
+    cacheDel(`auth:peserta:${id}`),
+    cacheSet(`auth:peserta:token:${id}`, '__REVOKED__', 300)
+  ])).catch(() => {});
   return { message: 'Semua data login berhasil direset', status: 202 };
 }
 

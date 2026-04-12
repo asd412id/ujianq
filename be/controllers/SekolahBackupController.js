@@ -10,6 +10,12 @@ const { sendStatus } = require('../utils/ResponseHelper');
 // APP_ASSETS_PATH is mounted as a shared volume between app and worker containers.
 const RESTORE_TMP_DIR = path.resolve(process.env.APP_ASSETS_PATH || '/app/uploads', '.restore-tmp');
 
+function parseBooleanFlag(value) {
+  if (typeof value === 'boolean') return value;
+  const normalized = String(value ?? '').trim().toLowerCase();
+  return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'y';
+}
+
 // Read only db.json meta from a zip buffer without extracting the whole archive.
 async function readBackupMeta(zipBuffer) {
   return new Promise((resolve) => {
@@ -77,7 +83,7 @@ module.exports.restore = async (req, res) => {
     }
 
     // Pre-validate sekolahId before queueing so mismatch can be handled synchronously
-    const allowDifferentSchoolId = req.body?.allowDifferentSchoolId;
+    const allowDifferentSchoolId = parseBooleanFlag(req.body?.allowDifferentSchoolId);
     const toSekolahId = String(req.params?.id || req.user.sekolahId);
     const meta = await readBackupMeta(backupFile.data);
     const fromSekolahId = String(meta?.sekolahId || '');
@@ -100,7 +106,7 @@ module.exports.restore = async (req, res) => {
       sekolahId: req.user.sekolahId,
       mode: req.body?.mode,
       include: req.body?.include,
-      allowDifferentSchoolId: req.body?.allowDifferentSchoolId,
+      allowDifferentSchoolId,
       backupFilePath: tmpFilePath,
       backupFileName: backupFile.name
     };
@@ -124,6 +130,8 @@ module.exports.restore = async (req, res) => {
     return sendStatus(res, 500, 'Gagal mengirim restore ke antrian');
   }
 };
+
+module.exports.__parseBooleanFlag = parseBooleanFlag;
 
 module.exports.getRestoreStatus = async (req, res) => {
   try {

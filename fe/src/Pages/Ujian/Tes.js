@@ -45,7 +45,7 @@ export default function Tes() {
   const [ready, setReady] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
   const { isOnline, isBackendReachable, uiOnline, uiBackendReachable, setIsBackendReachable } = useOnlineStatus();
-  const { assetPrefetch, assetPrefetchBlocking, assetPrefetchProgress, prefetchExamImages, extractImageUrlsFromHtml } = useAssetPrefetch();
+  const { assetPrefetchBlocking, assetPrefetchProgress, prefetchExamImages } = useAssetPrefetch();
   const [isSyncing, setIsSyncing] = useState(false);
   const [storageWarning, setStorageWarning] = useState(null);
   const [transitionBlocking, setTransitionBlocking] = useState({ visible: false, text: '' });
@@ -301,6 +301,12 @@ export default function Tes() {
         setTransitionBlocking({ visible: false, text: '' });
         setIsLogin(true);
 
+        // Check if there's a queued finish from prior offline session
+        try {
+          const pf = await loadPendingFinish(String(payload.id));
+          if (pf) setPendingFinish(true);
+        } catch { /* noop */ }
+
         // Server says exam is expired — trigger timeUp so client flushes answers then closes
         if (payload.expired) {
           setTimeUp(true);
@@ -354,7 +360,7 @@ export default function Tes() {
       });
       navigate('/ujian');
     }
-  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setIsBackendReachable, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
 
   const pollUjianStatus = useCallback(async () => {
     if (!isLogin || !dataUjian?.id) return;
@@ -424,7 +430,7 @@ export default function Tes() {
         });
       }
     }
-  }, [clearLocalCache, dataUjian?.id, isLogin, navigate, setDataUjian, setJawaban, setNumber, setStopUjian, setTm, timeUp]);
+  }, [clearLocalCache, dataUjian?.id, isLogin, navigate, setDataUjian, setIsBackendReachable, setJawaban, setNumber, setStopUjian, setTm, timeUp]);
 
   useEffect(() => {
     pollUjianStatusRef.current = pollUjianStatus;
@@ -721,7 +727,7 @@ export default function Tes() {
       syncInFlightRef.current = false;
       setIsSyncing(false);
     }
-  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, navigate, setJawaban]);
+  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, navigate, setIsBackendReachable, setJawaban]);
 
   useEffect(() => {
     jawabanRef.current = jawaban;
@@ -861,7 +867,7 @@ export default function Tes() {
     } finally {
       isFinalizingRef.current = false;
     }
-  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, jawaban, navigate, pendingCount, setStopUjian]);
+  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, jawaban, navigate, pendingCount, setIsBackendReachable, setStopUjian]);
 
   useEffect(() => {
     if (!isLogin || !endMs) return;
@@ -1086,7 +1092,7 @@ export default function Tes() {
       };
       doStop();
     }
-  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, jawaban, navigate, pendingCount, serverNow, setStopUjian, stopUjian, updateAnswer]);
+  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, jawaban, navigate, pendingCount, serverNow, setIsBackendReachable, setStopUjian, stopUjian, updateAnswer]);
 
   if (isLogin) {
     return (

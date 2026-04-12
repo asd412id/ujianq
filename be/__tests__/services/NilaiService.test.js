@@ -61,8 +61,8 @@ describe('NilaiService.setNilai', () => {
     repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
 
     const result = await NilaiService.setNilai({ t1: '80.555' }, 'l1', 's1');
-    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 80.56 }, expect.any(Object));
-    expect(repo.updateInstance).toHaveBeenCalledWith(mockLogin, { checked: true }, expect.any(Object));
+    expect(repo.updateInstance).toHaveBeenNthCalledWith(1, mockPtest, { nilai: 80.555 }, expect.any(Object));
+    expect(repo.updateInstance).toHaveBeenNthCalledWith(2, mockLogin, { checked: true }, expect.any(Object));
     expect(mockCommit).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Nilai berhasil diupdate', status: 200 });
   });
@@ -114,10 +114,13 @@ describe('NilaiService.setNilai (weighted scoring clamp)', () => {
     repo.findLoginBySekolah.mockResolvedValue(mockLogin);
     repo.findPesertaTestsByIdsWithOwnership.mockResolvedValue([mockPtest]);
 
-    // maxNilai = (2/6)*100 = 33.33
-    // Input 50 should be clamped to 33.33
+    // maxNilai = (2/6)*100 = 33.333...
+    // Input 50 should be clamped to 33.333...
     const result = await NilaiService.setNilai({ t1: '50' }, 'l1', 's1');
-    expect(repo.updateInstance).toHaveBeenCalledWith(mockPtest, { nilai: 33.33 }, expect.any(Object));
+    const call = repo.updateInstance.mock.calls[0];
+    expect(call[0]).toEqual(mockPtest);
+    expect(call[1].nilai).toBeCloseTo(100 / 3, 6);
+    expect(call[2]).toEqual(expect.any(Object));
     expect(result.message).toBe('Nilai berhasil diupdate');
   });
 

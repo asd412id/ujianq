@@ -260,7 +260,7 @@ export default function Index() {
                               <div className='grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-700'>
                                 <div className='flex items-center justify-between gap-2'>
                                   <span className='text-slate-500'>Soal</span>
-                                  <span className='font-semibold'>{v.soal_count} nomor</span>
+                                  <span className='font-semibold'>{Number(v.total_soal ?? v.soal_count ?? 0)} nomor</span>
                                 </div>
                                 <div className='flex items-center justify-between gap-2'>
                                   <span className='text-slate-500'>Durasi</span>
@@ -332,7 +332,7 @@ export default function Index() {
                             <div className='grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-700'>
                               <div className='flex items-center justify-between gap-2'>
                                 <span className='text-slate-500'>Soal</span>
-                                <span className='font-semibold'>{v.jadwal.soal_count} nomor</span>
+                                <span className='font-semibold'>{Number(v.total_soal ?? v.jadwal.soal_count ?? 0)} nomor</span>
                               </div>
                               <div className='flex items-center justify-between gap-2'>
                                 <span className='text-slate-500'>Durasi</span>

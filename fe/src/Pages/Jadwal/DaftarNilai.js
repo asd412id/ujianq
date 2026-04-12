@@ -233,7 +233,7 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
                       <tr>
                         <td align="left">Jumlah Soal</td>
                         <td className='pl-2'>:</td>
-                        <td align="left">{data?.soal_count} Nomor</td>
+                        <td align="left">{Number(datas?.[0]?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_soal ?? data?.soal_count ?? 0)} Nomor</td>
                       </tr>
                       <tr>
                         <td align="left">Durasi</td>

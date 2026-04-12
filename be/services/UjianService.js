@@ -149,15 +149,25 @@ function scoreAnswer(test, incomingPayload, totalBobot, partialScoring) {
     return null;
   }
 
+  const safeNilai = Number.isFinite(nilai) ? Math.max(0, nilai) : 0;
   return {
-    nilai: Number(parseFloat(nilai).toFixed(2)),
+    nilai: safeNilai,
     jawaban: newJawaban,
   };
 }
 
 // ── Redis-first save jawaban ──
 
-async function saveJawabanRedis(data, loginId, pesertaId, examEndMs, session) {
+function isAnsweredAtAccepted(answerPayload, examEndMs, requireAnsweredAt = false) {
+  if (!(typeof examEndMs === 'number' && examEndMs > 0)) return true;
+  const answeredAt = answerPayload?.answeredAt;
+  if (typeof answeredAt !== 'number' || !Number.isFinite(answeredAt)) {
+    return requireAnsweredAt ? false : true;
+  }
+  return answeredAt <= examEndMs + CLOCK_SKEW_TOLERANCE_MS;
+}
+
+async function saveJawabanRedis(data, loginId, pesertaId, examEndMs, session, opts = {}) {
   const payload = data && typeof data === 'object' ? data : {};
   const keys = Object.keys(payload);
   if (!keys.length) return;
@@ -186,10 +196,7 @@ async function saveJawabanRedis(data, loginId, pesertaId, examEndMs, session) {
     if (!v || typeof v !== 'object') continue;
 
     // Validate answeredAt
-    if (typeof examEndMs === 'number' && examEndMs > 0) {
-      const answeredAt = typeof v.answeredAt === 'number' ? v.answeredAt : 0;
-      if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) continue;
-    }
+    if (!isAnsweredAtAccepted(v, examEndMs, opts.requireAnsweredAt === true)) continue;
 
     const result = scoreAnswer(test, v, totalBobot, partialScoring);
     if (!result) continue;
@@ -270,10 +277,7 @@ const saveJawabanDb = async (data, loginId, pesertaId, examEndMs, opts = {}) => 
       const v = payload[String(test.id)];
       if (!v || typeof v !== 'object') continue;
 
-      if (typeof examEndMs === 'number' && examEndMs > 0) {
-        const answeredAt = typeof v.answeredAt === 'number' ? v.answeredAt : 0;
-        if (answeredAt > examEndMs + CLOCK_SKEW_TOLERANCE_MS) continue;
-      }
+      if (!isAnsweredAtAccepted(v, examEndMs, opts.requireAnsweredAt === true)) continue;
 
       const result = scoreAnswer(test, v, totalBobot, partialScoring);
       if (!result) continue;
@@ -313,6 +317,23 @@ async function getTes({ jadwalId, pesertaId }) {
   const existingLogin = await repo.findPesertaLogin(jadwalId, pesertaId);
   if (existingLogin) {
     return { error: 'Anda telah mengikuti ujian ini!', status: 406 };
+  }
+
+  // Flush stale Redis exam state for this peserta before creating a new session.
+  // This avoids old active pointers / monitor entries surviving reset actions.
+  if (isRedisReady()) {
+    try {
+      const staleLoginId = await examStore.getActiveLoginId(pesertaId);
+      if (staleLoginId) {
+        const staleSession = await examStore.getExamSession(staleLoginId);
+        await examStore.cleanupExam(staleLoginId, pesertaId);
+        if (staleSession?.jadwalId && staleSession?.ruang) {
+          await examStore.removeMonitorEntry(staleSession.jadwalId, staleSession.ruang, pesertaId);
+        }
+      }
+    } catch (err) {
+      console.warn('[UjianService] Redis stale cleanup failed:', err.message);
+    }
   }
 
   const soalAttrs = [
@@ -546,7 +567,7 @@ async function lateSubmitJawaban({ loginId, pesertaId, data }) {
       const start = new Date(session.start);
       const examEndMs = start.getTime() + (session.duration * 60 * 1000);
 
-      await saveJawabanRedis(data, loginId, pesertaId, examEndMs, session);
+      await saveJawabanRedis(data, loginId, pesertaId, examEndMs, session, { requireAnsweredAt: true });
 
       // Immediately flush to DB since this is late-submit
       try { await flushExamToDb(loginId); } catch (err) {
@@ -573,7 +594,7 @@ async function lateSubmitJawaban({ loginId, pesertaId, data }) {
   const duration = login.jadwal?.duration ?? 0;
   const examEndMs = start.getTime() + (duration * 60 * 1000);
 
-  await saveJawabanDb(data, loginId, pesertaId, examEndMs, { allowClosed: true });
+  await saveJawabanDb(data, loginId, pesertaId, examEndMs, { allowClosed: true, requireAnsweredAt: true });
 
   return { message: 'Jawaban terlambat berhasil disimpan', status: 202 };
 }

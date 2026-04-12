@@ -249,7 +249,8 @@ class UjianRepository extends BaseRepository {
       },
       attributes: {
         include: [
-          [fn('sum', col('peserta_tests.nilai')), 'nilai']
+          [literal('ROUND(SUM(`peserta_tests`.`nilai`), 2)'), 'nilai'],
+          [fn('count', col('peserta_tests.id')), 'total_soal']
         ]
       },
       include: [

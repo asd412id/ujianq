@@ -21,6 +21,8 @@ export default function MonitorConfirm({ open = false, children, url = null, onC
       onSubmit(res);
     } catch (error) {
       onError(error);
+    } finally {
+      setDisabled(false);
     }
   }
   return (

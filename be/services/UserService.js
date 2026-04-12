@@ -44,6 +44,10 @@ async function register({ sekolah, name, email, password }) {
 }
 
 async function login({ username, password, cookies, res }) {
+  if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password.trim()) {
+    return { error: 'Data login tidak ditemukan', status: 404 };
+  }
+
   let datauser = null;
   let typeUser = null;
   let __token = null;

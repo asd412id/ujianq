@@ -46,7 +46,7 @@ jest.mock('../../models/JadwalKategoriModel', () => ({}));
 jest.mock('../../models/JadwalSoalModel', () => ({}));
 jest.mock('../../configs/Redis', () => ({
   isRedisReady: jest.fn(() => false),
-  redis: { status: 'end' },
+  redis: { status: 'end', get: jest.fn(() => Promise.resolve(null)), set: jest.fn(() => Promise.resolve('OK')) },
   connectRedis: jest.fn(),
   createBullConnection: jest.fn(),
   closeRedis: jest.fn(),
@@ -63,6 +63,7 @@ jest.mock('../../utils/ExamRedisStore', () => ({
   getDirtyTestIds: jest.fn(() => Promise.resolve([])),
   clearDirtyTestIds: jest.fn(() => Promise.resolve()),
   markExamEnded: jest.fn(() => Promise.resolve()),
+  removeMonitorEntry: jest.fn(() => Promise.resolve()),
   cleanupExam: jest.fn(() => Promise.resolve()),
   getAllDirtyLoginIds: jest.fn(() => Promise.resolve([])),
 }));
@@ -83,6 +84,8 @@ jest.mock('../../utils/SanitizeHtml', () => ({
 
 const UjianService = require('../../services/UjianService');
 const UjianRepository = require('../../repositories/UjianRepository');
+const examStore = require('../../utils/ExamRedisStore');
+const { isRedisReady } = require('../../configs/Redis');
 const repo = new UjianRepository();
 
 beforeEach(() => jest.clearAllMocks());
@@ -150,6 +153,27 @@ describe('UjianService.getTes', () => {
     expect(result.data).toBeDefined();
     expect(result.data.server_time).toBeDefined();
     expect(result.data.id).toBe('l1');
+  });
+
+  test('flushes stale Redis exam state before creating a new login', async () => {
+    isRedisReady.mockReturnValue(true);
+    examStore.getActiveLoginId.mockResolvedValue('old-login');
+    examStore.getExamSession.mockResolvedValue({ jadwalId: 'old-jadwal', ruang: 'R1' });
+
+    const jadwal = { id: 'j1', shuffle: false, soal_count: 1 };
+    repo.findActiveJadwalForPeserta.mockResolvedValue(jadwal);
+    repo.findPesertaLogin.mockResolvedValue(null);
+    repo.findSoalItemsOrdered.mockResolvedValue([
+      { id: 'si1', type: 'PG', text: 'Q1', bobot: 1, options: [], labels: null, corrects: {}, relations: [], answer: '', shuffle: false }
+    ]);
+    repo.createPesertaLoginWithTests.mockResolvedValue({ id: 'l1' });
+    repo.findPesertaLoginByPk.mockResolvedValue({ toJSON: () => ({ id: 'l1', peserta_tests: [] }) });
+
+    await UjianService.getTes({ jadwalId: 'j1', pesertaId: 'p1' });
+
+    expect(examStore.getActiveLoginId).toHaveBeenCalledWith('p1');
+    expect(examStore.cleanupExam).toHaveBeenCalledWith('old-login', 'p1');
+    expect(examStore.removeMonitorEntry).toHaveBeenCalledWith('old-jadwal', 'R1', 'p1');
   });
 
   test('returns 406 on unique constraint error', async () => {
@@ -442,11 +466,27 @@ describe('UjianService.lateSubmitJawaban', () => {
     // saveJawabanProc will be called with allowClosed: true
     repo.findPesertaLoginForSave.mockResolvedValue(null);
 
-    const result = await UjianService.lateSubmitJawaban({ loginId: 'l1', pesertaId: 'p1', data: { t1: {} } });
+    const result = await UjianService.lateSubmitJawaban({ loginId: 'l1', pesertaId: 'p1', data: { t1: { answeredAt: 1000, jawaban: { corrects: {} } } } });
     expect(result).toEqual({ message: 'Jawaban terlambat berhasil disimpan', status: 202 });
     expect(repo.findPesertaLoginForSave).toHaveBeenCalledWith(
-      'l1', 'p1', { allowClosed: true }, expect.anything()
+      'l1', 'p1', { allowClosed: true, requireAnsweredAt: true }, expect.anything()
     );
+  });
+
+  test('rejects late submit item without valid answeredAt', async () => {
+    const closedJustNow = new Date(Date.now() - 1000);
+    repo.findPesertaLoginForLateSubmit.mockResolvedValue({
+      id: 'l1',
+      start: '2026-01-01T00:00:00Z',
+      end: closedJustNow.toISOString(),
+      jadwal: { duration: 60 }
+    });
+    repo.findPesertaLoginForSave.mockResolvedValue({ id: 'l1', current_number: 0 });
+    repo.findPesertaTestsByIds.mockResolvedValue([{ id: 't1', num: 0, type: 'PG', corrects: { a: true }, relations: [], answer: '', bobot: 10 }]);
+
+    const result = await UjianService.lateSubmitJawaban({ loginId: 'l1', pesertaId: 'p1', data: { t1: { jawaban: { corrects: { a: true } } } } });
+    expect(result).toEqual({ message: 'Jawaban terlambat berhasil disimpan', status: 202 });
+    expect(repo.updatePesertaTest).not.toHaveBeenCalled();
   });
 });
 
@@ -866,11 +906,12 @@ describe('UjianService._saveJawabanDb (partial_scoring toggle)', () => {
 
     // benar=2 (a correct, c correct), denom=3
     // maxNilai = (5/10)*100 = 50
-    // nilai = (2/3)*50 = 33.33
-    expect(repo.updatePesertaTest).toHaveBeenCalledWith(
-      mockTest, { nilai: 33.33, jawaban: expect.any(Object) },
-      expect.any(Object)
-    );
+    // nilai = (2/3)*50 = 33.333...
+    const call = repo.updatePesertaTest.mock.calls[0];
+    expect(call[0]).toEqual(mockTest);
+    expect(call[1].jawaban).toEqual(expect.any(Object));
+    expect(call[1].nilai).toBeCloseTo(100 / 3, 6);
+    expect(call[2]).toEqual(expect.any(Object));
   });
 
   test('PGK partial_scoring=false gives all-or-nothing (0 when not all correct)', async () => {

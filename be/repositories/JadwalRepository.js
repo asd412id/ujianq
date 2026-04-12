@@ -246,7 +246,7 @@ class JadwalRepository extends BaseRepository {
               model: this.PesertaTest,
               required: false,
               attributes: [
-                [fn('sum', col('`peserta_logins->peserta_tests`.`nilai`')), 'total_nilai'],
+                [literal('ROUND(SUM(`peserta_logins->peserta_tests`.`nilai`), 2)'), 'total_nilai'],
                 [fn('count', col('`peserta_logins->peserta_tests`.`id`')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
@@ -293,7 +293,7 @@ class JadwalRepository extends BaseRepository {
               model: this.PesertaTest,
               required: false,
               attributes: [
-                [fn('sum', col('`peserta_logins->peserta_tests`.`nilai`')), 'total_nilai'],
+                [literal('ROUND(SUM(`peserta_logins->peserta_tests`.`nilai`), 2)'), 'total_nilai'],
                 [fn('count', col('`peserta_logins->peserta_tests`.`id`')), 'total_soal'],
                 [literal(DIKERJA_SQL), 'dikerja']
               ]
@@ -319,7 +319,7 @@ class JadwalRepository extends BaseRepository {
         {
           model: this.Peserta,
           required: true,
-          attributes: [],
+          attributes: ['ruang'],
           where: { sekolahId }
         }
       ],

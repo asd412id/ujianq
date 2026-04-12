@@ -34,10 +34,12 @@ export default function NavbarMenu() {
   const logout = () => {
     axios.post('/logout')
       .then(() => {
+        localStorage.removeItem('userData');
         setUserData(null);
         navigate('/');
       })
       .catch(() => {
+        localStorage.removeItem('userData');
         window.location.reload();
       })
   }

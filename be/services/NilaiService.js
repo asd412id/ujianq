@@ -40,11 +40,11 @@ async function setNilai(data, loginId, sekolahId) {
       const ptest = ptestMap.get(testId);
       if (!ptest) continue;
       const rawVal = parseFloat(data[testId]);
-      let nilai = Number.isFinite(rawVal) ? parseFloat(rawVal.toFixed(2)) : 0;
+      let nilai = Number.isFinite(rawVal) ? rawVal : 0;
       // Clamp to max allowed score for this question (weighted proportion)
       if (totalBobot > 0) {
         const bobot = parseFloat(ptest.bobot) || 0;
-        const maxNilai = parseFloat(((bobot / totalBobot) * 100).toFixed(2));
+        const maxNilai = (bobot / totalBobot) * 100;
         nilai = Math.min(nilai, maxNilai);
       }
       // Always enforce non-negative

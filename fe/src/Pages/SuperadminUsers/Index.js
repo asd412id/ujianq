@@ -22,6 +22,8 @@ export default function Index() {
     error: null,
   });
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null);
   const [filters, setFilters] = useState({
     search: '',
@@ -53,7 +55,12 @@ export default function Index() {
   });
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/superadmin/users?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -79,6 +86,11 @@ export default function Index() {
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size]);
 

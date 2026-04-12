@@ -21,6 +21,20 @@ export default function PengaturanSekolah() {
   const [backupModal, setBackupModal] = useState(false);
   const [restoreModal, setRestoreModal] = useState(false);
 
+  const refreshSekolahData = async () => {
+    const [res, st] = await Promise.all([
+      axios.get('/sekolah'),
+      axios.get('/sekolah/status')
+    ]);
+    setData(res.data);
+    setKopPreview(res.data?.opt?.kop);
+    setStorage({
+      storageUsedBytes: st.data?.storageUsedBytes ?? 0,
+      maxStorageBytes: st.data?.maxStorageBytes ?? 0
+    });
+  };
+
+
   const initInclude = {
     sekolah: true,
     users: true,
@@ -35,16 +49,7 @@ export default function PengaturanSekolah() {
   useEffect(() => {
     const getData = async () => {
       try {
-        const [res, st] = await Promise.all([
-          axios.get('/sekolah'),
-          axios.get('/sekolah/status')
-        ]);
-        setData(res.data);
-        setKopPreview(res.data?.opt?.kop);
-        setStorage({
-          storageUsedBytes: st.data?.storageUsedBytes ?? 0,
-          maxStorageBytes: st.data?.maxStorageBytes ?? 0
-        });
+        await refreshSekolahData();
         setLoading(false);
         setLoaded(true);
       } catch (error) {
@@ -154,7 +159,16 @@ export default function PengaturanSekolah() {
         sekolahName={data?.name}
         restoreUrl='/sekolah/restore'
         defaultInclude={initInclude}
-        onSuccess={(msg) => {
+        onSuccess={async (msg) => {
+          try {
+            setLoading(true);
+            await refreshSekolahData();
+          } catch (err) {
+            setError(err?.response?.data?.message ?? 'Data sekolah berhasil direstore, tetapi gagal menyegarkan data terbaru');
+            setTimeout(() => setError(null), 4000);
+          } finally {
+            setLoading(false);
+          }
           setNotifSuccess(msg);
           setTimeout(() => setNotifSuccess(null), 3000);
         }}

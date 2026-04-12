@@ -100,6 +100,36 @@ describe('UserService.register', () => {
 describe('UserService.login', () => {
   const mockRes = {};
 
+  test('returns error when username is missing/blank', async () => {
+    const result = await UserService.login({
+      username: '   ', password: '123', cookies: {}, res: mockRes
+    });
+
+    expect(result).toEqual({ error: 'Data login tidak ditemukan', status: 404 });
+    expect(repo.findByEmail).not.toHaveBeenCalled();
+    expect(repo.findPesertaByUsername).not.toHaveBeenCalled();
+  });
+
+  test('returns error when password is missing/blank', async () => {
+    const result = await UserService.login({
+      username: 'admin@test.com', password: '   ', cookies: {}, res: mockRes
+    });
+
+    expect(result).toEqual({ error: 'Data login tidak ditemukan', status: 404 });
+    expect(repo.findByEmail).not.toHaveBeenCalled();
+    expect(repo.findPesertaByUsername).not.toHaveBeenCalled();
+  });
+
+  test('returns error when username/password are non-string', async () => {
+    const result = await UserService.login({
+      username: null, password: 123, cookies: {}, res: mockRes
+    });
+
+    expect(result).toEqual({ error: 'Data login tidak ditemukan', status: 404 });
+    expect(repo.findByEmail).not.toHaveBeenCalled();
+    expect(repo.findPesertaByUsername).not.toHaveBeenCalled();
+  });
+
   test('admin login success (email)', async () => {
     const datauser = { id: 'u1', password: 'hashed', update: jest.fn() };
     repo.findByEmail.mockResolvedValue(datauser);

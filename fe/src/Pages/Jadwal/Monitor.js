@@ -38,6 +38,7 @@ export default function Monitor() {
 
   const pollTimeoutRef = React.useRef(null);
   const inFlightRef = React.useRef(false);
+  const rerunNeededRef = React.useRef(false);
   const isMountedRef = React.useRef(true);
   const ruangRef = React.useRef('');
   const searchRef = React.useRef('');
@@ -69,7 +70,10 @@ export default function Monitor() {
   }, [id, jid]);
 
   const getPesertas = useCallback(async () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      return;
+    }
     const ruangVal = ruangRef.current;
     if (!ruangVal) {
       return;
@@ -87,6 +91,12 @@ export default function Monitor() {
       hasInitialLoadedRef.current = true;
       setLoading(false);
       inFlightRef.current = false;
+
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        getPesertas();
+        return;
+      }
 
       if (!isMountedRef.current) return;
       if (pollTimeoutRef.current) {

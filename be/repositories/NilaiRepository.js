@@ -1,5 +1,5 @@
 const BaseRepository = require('./BaseRepository');
-const { Op, fn, col } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
 
 class NilaiRepository extends BaseRepository {
   constructor(pesertaLoginModel, pesertaModel, jadwalModel, pesertaTestModel, soalItemModel) {
@@ -89,7 +89,10 @@ class NilaiRepository extends BaseRepository {
           where: { jadwalId: jid },
           include: [{
             model: this.PesertaTest,
-            attributes: [[fn('sum', col('nilai')), 'nilai']]
+            attributes: [
+              [literal('ROUND(SUM(`nilai`), 2)'), 'nilai'],
+              [fn('count', col('peserta_logins->peserta_tests.id')), 'total_soal']
+            ]
           }]
         }
       ],

@@ -2,7 +2,7 @@ FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY ckeditor5 ./ckeditor5
-RUN npm ci --include=dev
+RUN npm install
 COPY . .
 ARG REACT_APP_APPNAME=UjianQ
 ARG REACT_APP_APPDESC="Platform Ujian Online Modern dan Mudah"

@@ -257,6 +257,15 @@ async function markExamEnded(loginId, pesertaId, jadwalId, ruang) {
 
 // ── Cleanup ──
 
+async function removeMonitorEntry(jadwalId, ruang, pesertaId) {
+  if (!isRedisReady() || !jadwalId || !ruang) return;
+  try {
+    await cacheHDel(KEY.monitor(jadwalId, ruang), String(pesertaId));
+  } catch {
+    // Non-critical
+  }
+}
+
 async function cleanupExam(loginId, pesertaId) {
   if (!isRedisReady()) return;
   try {
@@ -318,6 +327,7 @@ module.exports = {
   getDirtyTestIds,
   clearDirtyTestIds,
   markExamEnded,
+  removeMonitorEntry,
   cleanupExam,
   getAllDirtyLoginIds,
   computeTtl,
