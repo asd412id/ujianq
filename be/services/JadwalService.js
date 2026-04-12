@@ -60,6 +60,16 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
   const tr = await db.transaction();
   try {
     const sCount = await repo.countSoalItems(s, { transaction: tr });
+
+    // Guard: soal banks must contain at least 1 soal item
+    if (sCount < 1) {
+      await tr.rollback();
+      return { error: 'Bank soal yang dipilih tidak memiliki soal. Tambahkan soal ke bank soal terlebih dahulu.', status: 406 };
+    }
+
+    const effectiveSoalCount = parsedSoalCount <= sCount ? parsedSoalCount : sCount;
+    const isCapped = effectiveSoalCount < parsedSoalCount;
+
     const pesertas = await repo.findPesertasByRuangs(r, user.sekolahId, { transaction: tr });
 
     if (id) {
@@ -69,7 +79,7 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         start: strt,
         end: ed,
         duration: parsedDuration,
-        soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
+        soal_count: effectiveSoalCount,
         shuffle,
         show_score,
         partial_scoring: partial_scoring !== false,
@@ -100,7 +110,7 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
         start: strt,
         end: ed,
         duration: parsedDuration,
-        soal_count: (parsedSoalCount <= sCount ? parsedSoalCount : sCount),
+        soal_count: effectiveSoalCount,
         shuffle,
         show_score,
         partial_scoring: partial_scoring !== false,
@@ -113,6 +123,17 @@ async function save({ id, name, desc, start, end, duration, soal_count, shuffle,
       await repo.addJadwalUsers(jadwal, u, { transaction: tr });
     }
     await tr.commit();
+    // Invalidate cached soal item IDs for this jadwal (used in shuffle mode).
+    // Only needed for updates — new jadwals have no cached data yet.
+    if (id && isRedisReady()) {
+      cacheDel(`soal:jadwal:${id}:itemIds`).catch(() => {});
+    }
+    if (isCapped) {
+      return {
+        message: `Data berhasil disimpan. Jumlah soal disesuaikan dari ${parsedSoalCount} menjadi ${effectiveSoalCount} sesuai total soal yang tersedia di bank soal.`,
+        status: 201
+      };
+    }
     return { message: 'Data berhasil disimpan', status: 201 };
   } catch (error) {
     await tr.rollback();

@@ -130,6 +130,7 @@ class UjianRepository extends BaseRepository {
   async findSoalItemsOrdered(jadwalId, attrs, soalCount) {
     return this.SoalItem.findAll({
       subQuery: false,
+      distinct: true,
       where: {
         '$soal.jadwals.id$': { [Op.eq]: jadwalId }
       },

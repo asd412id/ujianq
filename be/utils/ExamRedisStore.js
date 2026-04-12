@@ -131,8 +131,6 @@ async function getExamSession(loginId) {
     ruang: data.ruang || null,
     currentNumber: parseInt(data.currentNumber, 10) || 0,
     end: data.end || null,
-    total_bobot: parseFloat(data.totalBobot) || 0,
-    partial_scoring: data.partialScoring === '1',
   };
 }
 

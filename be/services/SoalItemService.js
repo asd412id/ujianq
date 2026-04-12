@@ -16,17 +16,24 @@ const repo = new SoalItemRepository(SoalItem);
  * Returns { newAssets, pendingWrites: [{ fullPath, base64Data }] }.
  */
 const prepareAssets = (dir, assets) => {
-  const basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
-  if (!basePath) {
-    throw new Error('APP_ASSETS_PATH belum dikonfigurasi');
-  }
-
   const safeDir = String(dir || '').trim();
   if (!safeDir) {
     throw new Error('Direktori asset tidak valid');
   }
 
+  // basePath is only required when writing new files (base64Data present).
+  // Resolve lazily so text-only soals (no new uploads) succeed even when
+  // APP_ASSETS_PATH is not configured.
+  let _basePath = null;
+  const getBasePath = () => {
+    if (_basePath) return _basePath;
+    _basePath = process.env.APP_ASSETS_PATH ? path.resolve(process.env.APP_ASSETS_PATH) : null;
+    if (!_basePath) throw new Error('APP_ASSETS_PATH belum dikonfigurasi');
+    return _basePath;
+  };
+
   const resolveSoalAssetPath = (filename) => {
+    const bp = getBasePath();
     if (typeof filename !== 'string' || filename.length === 0) {
       throw new Error('Filename asset tidak valid');
     }
@@ -39,8 +46,8 @@ const prepareAssets = (dir, assets) => {
       throw new Error('Asset harus berada di direktori yang benar');
     }
 
-    const allowedBase = path.resolve(basePath, 'assets', safeDir);
-    const fullPath = path.resolve(basePath, '.' + filename);
+    const allowedBase = path.resolve(bp, 'assets', safeDir);
+    const fullPath = path.resolve(bp, '.' + filename);
     if (!fullPath.startsWith(allowedBase + path.sep) && fullPath !== allowedBase) {
       throw new Error('Path asset tidak valid');
     }
@@ -53,8 +60,9 @@ const prepareAssets = (dir, assets) => {
   if (safeAssets.length) {
     safeAssets.forEach(v => {
       if (Object.prototype.hasOwnProperty.call(v, 'base64Data')) {
+        const bp = getBasePath();
         const fullPath = resolveSoalAssetPath(v.filename);
-        pendingWrites.push({ fullPath, base64Data: v.base64Data, dir: path.resolve(basePath, 'assets', safeDir) });
+        pendingWrites.push({ fullPath, base64Data: v.base64Data, dir: path.resolve(bp, 'assets', safeDir) });
       }
       newAssets.push({ filename: v.filename });
     });
@@ -209,7 +217,7 @@ async function findOne(id, soalId, sekolahId) {
 }
 
 async function save({ id, soalId, sekolahId, type, num, text, bobot, options, corrects, relations, labels, assets, shuffle, answer }) {
-  if (!type || !num || !text) {
+  if (!type || num === null || num === undefined || !text) {
     return { error: 'Data yang dikirim tidak lengkap', status: 406 };
   }
 

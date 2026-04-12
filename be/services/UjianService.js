@@ -393,7 +393,12 @@ async function getTes({ jadwalId, pesertaId }) {
       ruang: pesertaRow?.ruang || '',
       pesertaName: pesertaRow?.name || '',
       pesertaUsername: pesertaRow?.username || '',
-      tests: items,
+      // Merge PesertaTest UUIDs (from DB) into items (which have scoring fields but no UUIDs).
+      // items and plogin.peserta_tests are both sorted by num ASC so index mapping is safe.
+      tests: items.map((item, idx) => ({
+        ...item,
+        id: (plogin.peserta_tests || [])[idx]?.id,
+      })),
     }).catch(err => console.warn('[UjianService] Redis warmup failed:', err.message));
 
     return { data: { ...plogin.toJSON(), server_time: Date.now() } };
