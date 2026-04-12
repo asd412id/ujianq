@@ -40,3 +40,4 @@ uploads/
 **/temp/
 
 # Docker local volumes (none in repo)
+.codeq
