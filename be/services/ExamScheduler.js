@@ -2,6 +2,7 @@ const PesertaLogin = require('../models/PesertaLoginModel');
 const Jadwal = require('../models/JadwalModel');
 const ExamSchedulerRepository = require('../repositories/ExamSchedulerRepository');
 const { cacheSetNX, cacheDel } = require('../utils/RedisCache');
+const { isRedisReady } = require('../configs/Redis');
 
 const repo = new ExamSchedulerRepository(PesertaLogin, Jadwal);
 
@@ -19,6 +20,24 @@ async function closeAbandonedExams() {
 
     if (expired.length === 0) {
       return;
+    }
+
+    // Flush dirty Redis answers to DB BEFORE closing — prevents data loss when
+    // students disconnect (browser crash, network loss) and the scheduler auto-
+    // closes their login. Without this step, answers marked dirty in Redis are
+    // orphaned because closeExpiredLogins() sets end=now directly via SQL,
+    // and markExamEnded() then deletes the Redis keys.
+    if (isRedisReady()) {
+      const { flushExamToDb } = require('./UjianService');
+      await Promise.allSettled(
+        expired.map(async (e) => {
+          try {
+            await flushExamToDb(e.id);
+          } catch (err) {
+            console.warn(`[ExamScheduler] flush failed for login ${e.id}:`, err.message);
+          }
+        })
+      );
     }
 
     const ids = expired.map(e => e.id);
