@@ -4,6 +4,9 @@ const { createBullConnection } = require('../configs/Redis');
 let worker;
 
 function startExamFlushWorker() {
+  // Concurrency configurable via env — default 5, bump to 10-20 for peak
+  const concurrency = Math.max(1, parseInt(process.env.EXAM_FLUSH_CONCURRENCY, 10) || 5);
+
   worker = new Worker(
     'exam-flush',
     async (job) => {
@@ -16,7 +19,12 @@ function startExamFlushWorker() {
     },
     {
       connection: createBullConnection(),
-      concurrency: 5,
+      concurrency,
+      limiter: {
+        // Rate limit: allow burst of 4x concurrency per second to prevent overload
+        max: Math.min(concurrency * 4, 40),
+        duration: 1000
+      }
     }
   );
 
@@ -28,7 +36,7 @@ function startExamFlushWorker() {
     console.error('[ExamFlushWorker] Error:', err.message);
   });
 
-  console.log('[ExamFlushWorker] Started');
+  console.log(`[ExamFlushWorker] Started (concurrency=${concurrency})`);
   return worker;
 }
 

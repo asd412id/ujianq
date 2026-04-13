@@ -2,6 +2,8 @@ services:
   db:
     image: mariadb:11.4
     restart: always
+    # CPU pinning: MariaDB is I/O-bound, 1 core is sufficient
+    cpuset: '3'
     logging:
       driver: json-file
       options:
@@ -34,11 +36,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4'
-          memory: '4G'
-        reservations:
           cpus: '1'
-          memory: '300M'
+          memory: '1.5G'
+        reservations:
+          cpus: '0.25'
+          memory: '256M'
   fe_build:
     build:
       context: ./fe
@@ -51,20 +53,15 @@ services:
         - REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL:-/api/v1}
         - GENERATE_SOURCEMAP=${GENERATE_SOURCEMAP:-false}
     restart: "no"
+    # fe_build runs once during build, then exits — no resource limits needed
     command: sh -c "cp -r /app/build/* /output/"
     volumes:
       - ujianq_fe_build:/output
-    deploy:
-      resources:
-        limits:
-          cpus: '4'
-          memory: '2G'
-        reservations:
-          cpus: '1'
-          memory: '300M'
   redis:
     image: redis:7-alpine
     restart: always
+    # CPU pinning: Redis is single-threaded, 1 dedicated core
+    cpuset: '2'
     logging:
       driver: json-file
       options:
@@ -88,15 +85,17 @@ services:
       resources:
         limits:
           cpus: '1'
-          memory: '512M'
+          memory: '1G'
         reservations:
           cpus: '0.25'
-          memory: '64M'
+          memory: '128M'
   app:
     build:
       context: ./be
       dockerfile: Dockerfile
     restart: always
+    # CPU pinning: spread replicas across cores 0-1 for load distribution
+    cpuset: '0-1'
     logging:
       driver: json-file
       options:
@@ -154,16 +153,22 @@ services:
       replicas: 4
       resources:
         limits:
-          cpus: '4'
+          cpus: '1.5'
           memory: '2G'
         reservations:
-          cpus: '1'
-          memory: '300M'
+          cpus: '0.25'
+          memory: '256M'
+      placement:
+        # Spread replicas evenly — with 4 replicas on 2 cores, distributes load
+        preferences:
+          - spread: node.labels.ujianq-slot
   worker:
     build:
       context: ./be
       dockerfile: Dockerfile
     restart: always
+    # CPU pinning: dedicated core for exam flush/backup workers
+    cpuset: '1'
     logging:
       driver: json-file
       options:
@@ -186,6 +191,8 @@ services:
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=1536}
+      # Exam flush: configurable concurrency for peak handling (default 5, bump to 10-20)
+      - EXAM_FLUSH_CONCURRENCY=${EXAM_FLUSH_CONCURRENCY:-5}
     volumes:
       - ./uploads:/app/uploads
     networks:
@@ -201,14 +208,16 @@ services:
       replicas: 1
       resources:
         limits:
-          cpus: '2'
+          cpus: '1'
           memory: '1G'
         reservations:
-          cpus: '0.5'
-          memory: '200M'
+          cpus: '0.25'
+          memory: '128M'
   nginx:
     image: nginx:1.27-alpine
     restart: always
+    # CPU pinning: proxy only needs minimal CPU, pin to core 0
+    cpuset: '0'
     logging:
       driver: json-file
       options:
@@ -246,11 +255,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1'
-          memory: '500M'
-        reservations:
           cpus: '0.5'
-          memory: '200M'
+          memory: '256M'
+        reservations:
+          cpus: '0.1'
+          memory: '64M'
 
 volumes:
   ujianq_mariadb_data:

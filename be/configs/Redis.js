@@ -22,7 +22,14 @@ const baseOpts = {
 const redis = new Redis({
   ...baseOpts,
   lazyConnect: true,
-  enableReadyCheck: true
+  enableReadyCheck: true,
+  // Connection reliability — fail fast on issues
+  connectTimeout: 10000,
+  commandTimeout: 5000,
+  maxRetriesPerRequest: 3,
+  keepAlive: 30000,
+  // Don't queue commands when disconnected — prevents stale writes during Redis outage
+  enableOfflineQueue: false
 });
 
 redis.on('connect', () => {
