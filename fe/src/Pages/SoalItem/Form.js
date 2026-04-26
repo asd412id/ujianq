@@ -138,21 +138,24 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
 
     imgs?.forEach(v => {
       if (isBase64(v, { allowMime: true })) {
-        const fileName = `/assets/${ftemp.soalId}/${md5(v + Date.now() + Math.random())}.${base64Extension(v)}`;
+        const extensionRaw = String(base64Extension(v) || 'png').toLowerCase();
+        const extension = extensionRaw.includes('+') ? extensionRaw.split('+')[0] : extensionRaw;
+        const fileName = `/assets/${ftemp.soalId}/${md5(v + Date.now() + Math.random())}.${extension}`;
         assets.push({
           filename: fileName,
           base64Data: getBuffer(v)
         });
         text = text.replace(v, fileName);
-      } else {
-        assets.push({
-          filename: v
-        });
+      } else if (typeof v === 'string' && v.startsWith(`/assets/${ftemp.soalId}/`)) {
+        // Keep already-uploaded managed assets.
+        assets.push({ filename: v });
       }
+      // External URLs/blob are left in HTML content and not tracked as managed assets.
     });
 
     return { text, assets };
   }
+
 
   const closeForm = () => {
     if (lint) {

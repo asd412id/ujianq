@@ -94,6 +94,8 @@ services:
       context: ./be
       dockerfile: Dockerfile
     restart: always
+    # Start as root only for entrypoint permission fix, then drop to node.
+    user: "0:0"
     # CPU pinning: spread replicas across cores 0-1 for load distribution
     cpuset: '0-1'
     logging:
@@ -167,6 +169,8 @@ services:
       context: ./be
       dockerfile: Dockerfile
     restart: always
+    # Start as root only for entrypoint permission fix, then drop to node.
+    user: "0:0"
     # CPU pinning: dedicated core for exam flush/backup workers
     cpuset: '1'
     logging:

@@ -66,10 +66,22 @@ app.use((req, res, next) => {
 app.use(cookie());
 
 const bodyLimit = process.env.BODY_LIMIT || '10mb';
+const importBodyLimit = process.env.IMPORT_BODY_LIMIT || '50mb';
 const uploadMaxBytes = Number(process.env.UPLOAD_MAX_BYTES || 10 * 1024 * 1024);
 
-app.use(bodyParser.json({ limit: bodyLimit }));
-app.use(bodyParser.urlencoded({ extended: true, limit: bodyLimit, parameterLimit: 1000 }));
+const isSoalItemWriteRequest = (req) => (
+  ['POST', 'PUT'].includes(req.method)
+  && /^\/api\/v1\/soal-items\/[^/]+(?:\/import|\/[^/]+)?\/?$/.test(req.path)
+);
+
+app.use((req, res, next) => {
+  const limit = isSoalItemWriteRequest(req) ? importBodyLimit : bodyLimit;
+  return bodyParser.json({ limit })(req, res, next);
+});
+app.use((req, res, next) => {
+  const limit = isSoalItemWriteRequest(req) ? importBodyLimit : bodyLimit;
+  return bodyParser.urlencoded({ extended: true, limit, parameterLimit: 1000 })(req, res, next);
+});
 app.use(fileUpload({
   limits: { fileSize: uploadMaxBytes },
   abortOnLimit: true
@@ -100,6 +112,9 @@ app.use(`${_API}/superadmin/users`, SuperadminUserRoutes);
 
 // Global error handler
 app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ message: 'File import terlalu besar. Kecilkan ukuran gambar atau pisah file Excel.' });
+  }
   console.error('[Unhandled]', err);
   if (!res.headersSent) {
     res.status(500).json({ message: 'Terjadi kesalahan pada server' });
