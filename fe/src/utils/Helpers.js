@@ -235,6 +235,7 @@ export const printElementInNewWindow = async (rootEl, {
 } = {}) => {
   if (!rootEl || typeof window === 'undefined') return false;
 
+  // Must open immediately from click handler context to avoid popup blocking.
   const printWindow = window.open('', '_blank', `width=${width},height=${height}`);
   if (!printWindow) return false;
 
@@ -253,19 +254,38 @@ export const printElementInNewWindow = async (rootEl, {
 
   await new Promise((resolve) => setTimeout(resolve, 50));
   return new Promise((resolve) => {
-    const cleanup = () => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
       try {
-        printWindow.close();
+        if (!printWindow.closed) printWindow.close();
       } catch {
         void 0;
       }
       resolve(true);
     };
 
-    printWindow.onafterprint = cleanup;
+    const fallbackTimer = setTimeout(() => {
+      if (printWindow.closed) {
+        finish();
+      } else {
+        resolve(true);
+      }
+    }, 30000);
+
+    printWindow.onafterprint = () => {
+      clearTimeout(fallbackTimer);
+      finish();
+    };
+
     printWindow.focus();
-    printWindow.print();
-    setTimeout(cleanup, 1000);
+    try {
+      printWindow.print();
+    } catch {
+      clearTimeout(fallbackTimer);
+      finish();
+    }
   });
 };
 

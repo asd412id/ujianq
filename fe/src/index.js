@@ -57,12 +57,12 @@ root.render(
   // </React.StrictMode>
 );
 
+// Disable service worker to avoid stale cached bundle issues after deployment.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    const publicUrl = process.env.PUBLIC_URL || '';
-    const swUrl = `${publicUrl}/service-worker.js`.replace(/\/\/+/g, '/');
-    const scope = `${publicUrl}/`.replace(/\/\/+/g, '/');
-    navigator.serviceWorker.register(swUrl, { scope }).catch(() => {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((registration) => registration.unregister());
+    }).catch(() => {
     });
   });
 }

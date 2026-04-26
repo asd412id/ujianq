@@ -283,7 +283,6 @@ export default function DaftarSoal({ data, open, onClose }) {
   const printData = async () => {
     setPrint(true);
     try {
-      await new Promise((r) => setTimeout(r, 100));
       updateXarrow();
       await printElementInNewWindow(pdf.current, {
         title: (('soal ' + data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')).toUpperCase())
