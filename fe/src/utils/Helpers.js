@@ -173,6 +173,13 @@ export const extractImageFromExcel = (workbook, worksheet) => {
   return images;
 }
 
+const copyStylesToDocument = (sourceDoc, targetDoc) => {
+  const nodes = Array.from(sourceDoc.querySelectorAll('link[rel="stylesheet"], style'));
+  nodes.forEach((node) => {
+    targetDoc.head.appendChild(node.cloneNode(true));
+  });
+};
+
 export const prepareHtml2PdfElement = async (rootEl, { timeoutMs = 15000, forceReloadCrossOriginImages = true } = {}) => {
   if (!rootEl) return;
 
@@ -219,6 +226,49 @@ export const prepareHtml2PdfElement = async (rootEl, { timeoutMs = 15000, forceR
     });
   }));
 };
+
+export const printElementInNewWindow = async (rootEl, {
+  title = document.title,
+  timeoutMs = 15000,
+  width = 1024,
+  height = 768
+} = {}) => {
+  if (!rootEl || typeof window === 'undefined') return false;
+
+  const printWindow = window.open('', '_blank', `width=${width},height=${height}`);
+  if (!printWindow) return false;
+
+  const targetDoc = printWindow.document;
+  targetDoc.open();
+  targetDoc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body></body></html>`);
+  targetDoc.close();
+
+  copyStylesToDocument(document, targetDoc);
+
+  const container = targetDoc.createElement('div');
+  container.appendChild(rootEl.cloneNode(true));
+  targetDoc.body.appendChild(container);
+
+  await prepareHtml2PdfElement(container, { timeoutMs, forceReloadCrossOriginImages: false });
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      try {
+        printWindow.close();
+      } catch {
+        void 0;
+      }
+      resolve(true);
+    };
+
+    printWindow.onafterprint = cleanup;
+    printWindow.focus();
+    printWindow.print();
+    setTimeout(cleanup, 1000);
+  });
+};
+
 
 export const formatBytes = (bytes) => {
   const b = Number(bytes) || 0;

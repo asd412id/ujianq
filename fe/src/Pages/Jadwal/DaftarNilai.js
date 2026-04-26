@@ -3,12 +3,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import html2pdf from 'html2pdf.js';
-import printElement from 'print-html-element';
+
 import excel from 'exceljs';
 import { BsFileExcel, BsFilePdf, BsPrinter } from 'react-icons/bs';
 import axios from 'axios';
 import SearchSelect from '../../components/SearchSelect';
-import { prepareHtml2PdfElement } from '../../utils/Helpers';
+import { prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
 
 export default function DaftarNilai({ jadwal, open, onClose }) {
   const [show, setShow] = useState(false);
@@ -143,11 +143,10 @@ export default function DaftarNilai({ jadwal, open, onClose }) {
     });
   }
 
-  const printData = () => {
-    const opts = {
-      pageTitle: (('daftar nilai ' + data?.name + ' (' + ruang + ')').toUpperCase())
-    };
-    printElement.printElement(pdf.current, opts);
+  const printData = async () => {
+    await printElementInNewWindow(pdf.current, {
+      title: (('daftar nilai ' + data?.name + ' (' + ruang + ')').toUpperCase())
+    });
   }
 
   return (

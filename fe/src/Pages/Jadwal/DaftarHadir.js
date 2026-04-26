@@ -3,10 +3,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import html2pdf from 'html2pdf.js';
-import printElement from 'print-html-element';
+
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import SearchSelect from '../../components/SearchSelect';
-import { prepareHtml2PdfElement } from '../../utils/Helpers';
+import { prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
 
 export default function DaftarHadir({ jadwal, open, onClose }) {
   const [show, setShow] = useState(false);
@@ -62,11 +62,10 @@ export default function DaftarHadir({ jadwal, open, onClose }) {
     }
   }
 
-  const printData = () => {
-    const opts = {
-      pageTitle: (('daftar hadir ' + data?.name + ' (' + ruang + ')').toUpperCase())
-    };
-    printElement.printElement(pdf.current, opts);
+  const printData = async () => {
+    await printElementInNewWindow(pdf.current, {
+      title: (('daftar hadir ' + data?.name + ' (' + ruang + ')').toUpperCase())
+    });
   }
 
   return (

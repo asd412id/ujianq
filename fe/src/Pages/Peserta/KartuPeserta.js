@@ -1,14 +1,14 @@
 import { Alert, Button, Modal } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import html2pdf from 'html2pdf.js';
-import printElement from 'print-html-element';
+
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import axios from 'axios';
 import dateFormat from 'dateformat';
 import { i18n } from 'dateformat';
 import SearchSelect from '../../components/SearchSelect';
 import EmptyState from '../../components/EmptyState';
-import { prepareHtml2PdfElement } from '../../utils/Helpers';
+import { prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
 i18n.monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 export default function KartuPeserta({ open, onClose }) {
@@ -76,11 +76,10 @@ export default function KartuPeserta({ open, onClose }) {
     }
   }
 
-  const printData = () => {
-    const opts = {
-      pageTitle: (('Kartu Peserta (' + ruang + ')').toUpperCase())
-    };
-    printElement.printElement(pdf.current, opts);
+  const printData = async () => {
+    await printElementInNewWindow(pdf.current, {
+      title: (('Kartu Peserta (' + ruang + ')').toUpperCase())
+    });
   }
 
   return (

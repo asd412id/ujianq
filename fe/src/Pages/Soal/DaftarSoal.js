@@ -3,13 +3,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import html2pdf from 'html2pdf.js';
-import printElement from 'print-html-element';
+
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import axios from 'axios';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { TbCircleDot } from 'react-icons/tb';
 import Xarrow, { useXarrow, Xwrapper } from 'react-xarrows';
-import { generateColor, prepareHtml2PdfElement } from '../../utils/Helpers';
+import { generateColor, prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
 import md5 from 'md5';
 import { lID, lInterval } from '../../recoil/atom/LineHelper';
 import SafeHtml from '../../components/SafeHtml';
@@ -280,16 +280,17 @@ export default function DaftarSoal({ data, open, onClose }) {
     }
   }
 
-  const printData = () => {
+  const printData = async () => {
     setPrint(true);
-    const opts = {
-      pageTitle: (('soal ' + data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')).toUpperCase())
-    };
-    setTimeout(() => {
+    try {
+      await new Promise((r) => setTimeout(r, 100));
       updateXarrow();
-      printElement.printElement(pdf.current, opts);
+      await printElementInNewWindow(pdf.current, {
+        title: (('soal ' + data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')).toUpperCase())
+      });
+    } finally {
       setPrint(false);
-    }, 100);
+    }
   }
 
   return (
