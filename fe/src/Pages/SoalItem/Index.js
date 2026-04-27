@@ -74,7 +74,15 @@ export default function Index() {
     title: '',
     link: null
   });
-  const uexcel = useRef(null);
+const uexcel = useRef(null);
+
+  const isWhiteFill = (fill) => {
+    if (!fill?.fgColor) return false;
+    const argb = fill.fgColor.argb;
+    if (argb === 'FFFFFFFF') return true; // white in ARGB format
+    const isThemeWhite = fill.fgColor.theme === 1 && fill.fgColor.tint === 0;
+    return isThemeWhite;
+  };
 
   const getSoalItem = useCallback(async (id) => {
     const res = await axios.get(`/soal-items/${soalid}/${id}`);
@@ -342,14 +350,21 @@ export default function Index() {
               answer = val.trim();
             } else if (['pg', 'pgk', 'bs'].includes(type.toLowerCase())) {
               options.push({ key: alphabetRange('A', 'Z')[j], text: val.trim() });
-              corrects[alphabetRange('A', 'Z')[j]] = row.getCell(k)?.style?.fill?.pattern !== 'none';
+              const cellFill = row.getCell(k)?.style?.fill;
+              corrects[alphabetRange('A', 'Z')[j]] = (cellFill?.pattern !== 'none') && !isWhiteFill(cellFill);
             } else {
               if (opsi_count.length !== 2) continue;
               if (j < Number(opsi_count[0])) {
-                color1[j] = md5(String(JSON.stringify(row.getCell(k)?.style?.fill?.fgColor)));
+                const cellFill = row.getCell(k)?.style?.fill;
+                if (!isWhiteFill(cellFill)) {
+                  color1[j] = md5(String(JSON.stringify(cellFill?.fgColor)));
+                }
                 options.push({ key: alphabetRange('A', 'Z')[j], text: val.trim() });
               } else {
-                color2[ij] = md5(String(JSON.stringify(row.getCell(k)?.style?.fill?.fgColor)));
+                const cellFill2 = row.getCell(k)?.style?.fill;
+                if (!isWhiteFill(cellFill2)) {
+                  color2[ij] = md5(String(JSON.stringify(cellFill2?.fgColor)));
+                }
                 relations.push({ key: alphabetRange('A', 'Z')[ij], text: val.trim() });
                 ij++;
               }
