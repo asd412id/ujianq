@@ -479,11 +479,11 @@ const uexcel = useRef(null);
             <input type="file" ref={uexcel} className='hidden' accept='.xls,.xlsx,.ods' onChange={importExcel} />
           </div>
           <div className="w-full lg:w-72 flex gap-2">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
             <Button type='button' size={`sm`} color='purple' onClick={() => {
               setDaftarSoal({ show: true, data: { soalKategoryId: katid, id: soalid, name: title, desc: '', mapel: null } });
             }}>Lihat Soal</Button>
+            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
+            />
           </div>
         </div>
 
