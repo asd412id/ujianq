@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { Button, Dropdown, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FcViewDetails } from 'react-icons/fc';
-import { HiCloudDownload, HiCloudUpload, HiPencil, HiTrash } from 'react-icons/hi';
+import { HiCloudDownload, HiCloudUpload, HiEye, HiPencil, HiTrash } from 'react-icons/hi';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { useParams } from 'react-router-dom';
 import striptags from 'striptags';
@@ -13,6 +13,7 @@ import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
 import View from './View';
+import DaftarSoal from '../Soal/DaftarSoal';
 import { BsFileSpreadsheet } from 'react-icons/bs';
 import { DropdownItem } from 'flowbite-react/lib/esm/components/Dropdown/DropdownItem';
 import { alphabetRange, excelRichTexttoHtml, extractImageFromExcel, handleDownload, sprintf } from '../../utils/Helpers';
@@ -35,6 +36,10 @@ export default function Index() {
     show: false,
     data: {},
     loading: false,
+  })
+  const [daftarSoal, setDaftarSoal] = useState({
+    show: false,
+    data: null
   })
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
@@ -415,6 +420,14 @@ export default function Index() {
         }}
       />
 
+      <DaftarSoal
+        open={daftarSoal.show}
+        data={daftarSoal.data}
+        onClose={() => {
+          setDaftarSoal({ show: false, data: null });
+        }}
+      />
+
       <DeleteModal
         open={destroy.show}
         onClose={() => {
@@ -427,12 +440,18 @@ export default function Index() {
 
       <div className="flex flex-col gap-4">
         <div className="relative z-20 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between overflow-visible">
-          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 items-start sm:items-center">
-            <Button type='button' size={`sm`}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 items-start sm:items-center">
+              <Button type='button' size={`sm`}
               onClick={() => {
                 const nextNum = (datas?.datas.length ?? 0) + 1;
                 setForm({ data: { ...initForm, num: nextNum }, title: 'Data Baru', show: true });
               }} disabled={status.disabled}>Tambah Data</Button>
+            <Button type='button' size={`sm`} color='purple' title='Daftar Soal'
+              onClick={() => {
+                setDaftarSoal({ show: true, data: { soalKategoryId: katid, id: soalid, name: title, desc: '', mapel: null } });
+              }}>
+              <HiEye className='w-4 h-4' />
+            </Button>
             <Dropdown
               size={'sm'}
               color='gray'
