@@ -461,12 +461,6 @@ const uexcel = useRef(null);
                 const nextNum = (datas?.datas.length ?? 0) + 1;
                 setForm({ data: { ...initForm, num: nextNum }, title: 'Data Baru', show: true });
               }} disabled={status.disabled}>Tambah Data</Button>
-            <Button type='button' size={`sm`} color='purple' title='Daftar Soal'
-              onClick={() => {
-                setDaftarSoal({ show: true, data: { soalKategoryId: katid, id: soalid, name: title, desc: '', mapel: null } });
-              }}>
-              <HiEye className='w-4 h-4' />
-            </Button>
             <Dropdown
               size={'sm'}
               color='gray'
@@ -484,9 +478,12 @@ const uexcel = useRef(null);
             </Dropdown>
             <input type="file" ref={uexcel} className='hidden' accept='.xls,.xlsx,.ods' onChange={importExcel} />
           </div>
-          <div className="w-full lg:w-72">
+          <div className="w-full lg:w-72 flex gap-2">
             <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
             />
+            <Button type='button' size={`sm`} color='purple' onClick={() => {
+              setDaftarSoal({ show: true, data: { soalKategoryId: katid, id: soalid, name: title, desc: '', mapel: null } });
+            }}>Lihat Soal</Button>
           </div>
         </div>
 
