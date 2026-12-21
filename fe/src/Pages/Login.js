@@ -33,6 +33,7 @@ export default function Login() {
       .then(async () => {
         try {
           const res = await axios.get('/check');
+          window.history.replaceState({}, '', '/');
           setUserData(res.data);
           setLoading(false);
         } catch (err) {

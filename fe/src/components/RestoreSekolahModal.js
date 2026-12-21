@@ -26,6 +26,7 @@ export default function RestoreSekolahModal({
   sekolahName,
   restoreUrl,
   defaultInclude,
+  canOverrideSchool = false,
   onSuccess,
   onError
 }) {
@@ -118,7 +119,7 @@ export default function RestoreSekolahModal({
       const formData = new FormData();
       formData.append('mode', mode);
       formData.append('include', inc);
-      if (allowDifferentSchoolId) {
+      if (allowDifferentSchoolId && canOverrideSchool) {
         formData.append('allowDifferentSchoolId', '1');
       }
       formData.append('backup', file);
@@ -364,13 +365,19 @@ export default function RestoreSekolahModal({
                 <div><span className='font-semibold'>Asal sekolahId:</span> {String(mismatchInfo.fromSekolahId ?? '')}</div>
                 <div><span className='font-semibold'>Tujuan sekolahId:</span> {String(mismatchInfo.toSekolahId ?? '')}</div>
               </div>
-              <div className='mt-2 text-xs text-slate-500'>Lanjutkan hanya jika kamu yakin ingin import data ke sekolah tujuan.</div>
+              <div className='mt-2 text-xs text-slate-500'>
+                {canOverrideSchool
+                  ? 'Lanjutkan hanya jika kamu yakin ingin import data ke sekolah tujuan.'
+                  : 'Restore lintas sekolah hanya dapat dilakukan oleh Superadmin. Pilih file backup dari sekolah ini.'}
+              </div>
             </div>
             <div className='flex justify-end gap-2'>
-              <Button color='gray' disabled={loading} onClick={() => setMismatchModal(false)}>Batal</Button>
-              <Button color='failure' disabled={loading} onClick={() => doRestore(true)}>
-                {loading ? 'MEMPROSES ...' : 'LANJUTKAN'}
-              </Button>
+              <Button color='gray' disabled={loading} onClick={() => setMismatchModal(false)}>Tutup</Button>
+              {canOverrideSchool && (
+                <Button color='failure' disabled={loading} onClick={() => doRestore(true)}>
+                  {loading ? 'MEMPROSES ...' : 'LANJUTKAN'}
+                </Button>
+              )}
             </div>
           </div>
         </Modal.Body>

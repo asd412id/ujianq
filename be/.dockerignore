@@ -1,13 +1,13 @@
-node_modules
-npm-debug.log*
+.git
+.gitignore
 .env
 .env.*
 !.env.example
-.git
-.gitignore
 *.test.js
 __tests__
 coverage
 .dockerignore
 Dockerfile
 README.md
+node_modules
+npm-debug.log*

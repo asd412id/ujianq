@@ -1,18 +1,21 @@
-FROM node:22-slim AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm install --omit=dev
-
-FROM node:22-slim
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends tini gosu \
-  && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+RUN apk add --no-cache ca-certificates
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-RUN chown -R node:node /app \
-  && chmod +x /app/docker-entrypoint.sh
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server \
+  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
+
+FROM alpine:3.22
+RUN apk add --no-cache tini gosu ca-certificates tzdata \
+  && adduser -D -H -u 1000 node
+WORKDIR /app
+COPY --from=build /out/server /app/server
+COPY --from=build /out/worker /app/worker
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
 USER node
 EXPOSE 8000
 ENTRYPOINT ["tini", "--", "/app/docker-entrypoint.sh"]
-CMD ["node", "app.js"]
+CMD ["/app/server"]

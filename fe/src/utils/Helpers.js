@@ -306,3 +306,28 @@ export const splitBytes = (value) => {
   const parts = raw.split(' ').filter(Boolean);
   return { num: parts[0] ?? raw, unit: parts[1] ?? '' };
 };
+
+export const getBackendOrigin = () => {
+  if (typeof window === 'undefined') return '';
+  const backendBase = String(process.env.REACT_APP_BACKEND_URL || '');
+  try {
+    return new URL(backendBase, window.location.origin).origin;
+  } catch {
+    return window.location.origin;
+  }
+};
+
+export const resolveAssetUrls = (html = '') => {
+  const value = String(html ?? '');
+  const origin = getBackendOrigin();
+  if (!origin) return value;
+  return value.replace(/(<img\b[^>]*\bsrc\s*=\s*['"])(\/assets\/[^'"]+)(['"])/gi, `$1${origin}$2$3`);
+};
+
+export const relativizeAssetUrls = (html = '') => {
+  const value = String(html ?? '');
+  const origin = getBackendOrigin();
+  if (!origin) return value;
+  const escapedOrigin = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return value.replace(new RegExp(`(<img\\b[^>]*\\bsrc\\s*=\\s*['"])${escapedOrigin}(\\/assets\\/[^'"]+)(['"])`, 'gi'), '$1$2$3');
+};

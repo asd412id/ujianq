@@ -353,7 +353,7 @@ export default function DaftarSoal({ data, open, onClose }) {
                       <tr>
                         <td>SOAL</td>
                         <td className='pl-2'>:</td>
-                        <td>{(data?.name + (data?.desc !== '' ? ' (' + data?.desc + ')' : ''))?.toUpperCase()}</td>
+                        <td>{(data?.name + (data?.desc ? ' (' + data?.desc + ')' : ''))?.toUpperCase()}</td>
                       </tr>
                       <tr>
                         <td>MATA PELAJARAN</td>

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { Button, Dropdown, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FcViewDetails } from 'react-icons/fc';
-import { HiCloudDownload, HiCloudUpload, HiEye, HiPencil, HiTrash } from 'react-icons/hi';
+import { HiCloudDownload, HiCloudUpload, HiPencil, HiTrash } from 'react-icons/hi';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { useParams } from 'react-router-dom';
 import striptags from 'striptags';
@@ -14,7 +14,7 @@ import Auth from '../../layouts/Auth';
 import Form from './Form';
 import View from './View';
 import DaftarSoal from '../Soal/DaftarSoal';
-import { BsFileSpreadsheet } from 'react-icons/bs';
+import { BsFileSpreadsheet, BsFileWord } from 'react-icons/bs';
 import { DropdownItem } from 'flowbite-react/lib/esm/components/Dropdown/DropdownItem';
 import { alphabetRange, excelRichTexttoHtml, extractImageFromExcel, handleDownload, sprintf } from '../../utils/Helpers';
 import md5 from 'md5';
@@ -75,6 +75,7 @@ export default function Index() {
     link: null
   });
 const uexcel = useRef(null);
+  const udoc = useRef(null);
 
   const isWhiteFill = (fill) => {
     if (!fill?.fgColor) return false;
@@ -108,7 +109,7 @@ const uexcel = useRef(null);
   const loadSoal = useCallback(async () => {
     try {
       const res = await axios.get(`/soals/${katid}/${soalid}`);
-      setTitle(`${res.data.name}${res.data.desc && ' (' + res.data.desc + ')'}`);
+      setTitle(`${res.data.name}${res.data.desc ? ' (' + res.data.desc + ')' : ''}`);
     } catch (error) {
       errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
     }
@@ -382,10 +383,10 @@ const uexcel = useRef(null);
           }
 
           soals.push({
-            num,
+            num: Number(num),
             type,
             text: soal,
-            bobot,
+            bobot: parseFloat(bobot),
             options,
             corrects,
             relations,
@@ -409,6 +410,94 @@ const uexcel = useRef(null);
     };
   }
 
+
+  const importWord = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStatus((s) => ({ ...s, disabled: true, error: null }));
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await axios.post(`/soal-items/${soalid}/import-word`, fd, { timeout: 120000 });
+      successResponse(res);
+    } catch (error) {
+      setStatus((s) => ({ ...s, disabled: false }));
+      errorResponse(error?.response?.data?.message || error.message || 'Gagal mengimpor dokumen Word');
+    } finally {
+      if (udoc.current) {
+        udoc.current.value = '';
+      }
+    }
+  };
+
+  const downloadWord = async (template) => {
+    setStatus((s) => ({ ...s, disabled: true, error: null }));
+    try {
+      const res = await axios.get(`/soal-items/${soalid}/export-word${template ? '?template=1' : ''}`, {
+        responseType: 'blob',
+        timeout: 120000,
+      });
+      const slug = String(template ? 'template-soal' : (title || 'soal'))
+        .replace(/[^a-z0-9-_ ]/gi, '')
+        .trim()
+        .replace(/\s+/g, '-')
+        .toLowerCase() || 'soal';
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${slug}.docx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      setStatus((s) => ({ ...s, disabled: false }));
+    } catch (error) {
+      setStatus((s) => ({ ...s, disabled: false }));
+      let message = error?.message || 'Gagal mengunduh dokumen Word';
+      if (error?.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await error.response.data.text());
+          message = parsed?.message || message;
+        } catch (_) { /* abaikan */ }
+      }
+      errorResponse({ response: { data: { message } } });
+    }
+  };
+
+  const downloadExcel = async () => {
+    setStatus((s) => ({ ...s, disabled: true, error: null }));
+    try {
+      const res = await axios.get(`/soal-items/${soalid}/export-excel`, {
+        responseType: 'blob',
+        timeout: 120000,
+      });
+      const slug = String(title || 'soal')
+        .replace(/[^a-z0-9-_ ]/gi, '')
+        .trim()
+        .replace(/\s+/g, '-')
+        .toLowerCase() || 'soal';
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${slug}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoke ditunda agar unduhan blob tidak terputus sebelum selesai ditulis browser.
+      setTimeout(() => window.URL.revokeObjectURL(url), 4000);
+      setStatus((s) => ({ ...s, disabled: false }));
+    } catch (error) {
+      setStatus((s) => ({ ...s, disabled: false }));
+      let message = error?.message || 'Gagal mengunduh dokumen Excel';
+      if (error?.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await error.response.data.text());
+          message = parsed?.message || message;
+        } catch (_) { /* abaikan */ }
+      }
+      errorResponse({ response: { data: { message } } });
+    }
+  };
 
   return (
     <Auth title={`Soal ${title}`} success={status.success} error={status.error}
@@ -469,6 +558,9 @@ const uexcel = useRef(null);
               <DropdownItem icon={HiCloudDownload} onClick={e => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
                 Download Template Excel
               </DropdownItem>
+              <DropdownItem icon={HiCloudDownload} onClick={() => downloadExcel()} disabled={status.disabled}>
+                Ekspor Excel (.xlsx)
+              </DropdownItem>
               <DropdownItem icon={HiCloudUpload}
                 onClick={() => {
                   uexcel.current.click();
@@ -476,7 +568,26 @@ const uexcel = useRef(null);
                 Impor Excel
               </DropdownItem>
             </Dropdown>
+            <Dropdown
+              size={'sm'}
+              color='gray'
+              label={<div className='flex items-center text-blue-600'><BsFileWord className='w-4 h-4 mr-1' /> Word</div>}
+            >
+              <DropdownItem icon={HiCloudDownload} onClick={() => downloadWord(true)}>
+                Download Template Word
+              </DropdownItem>
+              <DropdownItem icon={HiCloudDownload} onClick={() => downloadWord(false)} disabled={status.disabled}>
+                Ekspor Word (.docx)
+              </DropdownItem>
+              <DropdownItem icon={HiCloudUpload}
+                onClick={() => {
+                  udoc.current.click();
+                }} disabled={status.disabled}>
+                Impor Word (.docx, .doc, .odt)
+              </DropdownItem>
+            </Dropdown>
             <input type="file" ref={uexcel} className='hidden' accept='.xls,.xlsx,.ods' onChange={importExcel} />
+            <input type="file" ref={udoc} className='hidden' accept='.doc,.docx,.odt' onChange={importWord} />
           </div>
           <div className="w-full lg:w-72 flex gap-2">
             <Button type='button' size={`sm`} color='purple' onClick={() => {

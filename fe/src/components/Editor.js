@@ -1,12 +1,13 @@
 import { Component } from 'react';
 import { CKEditor } from '@ckeditor/ckeditor5-react';
 import CustomEditor from 'ckeditor5-custom-build';
+import { relativizeAssetUrls, resolveAssetUrls } from '../utils/Helpers';
 
 class Editor extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      editorHtml: props.value ?? '',
+      editorHtml: resolveAssetUrls(props.value),
       disabled: props.disabled ?? false,
     };
     this.handleChange = this.handleChange.bind(this);
@@ -14,7 +15,7 @@ class Editor extends Component {
 
   componentDidUpdate(prevProps) {
     if (prevProps.value !== this.props.value) {
-      this.setState({ editorHtml: this.props.value ?? '' });
+      this.setState({ editorHtml: resolveAssetUrls(this.props.value) });
     }
     if (prevProps.disabled !== this.props.disabled) {
       this.setState({ disabled: this.props.disabled ?? false });
@@ -24,7 +25,7 @@ class Editor extends Component {
   handleChange(event, editor) {
     const data = editor.getData();
     this.setState({ editorHtml: data });
-    this.props.onChange?.(data);
+    this.props.onChange?.(relativizeAssetUrls(data));
   }
 
   render() {

@@ -201,8 +201,8 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                             : v.type === 'PG' ?
                               <div className="flex flex-col gap-1">
                                 {
-                                  v.soal_item.options?.map(e => {
-                                    return <div key={e.key} className={`flex gap-2 ${v.soal_item.corrects[e.key] && 'font-bold'}`}>
+                                  v.soalItem.options?.map(e => {
+                                    return <div key={e.key} className={`flex gap-2 ${v.soalItem.corrects[e.key] && 'font-bold'}`}>
                                       <span>{e.key}.</span>
                                       <SafeHtml html={e.text} />
                                     </div>
@@ -212,9 +212,9 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                               : v.type === 'PGK' ?
                                 <div className="flex flex-col gap-1">
                                   {
-                                    v.soal_item.options?.map(e => {
-                                      return <div key={e.key} className={`flex gap-2 ${v.soal_item.corrects[e.key] ? 'text-green-600' : 'text-red-600'}`}>
-                                        <span className={'pt-1'}>{v.soal_item.corrects[e.key] ? <FaCheck className='w-4 h-4' /> : <FaTimes className='w-4 h-4' />}</span>
+                                    v.soalItem.options?.map(e => {
+                                      return <div key={e.key} className={`flex gap-2 ${v.soalItem.corrects[e.key] ? 'text-green-600' : 'text-red-600'}`}>
+                                        <span className={'pt-1'}>{v.soalItem.corrects[e.key] ? <FaCheck className='w-4 h-4' /> : <FaTimes className='w-4 h-4' />}</span>
                                         <SafeHtml html={e.text} />
                                       </div>
                                     })
@@ -225,13 +225,13 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                     <table className="w-full border-collapse text-sm">
                                       <thead className="bg-slate-50">
                                         <tr>
-                                          <th className="p-2 text-left font-semibold text-slate-700">{v.soal_item.labels?.[0] ?? 'Pernyataan'}</th>
-                                          <th className="w-28 p-2 text-center font-semibold text-slate-700">{v.soal_item.labels?.[1] ?? 'Benar/Salah'}</th>
+                                          <th className="p-2 text-left font-semibold text-slate-700">{v.soalItem.labels?.[0] ?? 'Pernyataan'}</th>
+                                          <th className="w-28 p-2 text-center font-semibold text-slate-700">{v.soalItem.labels?.[1] ?? 'Benar/Salah'}</th>
                                         </tr>
                                       </thead>
                                       <tbody>
-                                        {(v.soal_item.options || []).map((e) => {
-                                          const isCorrect = Boolean(v.soal_item.corrects?.[e.key]);
+                                        {(v.soalItem.options || []).map((e) => {
+                                          const isCorrect = Boolean(v.soalItem.corrects?.[e.key]);
                                           return (
                                             <tr key={e.key} className="border-t border-slate-200">
                                               <td className="p-2 align-top text-slate-600">
@@ -254,14 +254,14 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                     <>
                                       <Table className='w-full'>
                                         <Table.Head>
-                                          <Table.HeadCell className='text-center'>{v.soal_item.labels[0]}</Table.HeadCell>
-                                          <Table.HeadCell className='text-center'>{v.soal_item.labels[1]}</Table.HeadCell>
+                                          <Table.HeadCell className='text-center'>{v.soalItem.labels[0]}</Table.HeadCell>
+                                          <Table.HeadCell className='text-center'>{v.soalItem.labels[1]}</Table.HeadCell>
                                         </Table.Head>
                                         <Table.Body>
                                           <Table.Row>
                                             <Table.Cell className='align-top w-6/12'>
                                               <div className='flex flex-col gap-5'>
-                                                {v.soal_item.options.map(e => {
+                                                {v.soalItem.options.map(e => {
                                                   return <div key={e.key} className="flex justify-center gap-2 items-center">
                                                     <SafeHtml className="bg-blue-50 p-2 rounded shadow" html={e.text} />
                                                     <span id={`jopt-${v.id}-${e.key}`}>
@@ -273,7 +273,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                             </Table.Cell>
                                             <Table.Cell className='align-top w-6/12'>
                                               <div className='flex flex-col gap-5'>
-                                                {v.soal_item.relations.map(e => {
+                                                {v.soalItem.relations.map(e => {
                                                   return <div key={e.key} className="flex justify-center gap-2 items-center">
                                                     <span id={`jrel-${v.id}-${e.key}`}>
                                                       <TbCircleDot className='w-7 h-7 text-red-700' />
@@ -287,8 +287,8 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                         </Table.Body>
                                       </Table>
                                       <Xwrapper>
-                                        {v.soal_item?.corrects !== null && Object.keys(v.soal_item.corrects).map(k => {
-                                          return v.soal_item.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`jopt-${v.id}-${k}`} end={`jrel-${v.id}-${v.soal_item.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
+                                        {v.soalItem?.corrects !== null && Object.keys(v.soalItem.corrects).map(k => {
+                                          return v.soalItem.corrects[k] !== null && <Xarrow key={k + lineId} startAnchor='right' endAnchor='left' start={`jopt-${v.id}-${k}`} end={`jrel-${v.id}-${v.soalItem.corrects[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />
                                         })}
                                       </Xwrapper>
                                     </>
@@ -307,7 +307,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                               v.jawaban !== null ?
                                 <div className="flex flex-col gap-1">
                                   {
-                                    v.soal_item.options?.map(e => {
+                                    v.soalItem.options?.map(e => {
                                       return <div key={e.key} className={`flex gap-2 ${v.jawaban?.corrects[e.key] && 'font-bold'}`}>
                                         <span>{e.key}.</span>
                                         <SafeHtml html={e.text} />
@@ -320,7 +320,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                 v.jawaban !== null ?
                                   <div className="flex flex-col gap-1">
                                     {
-                                      v.soal_item.options?.map(e => {
+                                      v.soalItem.options?.map(e => {
                                         return <div key={e.key} className={`flex gap-2 ${v.jawaban?.corrects[e.key] ? 'text-green-600' : 'text-red-600'}`}>
                                           <span className={'pt-1'}>{v.jawaban?.corrects[e.key] ? <FaCheck className='w-4 h-4' /> : <FaTimes className='w-4 h-4' />}</span>
                                           <SafeHtml html={e.text} />
@@ -335,12 +335,12 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                       <table className="w-full border-collapse text-sm">
                                         <thead className="bg-slate-50">
                                           <tr>
-                                            <th className="p-2 text-left font-semibold text-slate-700">{v.soal_item.labels?.[0] ?? 'Pernyataan'}</th>
-                                            <th className="w-28 p-2 text-center font-semibold text-slate-700">{v.soal_item.labels?.[1] ?? 'Benar/Salah'}</th>
+                                            <th className="p-2 text-left font-semibold text-slate-700">{v.soalItem.labels?.[0] ?? 'Pernyataan'}</th>
+                                            <th className="w-28 p-2 text-center font-semibold text-slate-700">{v.soalItem.labels?.[1] ?? 'Benar/Salah'}</th>
                                           </tr>
                                         </thead>
                                         <tbody>
-                                          {(v.soal_item.options || []).map((e) => {
+                                          {(v.soalItem.options || []).map((e) => {
                                             const isCorrect = Boolean(v.jawaban?.corrects?.[e.key]);
                                             return (
                                               <tr key={e.key} className="border-t border-slate-200">
@@ -366,14 +366,14 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                       <>
                                         <Table className='w-full'>
                                           <Table.Head>
-                                            <Table.HeadCell className='text-center'>{v.soal_item.labels[0]}</Table.HeadCell>
-                                            <Table.HeadCell className='text-center'>{v.soal_item.labels[1]}</Table.HeadCell>
+                                            <Table.HeadCell className='text-center'>{v.soalItem.labels[0]}</Table.HeadCell>
+                                            <Table.HeadCell className='text-center'>{v.soalItem.labels[1]}</Table.HeadCell>
                                           </Table.Head>
                                           <Table.Body>
                                             <Table.Row>
                                               <Table.Cell className='align-top w-6/12'>
                                                 <div className='flex flex-col gap-5'>
-                                                  {v.soal_item.options.map(e => {
+                                                  {v.soalItem.options.map(e => {
                                                     return <div key={e.key} className="flex justify-center gap-2 items-center">
                                                       <SafeHtml className="bg-blue-50 p-2 rounded shadow" html={e.text} />
                                                       <span id={`popt-${v.id}-${e.key}`}>
@@ -385,7 +385,7 @@ export default function InputNilai({ open, id, onSubmit, onClose }) {
                                               </Table.Cell>
                                               <Table.Cell className='align-top w-6/12'>
                                                 <div className='flex flex-col gap-5'>
-                                                  {v.soal_item.relations.map(e => {
+                                                  {v.soalItem.relations.map(e => {
                                                     return <div key={e.key} className="flex justify-center gap-2 items-center">
                                                       <span id={`prel-${v.id}-${e.key}`}>
                                                         <TbCircleDot className='w-7 h-7 text-red-700' />

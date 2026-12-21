@@ -270,7 +270,7 @@ export default function Index() {
                         </Link>
                         <Button className='py-1 px-0' pill={true} size={`xs`} color='purple' title='Detail Soal'
                           onClick={() => {
-                            setDaftarSoal({ show: true, data: v });
+                            setDaftarSoal({ show: true, data: { ...v, soalKategoryId: katid } });
                           }}><HiEye className='w-3 h-3' /></Button>
                         {operatorLike &&
                           <>

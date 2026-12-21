@@ -196,6 +196,7 @@ export default function Index() {
         sekolahName={restoreSekolah?.name}
         restoreUrl={restoreSekolah?.id ? `/superadmin/sekolahs/${restoreSekolah.id}/restore` : null}
         defaultInclude={initInclude}
+        canOverrideSchool={true}
         onSuccess={(msg) => {
           successResponse({ data: { message: msg } });
         }}
