@@ -48,11 +48,21 @@ func (a *App) ujianCloseAbandoned(ctx context.Context) {
 		return
 	}
 	if a.isRedisReady() {
+		limit := a.Cfg.ExamFlushConcurrency
+		if limit <= 0 {
+			limit = 5
+		}
+		if limit > len(ids) {
+			limit = len(ids)
+		}
+		sem := make(chan struct{}, limit)
 		var wg sync.WaitGroup
 		for _, id := range ids {
 			wg.Add(1)
 			go func(loginID string) {
 				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
 				if err := a.ujianFlushExam(ctx, loginID); err != nil {
 					log.Printf("[ExamScheduler] flush failed for login %s: %v", loginID, err)
 				}

@@ -3,7 +3,6 @@ package app
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"regexp"
 	"strings"
@@ -94,19 +93,13 @@ func authLoginHandler(a *App) http.HandlerFunc {
 			maxAttempts = 5
 		}
 		key := "login:rate:" + strings.ToLower(strings.TrimSpace(in.Username))
-		attempts := 0
-		if raw, ok := a.cacheGet(r.Context(), key); ok {
-			_ = json.Unmarshal(raw, &attempts)
-		}
-		if attempts >= maxAttempts {
+		if !a.loginRateAllow(r.Context(), key, maxAttempts, int(window/time.Second)) {
 			writeError(w, 429, "Terlalu banyak percobaan login")
 			return
 		}
 
 		u, typ, err := authPublicLoginUser(a, r, in.Username, in.Password)
 		if err != nil {
-			attempts++
-			a.cacheSet(r.Context(), key, attempts, int(window/time.Second))
 			writeErr(w, err)
 			return
 		}

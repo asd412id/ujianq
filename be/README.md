@@ -38,9 +38,22 @@ go build ./...
 go vet ./...
 ```
 
+## Migrasi data MariaDB lama
+
+Production lama masih Node + MariaDB. Data dipindahkan ke PostgreSQL memakai
+`cmd/etl` (satu transaksi, TRUNCATE + batch COPY, verifikasi jumlah baris dan
+checksum per tabel, `setval` sequence). Prosedur cutover/rollback lengkap ada di
+[`docs/etl-mariadb-postgresql.md`](docs/etl-mariadb-postgresql.md).
+
+`github.com/go-sql-driver/mysql` hanya diimpor oleh `cmd/etl` untuk membaca
+sumber lama; binary `server` dan `worker` murni PostgreSQL.
+
 ## Struktur
 
 - `cmd/server` — entrypoint HTTP API
 - `cmd/worker` — entrypoint worker latar belakang
+- `cmd/etl` — ETL sekali pakai MariaDB → PostgreSQL (tidak dijalankan saat runtime)
 - `internal/app` — seluruh domain (auth, sekolah, mapel, penilai, peserta, soal, jadwal, nilai, search, ujian, backup)
+- `internal/etl` — logika ETL (validasi nilai, checksum, transaksi target)
 - `migrations` — skema PostgreSQL (embed)
+- `docs/etl-mariadb-postgresql.md` — runbook migrasi/cutover/rollback

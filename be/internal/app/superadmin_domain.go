@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -61,13 +62,20 @@ func superadminSchoolsListHandler(a *App) http.HandlerFunc {
 			page = 0
 		}
 		limit, offset := superadminPagination(r)
-		search := r.URL.Query().Get("search")
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
+		where := ""
+		args := []any{}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			where = fmt.Sprintf(`WHERE s.name ILIKE $%d`, len(args))
+		}
 		var total int64
-		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM sekolahs WHERE name ILIKE '%'||$1||'%'`, search).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM sekolahs s `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		rows, err := a.DB.Query(r.Context(), `SELECT s.id::text,s.name,s."maxStorageBytes",s."storageUsedBytes",(SELECT count(*) FROM users u WHERE u."sekolahId"=s.id AND u.role='OPERATOR'),(SELECT count(*) FROM users u WHERE u."sekolahId"=s.id AND u.role='PENILAI') FROM sekolahs s WHERE s.name ILIKE '%'||$1||'%' ORDER BY s.name ASC LIMIT $2 OFFSET $3`, search, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT s.id::text,s.name,s."maxStorageBytes",s."storageUsedBytes",(SELECT count(*) FROM users u WHERE u."sekolahId"=s.id AND u.role='OPERATOR'),(SELECT count(*) FROM users u WHERE u."sekolahId"=s.id AND u.role='PENILAI') FROM sekolahs s `+where+` ORDER BY s.name ASC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
@@ -93,8 +101,15 @@ func superadminSchoolsSelectHandler(a *App) http.HandlerFunc {
 		if limit > 50 {
 			limit = 50
 		}
-		search := r.URL.Query().Get("search")
-		rows, err := a.DB.Query(r.Context(), `SELECT id::text,name FROM sekolahs WHERE name ILIKE '%'||$1||'%' ORDER BY name ASC LIMIT $2`, search, limit)
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
+		where := ""
+		args := []any{}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			where = fmt.Sprintf(`WHERE name ILIKE $%d`, len(args))
+		}
+		qargs := append(append([]any{}, args...), limit)
+		rows, err := a.DB.Query(r.Context(), `SELECT id::text,name FROM sekolahs `+where+` ORDER BY name ASC LIMIT $`+strconv.Itoa(len(args)+1), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
@@ -258,10 +273,18 @@ func superadminUsersListHandler(a *App) http.HandlerFunc {
 			page = 0
 		}
 		limit, offset := superadminPagination(r)
-		search := r.URL.Query().Get("search")
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
+		where := `WHERE u.role<>$1`
+		args := []any{"SUPERADMIN"}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (u.name ILIKE $%d OR u.email ILIKE $%d OR s.name ILIKE $%d OR u.role ILIKE $%d)`, p, p, p, p)
+		}
 		var total int64
-		_ = a.DB.QueryRow(r.Context(), `SELECT count(*) FROM users u LEFT JOIN sekolahs s ON s.id=u."sekolahId" WHERE u.role<>$1 AND (u.name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR u.role ILIKE '%'||$2||'%')`, "SUPERADMIN", search).Scan(&total)
-		rows, err := a.DB.Query(r.Context(), `SELECT u.id::text,u.name,u.email,u.role,COALESCE(u."sekolahId"::text,''),COALESCE(s.id::text,''),COALESCE(s.name,'') FROM users u LEFT JOIN sekolahs s ON s.id=u."sekolahId" WHERE u.role<>$1 AND (u.name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR u.role ILIKE '%'||$2||'%') ORDER BY u.name ASC LIMIT $3 OFFSET $4`, "SUPERADMIN", search, limit, offset)
+		_ = a.DB.QueryRow(r.Context(), `SELECT count(*) FROM users u LEFT JOIN sekolahs s ON s.id=u."sekolahId" `+where, args...).Scan(&total)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT u.id::text,u.name,u.email,u.role,COALESCE(u."sekolahId"::text,''),COALESCE(s.id::text,''),COALESCE(s.name,'') FROM users u LEFT JOIN sekolahs s ON s.id=u."sekolahId" `+where+` ORDER BY u.name ASC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return

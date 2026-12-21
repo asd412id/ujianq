@@ -33,6 +33,24 @@ func examDirtyKey(loginID string) string           { return "exam:login:" + logi
 func examActiveKey(pesertaID string) string        { return "exam:active:" + pesertaID }
 func examMonitorKey(jadwalID, ruang string) string { return "exam:monitor:" + jadwalID + ":" + ruang }
 
+const examDirtyLoginsKey = "exam:dirty:logins"
+
+var examCompareAndClearDirtyScript = redis.NewScript(`
+local removed = 0
+local pairsCount = #ARGV - 1
+for i = 1, pairsCount, 2 do
+  local id = ARGV[i]
+  local expected = ARGV[i + 1]
+  if redis.call("HGET", KEYS[1], id) == expected then
+    removed = removed + redis.call("SREM", KEYS[2], id)
+  end
+end
+if redis.call("SCARD", KEYS[2]) == 0 then
+  redis.call("SREM", KEYS[3], ARGV[#ARGV])
+end
+return removed
+`)
+
 func examJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
@@ -219,15 +237,48 @@ func (a *App) examGetTests(ctx context.Context, loginID string) map[string]map[s
 	return out
 }
 
-func (a *App) examSaveAnswer(ctx context.Context, loginID, testID string, data map[string]any) bool {
-	if !a.isRedisReady() {
+func (a *App) examSaveAnswers(ctx context.Context, loginID string, updates map[string]map[string]any) bool {
+	if !a.isRedisReady() || len(updates) == 0 {
 		return false
 	}
 	pipe := a.Redis.TxPipeline()
-	pipe.HSet(ctx, examTestsKey(loginID), testID, examJSON(data))
-	pipe.SAdd(ctx, examDirtyKey(loginID), testID)
+	ids := make([]any, 0, len(updates))
+	for testID, data := range updates {
+		pipe.HSet(ctx, examTestsKey(loginID), testID, examJSON(data))
+		ids = append(ids, testID)
+	}
+	pipe.SAdd(ctx, examDirtyKey(loginID), ids...)
+	pipe.SAdd(ctx, examDirtyLoginsKey, loginID)
 	_, err := pipe.Exec(ctx)
 	return err == nil
+}
+
+func (a *App) examGetTestsRawByIDs(ctx context.Context, loginID string, ids []string) (map[string]string, error) {
+	if !a.isRedisReady() || len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	vals, err := a.Redis.HMGet(ctx, examTestsKey(loginID), ids...).Result()
+	if err != nil {
+		return nil, err
+	}
+	raw := make(map[string]string, len(ids))
+	for i, v := range vals {
+		if s, ok := v.(string); ok && s != "" {
+			raw[ids[i]] = s
+		}
+	}
+	return raw, nil
+}
+
+func examDecodeRawTests(raw map[string]string) map[string]map[string]any {
+	out := make(map[string]map[string]any, len(raw))
+	for id, payload := range raw {
+		var test map[string]any
+		if json.Unmarshal([]byte(payload), &test) == nil {
+			out[id] = test
+		}
+	}
+	return out
 }
 
 func (a *App) examUpdateCurrentNumber(ctx context.Context, loginID string, num int) {
@@ -274,15 +325,26 @@ func (a *App) examGetDirtyTestIDs(ctx context.Context, loginID string) []string 
 	}
 	return out
 }
-func (a *App) examClearDirtyTestIDs(ctx context.Context, loginID string, ids []string) {
-	if !a.isRedisReady() || len(ids) == 0 {
-		return
+
+// examClearDirtyTestIDsIfUnchanged removes a dirty ID only when Redis still holds
+// the exact payload that was flushed. A concurrent autosave therefore keeps its
+// dirty marker and is picked up by the next flush.
+func (a *App) examClearDirtyTestIDsIfUnchanged(ctx context.Context, loginID string, flushed map[string]string) error {
+	if !a.isRedisReady() || len(flushed) == 0 {
+		return nil
 	}
-	vals := make([]any, len(ids))
-	for i, id := range ids {
-		vals[i] = id
+	args := make([]any, 0, len(flushed)*2+1)
+	for id, payload := range flushed {
+		args = append(args, id, payload)
 	}
-	_ = a.Redis.SRem(ctx, examDirtyKey(loginID), vals...).Err()
+	args = append(args, loginID)
+	return examCompareAndClearDirtyScript.Run(ctx, a.Redis, []string{examTestsKey(loginID), examDirtyKey(loginID), examDirtyLoginsKey}, args...).Err()
+}
+
+func (a *App) examRemoveDirtyLogin(ctx context.Context, loginID string) {
+	if a.isRedisReady() {
+		_ = a.Redis.SRem(ctx, examDirtyLoginsKey, loginID).Err()
+	}
 }
 
 func (a *App) examMarkEnded(ctx context.Context, loginID, pesertaID, jadwalID, ruang string) {
@@ -311,38 +373,16 @@ func (a *App) examCleanup(ctx context.Context, loginID, pesertaID string) {
 		return
 	}
 	_ = a.Redis.Del(ctx, examLoginKey(loginID), examTestsKey(loginID), examDirtyKey(loginID), examActiveKey(pesertaID)).Err()
+	_ = a.Redis.SRem(ctx, examDirtyLoginsKey, loginID).Err()
 }
 
 func (a *App) examGetAllDirtyLoginIDs(ctx context.Context) []string {
 	if !a.isRedisReady() {
 		return nil
 	}
-	var cursor uint64
-	ids := []string{}
-	seen := map[string]bool{}
-	for {
-		keys, next, err := a.Redis.Scan(ctx, cursor, "exam:login:*:dirty", 100).Result()
-		if err != nil {
-			return nil
-		}
-		for _, key := range keys {
-			members, err := a.Redis.SMembers(ctx, key).Result()
-			if err != nil || len(members) == 0 {
-				continue
-			}
-			const prefix, suffix = "exam:login:", ":dirty"
-			if strings.HasPrefix(key, prefix) && strings.HasSuffix(key, suffix) {
-				id := strings.TrimSuffix(strings.TrimPrefix(key, prefix), suffix)
-				if id != "" && !seen[id] {
-					seen[id] = true
-					ids = append(ids, id)
-				}
-			}
-		}
-		cursor = next
-		if cursor == 0 {
-			break
-		}
+	ids, err := a.Redis.SMembers(ctx, examDirtyLoginsKey).Result()
+	if err != nil {
+		return nil
 	}
 	return ids
 }

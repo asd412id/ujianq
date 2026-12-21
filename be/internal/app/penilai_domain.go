@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -23,13 +25,20 @@ func penilaiListHandler(a *App) http.HandlerFunc {
 		limit, offset := getPagination(page, size)
 		search := strings.TrimSpace(r.URL.Query().Get("search"))
 		sid := currentSekolahID(r)
+		where := `WHERE u.role='PENILAI' AND u."sekolahId"=$1`
+		args := []any{sid}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (u.name ILIKE $%d OR u.email ILIKE $%d)`, p, p)
+		}
 		var total int64
-		pat := "%" + search + "%"
-		if err := a.DB.QueryRow(r.Context(), `SELECT count(DISTINCT u.id) FROM users u WHERE u.role='PENILAI' AND u."sekolahId"=$1 AND (u.name ILIKE $2 OR u.email ILIKE $2)`, sid, pat).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(DISTINCT u.id) FROM users u `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		rows, err := a.DB.Query(r.Context(), `SELECT u.id::text,u.name,u.email FROM users u WHERE u.role='PENILAI' AND u."sekolahId"=$1 AND (u.name ILIKE $2 OR u.email ILIKE $2) ORDER BY u.name ASC LIMIT $3 OFFSET $4`, sid, pat, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT u.id::text,u.name,u.email FROM users u `+where+` ORDER BY u.name ASC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return

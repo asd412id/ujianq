@@ -554,78 +554,68 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 		return nil, &HTTPError{Status: 406, Message: "Anda telah mengikuti ujian ini!"}
 	}
 
-	redisTests := make([]examRedisTest, 0)
-	pesertaTests := make([]map[string]any, 0)
+	type createdTest struct {
+		id                           int
+		num                          int
+		testType, text               string
+		options, corrects, relations string
+		labels, answer               string
+		bobot                        float64
+	}
+	created := make([]createdTest, 0, len(itemIDs))
+	rows, err := tx.Query(ctx, `
+		INSERT INTO peserta_tests(
+			type, num, text, bobot, nilai, options, corrects, relations,
+			labels, answer, jawaban, "createdAt", "updatedAt",
+			"pesertaLoginId", "soalItemId"
+		)
+		SELECT si.type, (u.ord - 1)::int, si.text, si.bobot, 0, si.options, si.corrects,
+		       si.relations, si.labels, si.answer, NULL, now(), now(), $2::uuid, si.id
+		FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, ord)
+		JOIN soal_items si ON si.id = u.id
+		ORDER BY u.ord
+		RETURNING id, num, type, text, bobot, COALESCE(options, ''), COALESCE(corrects, ''),
+		          COALESCE(relations, ''), COALESCE(labels, ''), COALESCE(answer, '')
+	`, itemIDs, loginID)
+	if err != nil {
+		return nil, &HTTPError{Status: 500, Message: "Tidak dapat mengambil data"}
+	}
+	for rows.Next() {
+		var item createdTest
+		if err := rows.Scan(&item.id, &item.num, &item.testType, &item.text, &item.bobot, &item.options, &item.corrects, &item.relations, &item.labels, &item.answer); err == nil {
+			created = append(created, item)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, &HTTPError{Status: 500, Message: "Tidak dapat mengambil data"}
+	}
+	rows.Close()
+	sort.Slice(created, func(i, j int) bool { return created[i].num < created[j].num })
+
+	redisTests := make([]examRedisTest, 0, len(created))
+	pesertaTests := make([]map[string]any, 0, len(created))
 	totalBobot := 0.0
-
-	for index, itemID := range itemIDs {
-		var testType, text, options, corrects, relations, labels, answer string
-		var bobot float64
-		var num int
-		err := tx.QueryRow(ctx, `
-			SELECT type, num, text, bobot,
-			       COALESCE(options, ''), COALESCE(corrects, ''),
-			       COALESCE(relations, ''), COALESCE(labels, ''), COALESCE(answer, '')
-			FROM soal_items
-			WHERE id = $1::uuid
-		`, itemID).Scan(&testType, &num, &text, &bobot, &options, &corrects, &relations, &labels, &answer)
-		if err != nil {
-			continue
-		}
-
-		optionsValue := examParseJSONText([]byte(options))
-		relationsValue := examParseJSONText([]byte(relations))
-		labelsValue := examParseJSONText([]byte(labels))
+	for _, item := range created {
+		optionsValue := examParseJSONText([]byte(item.options))
+		relationsValue := examParseJSONText([]byte(item.relations))
+		labelsValue := examParseJSONText([]byte(item.labels))
 		var answerValue any
-		if answer != "" {
-			answerValue = answer
+		if item.answer != "" {
+			answerValue = item.answer
 		}
-
-		var testID int
-		err = tx.QueryRow(ctx, `
-			INSERT INTO peserta_tests(
-				type, num, text, bobot, nilai, options, corrects, relations,
-				labels, answer, jawaban, "createdAt", "updatedAt",
-				"pesertaLoginId", "soalItemId"
-			)
-			VALUES(
-				$1, $2, $3, $4, 0, $5, $6, $7,
-				$8, $9, NULL, now(), now(), $10::uuid, $11::uuid
-			)
-			RETURNING id
-		`, testType, index, text, bobot, options, corrects, relations, labels, answer, loginID, itemID).Scan(&testID)
-		if err != nil {
-			continue
-		}
-
-		totalBobot += bobot
+		totalBobot += item.bobot
 		redisTests = append(redisTests, examRedisTest{
-			ID:        testID,
-			Num:       index,
-			Type:      testType,
-			Corrects:  corrects,
-			Relations: relations,
-			Answer:    answer,
-			Bobot:     bobot,
-			Jawaban:   "",
-			Nilai:     0,
-			Text:      text,
-			Options:   options,
-			Labels:    labels,
+			ID: item.id, Num: item.num, Type: item.testType, Corrects: item.corrects,
+			Relations: item.relations, Answer: item.answer, Bobot: item.bobot,
+			Jawaban: "", Nilai: 0, Text: item.text, Options: item.options, Labels: item.labels,
 		})
 		pesertaTests = append(pesertaTests, map[string]any{
-			"id":        testID,
-			"type":      testType,
-			"num":       index,
-			"text":      text,
-			"options":   optionsValue,
-			"labels":    labelsValue,
-			"relations": relationsValue,
-			"jawaban":   nil,
-			"answer":    answerValue,
+			"id": item.id, "type": item.testType, "num": item.num, "text": item.text,
+			"options": optionsValue, "labels": labelsValue, "relations": relationsValue,
+			"jawaban": nil, "answer": answerValue,
 		})
 	}
-
 	if len(redisTests) == 0 {
 		return nil, &HTTPError{Status: 404, Message: "Soal tidak tersedia pada jadwal"}
 	}
@@ -795,6 +785,7 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 	}
 
 	maxNumber := -1
+	updates := make(map[string]map[string]any)
 	for testID, raw := range data {
 		test, ok := allTests[testID]
 		if !ok {
@@ -836,12 +827,15 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 		}
 		updated["nilai"] = nilai
 		updated["jawaban"] = jawaban
-		a.examSaveAnswer(ctx, loginID, testID, updated)
+		updates[testID] = updated
 		allTests[testID] = updated
 
 		if num, ok := test["num"].(float64); ok && int(num) > maxNumber {
 			maxNumber = int(num)
 		}
+	}
+	if len(updates) > 0 {
+		a.examSaveAnswers(ctx, loginID, updates)
 	}
 
 	if maxNumber >= 0 {
@@ -871,26 +865,31 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
 	ids := a.examGetDirtyTestIDs(ctx, loginID)
 	if len(ids) == 0 {
+		a.examRemoveDirtyLogin(ctx, loginID)
 		return nil
 	}
-	allTests := a.examGetTests(ctx, loginID)
-	if allTests == nil {
-		return nil
-	}
-	session := a.examGetSession(ctx, loginID)
-
-	tx, err := a.DB.Begin(ctx)
+	rawTests, err := a.examGetTestsRawByIDs(ctx, loginID, ids)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	if len(rawTests) == 0 {
+		return nil
+	}
+	allTests := examDecodeRawTests(rawTests)
+	session := a.examGetSession(ctx, loginID)
 
+	testIDs := make([]int32, 0, len(ids))
+	nilais := make([]float64, 0, len(ids))
+	jawabans := make([]string, 0, len(ids))
 	for _, id := range ids {
 		test := allTests[id]
 		if test == nil {
 			continue
 		}
-
+		testNumber, err := strconv.ParseInt(id, 10, 32)
+		if err != nil {
+			continue
+		}
 		nilai := 0.0
 		if value, ok := test["nilai"].(float64); ok {
 			nilai = value
@@ -899,15 +898,24 @@ func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
 		if test["jawaban"] == nil {
 			jawaban = []byte("null")
 		}
-		testNumber, err := strconv.Atoi(id)
-		if err != nil {
-			continue
-		}
+		testIDs = append(testIDs, int32(testNumber))
+		nilais = append(nilais, nilai)
+		jawabans = append(jawabans, string(jawaban))
+	}
+
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if len(testIDs) > 0 {
 		_, err = tx.Exec(ctx, `
-			UPDATE peserta_tests
-			SET nilai = $1, jawaban = $2, "updatedAt" = now()
-			WHERE id = $3 AND "pesertaLoginId" = $4::uuid
-		`, nilai, string(jawaban), testNumber, loginID)
+			UPDATE peserta_tests pt
+			SET nilai = v.nilai, jawaban = v.jawaban, "updatedAt" = now()
+			FROM unnest($1::int[], $2::float8[], $3::text[]) AS v(id, nilai, jawaban)
+			WHERE pt.id = v.id AND pt."pesertaLoginId" = $4::uuid
+		`, testIDs, nilais, jawabans, loginID)
 		if err != nil {
 			return err
 		}
@@ -916,7 +924,7 @@ func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
 	if session != nil {
 		_, err = tx.Exec(ctx, `
 			UPDATE peserta_logins
-			SET current_number = $1, "updatedAt" = now()
+			SET current_number = GREATEST(COALESCE(current_number, 0), $1), "updatedAt" = now()
 			WHERE id = $2::uuid
 		`, session.CurrentNumber, loginID)
 		if err != nil {
@@ -927,8 +935,7 @@ func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	a.examClearDirtyTestIDs(ctx, loginID, ids)
-	return nil
+	return a.examClearDirtyTestIDsIfUnchanged(ctx, loginID, rawTests)
 }
 
 func (a *App) ujianSaveDB(ctx context.Context, data map[string]json.RawMessage, loginID, pesertaID string, allowClosed, requireAnsweredAt bool, examEnd time.Time) error {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,16 +45,21 @@ func jadwalkatPageSize(r *http.Request) (int, int) {
 }
 
 func (a *App) jadwalkatList(ctx context.Context, sekolahID, search string, page, limit, offset int) (map[string]any, error) {
-	if search == "" {
-		search = ""
+	search = strings.TrimSpace(search)
+	where := `WHERE jk."sekolahId"=$1::uuid`
+	args := []any{sekolahID}
+	if search != "" {
+		args = append(args, "%"+search+"%")
+		p := len(args)
+		where += fmt.Sprintf(` AND (jk.name ILIKE $%d OR COALESCE(jk."desc", '') ILIKE $%d)`, p, p)
 	}
 	var total int64
-	countQuery := `SELECT count(*) FROM jadwal_kategories jk WHERE jk."sekolahId"=$1::uuid AND (jk.name ILIKE '%' || $2 || '%' OR COALESCE(jk."desc", '') ILIKE '%' || $2 || '%')`
-	if err := a.DB.QueryRow(ctx, countQuery, sekolahID, search).Scan(&total); err != nil {
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM jadwal_kategories jk `+where, args...).Scan(&total); err != nil {
 		return nil, err
 	}
 
-	rows, err := a.DB.Query(ctx, `SELECT jk.id::text,jk.name,jk."desc",jk."createdAt",jk."updatedAt",COALESCE(jk."sekolahId"::text,'') FROM jadwal_kategories jk WHERE jk."sekolahId"=$1::uuid AND (jk.name ILIKE '%' || $2 || '%' OR COALESCE(jk."desc", '') ILIKE '%' || $2 || '%') ORDER BY jk."createdAt" DESC LIMIT $3 OFFSET $4`, sekolahID, search, limit, offset)
+	qargs := append(append([]any{}, args...), limit, offset)
+	rows, err := a.DB.Query(ctx, `SELECT jk.id::text,jk.name,jk."desc",jk."createdAt",jk."updatedAt",COALESCE(jk."sekolahId"::text,'') FROM jadwal_kategories jk `+where+` ORDER BY jk."createdAt" DESC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 	if err != nil {
 		return nil, err
 	}

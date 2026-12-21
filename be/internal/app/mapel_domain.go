@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,29 +40,28 @@ func mapelListHandler(a *App) http.HandlerFunc {
 			return
 		}
 
-		countQuery := `SELECT count(DISTINCT m.id) FROM mapels m WHERE m."sekolahId"=$1 AND (m.name ILIKE $2 OR COALESCE(m."desc", '') ILIKE $3)`
-		queryArgs := []any{sekolahID, "%" + search + "%", "%" + search + "%"}
+		from := `FROM mapels m`
+		where := `WHERE m."sekolahId"=$1`
+		args := []any{sekolahID}
 		if u := currentUser(r); u != nil && u.Role != "OPERATOR" && u.Role != "SUPERADMIN" {
-			countQuery = `SELECT count(DISTINCT m.id) FROM mapels m JOIN user_mapel um ON um."mapelId"=m.id WHERE m."sekolahId"=$1 AND um."userId"=$2 AND (m.name ILIKE $3 OR COALESCE(m."desc", '') ILIKE $4)`
-			queryArgs = []any{sekolahID, u.ID, "%" + search + "%", "%" + search + "%"}
+			from += ` JOIN user_mapel um ON um."mapelId"=m.id`
+			args = append(args, u.ID)
+			where += fmt.Sprintf(` AND um."userId"=$%d`, len(args))
+		}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (m.name ILIKE $%d OR COALESCE(m."desc", '') ILIKE $%d)`, p, p)
 		}
 		var total int64
-		if err := a.DB.QueryRow(r.Context(), countQuery, queryArgs...).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(DISTINCT m.id) `+from+` `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
 
-		rowsQuery := `SELECT m.id::text,m.name,COALESCE(m."desc",''),m."createdAt",m."updatedAt",COALESCE(m."sekolahId"::text,'') FROM mapels m`
-		var rowArgs []any
-		if u := currentUser(r); u != nil && u.Role != "OPERATOR" && u.Role != "SUPERADMIN" {
-			rowsQuery += ` JOIN user_mapel um ON um."mapelId"=m.id`
-			rowsQuery += ` WHERE m."sekolahId"=$1 AND um."userId"=$2 AND (m.name ILIKE $3 OR COALESCE(m."desc", '') ILIKE $4)`
-			rowArgs = []any{sekolahID, u.ID, "%" + search + "%", "%" + search + "%", limit, offset}
-			rowsQuery += ` ORDER BY m.name ASC LIMIT $5 OFFSET $6`
-		} else {
-			rowsQuery += ` WHERE m."sekolahId"=$1 AND (m.name ILIKE $2 OR COALESCE(m."desc", '') ILIKE $3) ORDER BY m.name ASC LIMIT $4 OFFSET $5`
-			rowArgs = []any{sekolahID, "%" + search + "%", "%" + search + "%", limit, offset}
-		}
+		rowsQuery := `SELECT m.id::text,m.name,COALESCE(m."desc",''),m."createdAt",m."updatedAt",COALESCE(m."sekolahId"::text,'') ` + from + ` ` + where +
+			` ORDER BY m.name ASC LIMIT $` + strconv.Itoa(len(args)+1) + ` OFFSET $` + strconv.Itoa(len(args)+2)
+		rowArgs := append(append([]any{}, args...), limit, offset)
 		rows, err := a.DB.Query(r.Context(), rowsQuery, rowArgs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")

@@ -105,14 +105,21 @@ func soalitemListHandler(a *App) http.HandlerFunc {
 		}
 		page, size := parsePagination(r)
 		limit, offset := getPagination(page, size)
-		search := r.URL.Query().Get("search")
-		p := "%" + search + "%"
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
+		where := `WHERE si."soalId"=$1::uuid`
+		args := []any{soalID}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (si.text ILIKE $%d OR si.options ILIKE $%d OR si.labels ILIKE $%d)`, p, p, p)
+		}
 		var total int64
-		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM soal_items si WHERE si."soalId"=$1::uuid AND (si.text ILIKE $2 OR si.options ILIKE $2 OR si.labels ILIKE $2)`, soalID, p).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM soal_items si `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		rows, err := a.DB.Query(r.Context(), `SELECT id::text,type,num,text,bobot,options,corrects,relations,labels,assets,shuffle,answer FROM soal_items WHERE "soalId"=$1::uuid AND (text ILIKE $2 OR options ILIKE $2 OR labels ILIKE $2) ORDER BY num ASC LIMIT $3 OFFSET $4`, soalID, p, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT id::text,type,num,text,bobot,options,corrects,relations,labels,assets,shuffle,answer FROM soal_items si `+where+` ORDER BY num ASC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return

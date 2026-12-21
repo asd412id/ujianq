@@ -81,3 +81,34 @@ func (a *App) CloseRedis(ctx context.Context) error {
 	}
 	return a.Redis.Close()
 }
+
+var loginRateScript = redis.NewScript(`
+local current = tonumber(redis.call("GET", KEYS[1]) or "0")
+local maxAttempts = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local ttl = redis.call("TTL", KEYS[1])
+if current >= maxAttempts then
+  if ttl < 0 then redis.call("EXPIRE", KEYS[1], window) end
+  return -1
+end
+local nextCount = redis.call("INCR", KEYS[1])
+if ttl < 0 then redis.call("EXPIRE", KEYS[1], window) end
+return nextCount
+`)
+
+func (a *App) loginRateAllow(ctx context.Context, key string, maxAttempts, windowSeconds int) bool {
+	if !a.isRedisReady() {
+		return true
+	}
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	if windowSeconds <= 0 {
+		windowSeconds = 1
+	}
+	result, err := loginRateScript.Run(ctx, a.Redis, []string{key}, maxAttempts, windowSeconds).Int()
+	if err != nil {
+		return true
+	}
+	return result >= 0
+}

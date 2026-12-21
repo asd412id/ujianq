@@ -1,9 +1,11 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,14 +25,21 @@ func soalkatListHandler(a *App) http.HandlerFunc {
 		page, size := parsePagination(r)
 		limit, offset := getPagination(page, size)
 		search := strings.TrimSpace(r.URL.Query().Get("search"))
-		pat := "%" + search + "%"
 		sid := currentSekolahID(r)
+		where := `WHERE k."sekolahId"=$1`
+		args := []any{sid}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (k.name ILIKE $%d OR COALESCE(k."desc",'') ILIKE $%d)`, p, p)
+		}
 		var total int64
-		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM soal_kategories k WHERE k."sekolahId"=$1 AND (k.name ILIKE $2 OR COALESCE(k."desc",'') ILIKE $2)`, sid, pat).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM soal_kategories k `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		rows, err := a.DB.Query(r.Context(), `SELECT k.id::text,k.name,COALESCE(k."desc",''),k."createdAt",k."updatedAt",COALESCE(k."sekolahId"::text,''),(SELECT count(*) FROM soals s WHERE s."soalKategoryId"=k.id) FROM soal_kategories k WHERE k."sekolahId"=$1 AND (k.name ILIKE $2 OR COALESCE(k."desc",'') ILIKE $2) ORDER BY k."createdAt" DESC LIMIT $3 OFFSET $4`, sid, pat, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT k.id::text,k.name,COALESCE(k."desc",''),k."createdAt",k."updatedAt",COALESCE(k."sekolahId"::text,''),(SELECT count(*) FROM soals s WHERE s."soalKategoryId"=k.id) FROM soal_kategories k `+where+` ORDER BY k."createdAt" DESC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return

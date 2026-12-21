@@ -17,16 +17,17 @@ type Config struct {
 	AppOrigins    []string
 	AppAssetsPath string
 
-	DBHost        string
-	DBPort        int
-	DBDatabase    string
-	DBUsername    string
-	DBPassword    string
-	DBSSLMode     string
-	DBPoolMax     int
-	DBPoolMin     int
-	DBPoolAcquire time.Duration
-	DBPoolIdle    time.Duration
+	DBHost         string
+	DBPort         int
+	DBDatabase     string
+	DBUsername     string
+	DBPassword     string
+	DBSSLMode      string
+	DBPoolMax      int
+	DBPoolMin      int
+	DBPoolAcquire  time.Duration
+	DBPoolIdle     time.Duration
+	DBPoolLifetime time.Duration
 
 	JWTSecret          string
 	EncryptionKey      string
@@ -91,8 +92,9 @@ func LoadConfig() (*Config, error) {
 	}
 
 	windowMS := atoi("LOGIN_RATE_WINDOW_MS", 60000)
-	idleMS := atoi("DB_POOL_IDLE", 10000)
+	idleMS := atoi("DB_POOL_IDLE", 300000)
 	acquireMS := atoi("DB_POOL_ACQUIRE", 30000)
+	lifetimeMS := atoi("DB_POOL_MAX_LIFETIME", 1800000)
 	cleanupMS := atoi("EXAM_CLEANUP_INTERVAL_MS", 120000)
 	graceSec := atoi("EXAM_CLEANUP_GRACE_SECONDS", 300)
 	flushMS := atoi("EXAM_FLUSH_DEBOUNCE_MS", 3000)
@@ -107,9 +109,10 @@ func LoadConfig() (*Config, error) {
 		DBHost: env("DB_HOST", "localhost"), DBPort: atoi("DB_PORT", 5432),
 		DBDatabase: env("DB_DATABASE", "ujianq"), DBUsername: env("DB_USERNAME", "postgres"),
 		DBPassword: env("DB_PASSWORD", ""), DBSSLMode: env("DB_SSLMODE", "disable"),
-		DBPoolMax: atoi("DB_POOL_MAX", 20), DBPoolMin: atoi("DB_POOL_MIN", 0),
+		DBPoolMax: atoi("DB_POOL_MAX", 10), DBPoolMin: atoi("DB_POOL_MIN", 0),
 		DBPoolAcquire: time.Duration(acquireMS) * time.Millisecond, DBPoolIdle: time.Duration(idleMS) * time.Millisecond,
-		JWTSecret: jwtSecret, EncryptionKey: env("ENCRYPTION_KEY", ""),
+		DBPoolLifetime: time.Duration(lifetimeMS) * time.Millisecond,
+		JWTSecret:      jwtSecret, EncryptionKey: env("ENCRYPTION_KEY", ""),
 		SuperadminName: env("SUPERADMIN_NAME", "Superadmin"), SuperadminEmail: env("SUPERADMIN_EMAIL", ""), SuperadminPassword: env("SUPERADMIN_PASSWORD", ""),
 		Timezone: env("TIMEZONE", "+08:00"), LoginTimeout: time.Duration(loginMinutes) * time.Minute,
 		CookieSecure: cookieSecure, CookieSameSite: env("COOKIE_SAMESITE", "lax"),
@@ -124,6 +127,24 @@ func LoadConfig() (*Config, error) {
 	}
 	if cfg.DBDatabase == "" || cfg.DBUsername == "" {
 		return nil, fmt.Errorf("DB_DATABASE and DB_USERNAME are required")
+	}
+	if cfg.DBPoolMax <= 0 {
+		cfg.DBPoolMax = 10
+	}
+	if cfg.DBPoolMin < 0 {
+		cfg.DBPoolMin = 0
+	}
+	if cfg.DBPoolMin > cfg.DBPoolMax {
+		cfg.DBPoolMin = cfg.DBPoolMax
+	}
+	if cfg.DBPoolAcquire <= 0 {
+		cfg.DBPoolAcquire = 30 * time.Second
+	}
+	if cfg.DBPoolIdle <= 0 {
+		cfg.DBPoolIdle = 5 * time.Minute
+	}
+	if cfg.DBPoolLifetime <= 0 {
+		cfg.DBPoolLifetime = 30 * time.Minute
 	}
 	return cfg, nil
 }

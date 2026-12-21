@@ -137,32 +137,29 @@ func jadwalGetPenilaiIDs(req jadwalStoreRequest) []string {
 
 func (a *App) jadwalList(ctx context.Context, jadwalKategoryID, search, userID, role string, page, limit, offset int) (map[string]any, error) {
 	operator := role == "OPERATOR" || role == "SUPERADMIN"
-	countArgs := []any{jadwalKategoryID, search}
-	countQuery := `SELECT count(DISTINCT j.id) FROM jadwals j WHERE j."jadwalKategoryId"=$1::uuid AND (j.name ILIKE '%' || $2 || '%' OR COALESCE(j."desc", '') ILIKE '%' || $2 || '%')`
+	where := `WHERE j."jadwalKategoryId"=$1::uuid`
+	args := []any{jadwalKategoryID}
 	if !operator {
-		countQuery = `SELECT count(DISTINCT j.id) FROM jadwals j JOIN user_jadwal uj ON uj."jadwalId"=j.id WHERE j."jadwalKategoryId"=$1::uuid AND uj."userId"=$3::uuid AND (j.name ILIKE '%' || $2 || '%' OR COALESCE(j."desc", '') ILIKE '%' || $2 || '%')`
-		countArgs = append(countArgs, userID)
+		args = append(args, userID)
+		where += fmt.Sprintf(` AND EXISTS(SELECT 1 FROM user_jadwal uj WHERE uj."jadwalId"=j.id AND uj."userId"=$%d::uuid)`, len(args))
 	}
-	var total int64
-	if err := a.DB.QueryRow(ctx, countQuery, countArgs...).Scan(&total); err != nil {
-		return nil, err
+	if trimmed := strings.TrimSpace(search); trimmed != "" {
+		args = append(args, "%"+trimmed+"%")
+		p := len(args)
+		where += fmt.Sprintf(` AND (j.name ILIKE $%d OR COALESCE(j."desc", '') ILIKE $%d)`, p, p)
 	}
 
-	query := `SELECT j.id::text,j.name,j."desc",j.start,j."end",j.duration,j.soal_count,j.shuffle,j.show_score,j.partial_scoring,j.strict_page,j.active,COALESCE(j."jadwalKategoryId"::text,''),k.name,k."desc" FROM jadwals j LEFT JOIN jadwal_kategories k ON k.id=j."jadwalKategoryId" WHERE j."jadwalKategoryId"=$1::uuid AND (j.name ILIKE '%' || $2 || '%' OR COALESCE(j."desc", '') ILIKE '%' || $2 || '%')`
-	args := []any{jadwalKategoryID, search}
-	if !operator {
-		query += ` AND EXISTS(SELECT 1 FROM user_jadwal uj WHERE uj."jadwalId"=j.id AND uj."userId"=$3::uuid)`
-		args = append(args, userID)
-	}
-	query += ` ORDER BY j.active DESC,j.start DESC,j.name ASC,j."desc" ASC LIMIT $` + strconv.Itoa(len(args)+1) + ` OFFSET $` + strconv.Itoa(len(args)+2)
+	query := `SELECT j.id::text,j.name,j."desc",j.start,j."end",j.duration,j.soal_count,j.shuffle,j.show_score,j.partial_scoring,j.strict_page,j.active,COALESCE(j."jadwalKategoryId"::text,''),k.name,k."desc",COUNT(*) OVER() FROM jadwals j LEFT JOIN jadwal_kategories k ON k.id=j."jadwalKategoryId" ` + where +
+		` ORDER BY j.active DESC,j.start DESC,j.name ASC,j."desc" ASC LIMIT $` + strconv.Itoa(len(args)+1) + ` OFFSET $` + strconv.Itoa(len(args)+2)
 	args = append(args, limit, offset)
 
 	rows, err := a.DB.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	datas := []map[string]any{}
+	ids := make([]string, 0)
+	var total int64
 	for rows.Next() {
 		var id, name, categoryName string
 		var desc, categoryDesc *string
@@ -170,63 +167,96 @@ func (a *App) jadwalList(ctx context.Context, jadwalKategoryID, search, userID, 
 		var duration, soalCount *int16
 		var shuffle, showScore, partialScoring, strictPage, active *bool
 		var categoryID *string
-		if err := rows.Scan(&id, &name, &desc, &start, &end, &duration, &soalCount, &shuffle, &showScore, &partialScoring, &strictPage, &active, &categoryID, &categoryName, &categoryDesc); err != nil {
+		if err := rows.Scan(&id, &name, &desc, &start, &end, &duration, &soalCount, &shuffle, &showScore, &partialScoring, &strictPage, &active, &categoryID, &categoryName, &categoryDesc, &total); err != nil {
 			continue
 		}
-		item := map[string]any{"id": id, "name": name, "desc": jadwalStrPtr(desc), "start": start, "end": end, "duration": jadwalInt16Ptr(duration), "soal_count": jadwalInt16Ptr(soalCount), "shuffle": jadwalBoolPtr(shuffle), "show_score": jadwalBoolPtr(showScore), "partial_scoring": jadwalBoolPtr(partialScoring), "strict_page": jadwalBoolPtr(strictPage), "active": jadwalBoolPtr(active), "jadwalKategoryId": categoryID, "jadwal_kategory": map[string]any{"name": categoryName, "desc": jadwalStrPtr(categoryDesc)}}
-
-		pesertaRows, err := a.DB.Query(ctx, `SELECT p.username,p.name,p.ruang FROM jadwal_peserta jp JOIN pesertas p ON p.id=jp."pesertaId" WHERE jp."jadwalId"=$1::uuid ORDER BY p.username ASC`, id)
-		pesertas := []map[string]any{}
-		if err == nil {
-			defer pesertaRows.Close()
-			for pesertaRows.Next() {
-				var username, participantName string
-				var ruang *string
-				if pesertaRows.Scan(&username, &participantName, &ruang) == nil {
-					pesertas = append(pesertas, map[string]any{"username": username, "name": participantName, "text": jadwalStrPtr(ruang)})
-				}
-			}
-		}
-		item["pesertas"] = pesertas
-
-		penilaiRows, err := a.DB.Query(ctx, `SELECT u.id::text,u.name FROM user_jadwal uj JOIN users u ON u.id=uj."userId" WHERE uj."jadwalId"=$1::uuid`, id)
-		penilais := []map[string]any{}
-		if err == nil {
-			defer penilaiRows.Close()
-			for penilaiRows.Next() {
-				var penilaiID, penilaiName string
-				if penilaiRows.Scan(&penilaiID, &penilaiName) == nil {
-					penilais = append(penilais, map[string]any{"id": penilaiID, "text": penilaiName})
-				}
-			}
-		}
-		item["users"] = penilais
-
-		soalRows, err := a.DB.Query(ctx, `SELECT s.id::text,CASE WHEN s."desc" IS NULL OR s."desc"='' THEN s.name ELSE s.name || ' (' || s."desc" || ')' END,COALESCE(m.id::text,''),COALESCE(m.name,''),COALESCE(m."desc",''),COALESCE(m."sekolahId"::text,'') FROM jadwal_soal js JOIN soals s ON s.id=js."soalId" LEFT JOIN mapels m ON m.id=s."mapelId" WHERE js."jadwalId"=$1::uuid`, id)
-		soals := []map[string]any{}
-		if err == nil {
-			defer soalRows.Close()
-			for soalRows.Next() {
-				var soalID, soalText string
-				var mapelID, mapelName *string
-				var mapelDesc, mapelSchool *string
-				if soalRows.Scan(&soalID, &soalText, &mapelID, &mapelName, &mapelDesc, &mapelSchool) == nil {
-					mapel := map[string]any{}
-					if mapelID != nil {
-						mapel["id"] = *mapelID
-						mapel["name"] = jadwalStrPtr(mapelName)
-						mapel["desc"] = jadwalStrPtr(mapelDesc)
-						mapel["sekolahId"] = jadwalStrPtr(mapelSchool)
-					}
-					soals = append(soals, map[string]any{"id": soalID, "text": soalText, "mapel": mapel})
-				}
-			}
-		}
-		item["soals"] = soals
-		datas = append(datas, item)
+		datas = append(datas, map[string]any{"id": id, "name": name, "desc": jadwalStrPtr(desc), "start": start, "end": end, "duration": jadwalInt16Ptr(duration), "soal_count": jadwalInt16Ptr(soalCount), "shuffle": jadwalBoolPtr(shuffle), "show_score": jadwalBoolPtr(showScore), "partial_scoring": jadwalBoolPtr(partialScoring), "strict_page": jadwalBoolPtr(strictPage), "active": jadwalBoolPtr(active), "jadwalKategoryId": categoryID, "jadwal_kategory": map[string]any{"name": categoryName, "desc": jadwalStrPtr(categoryDesc)}})
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return nil, err
+	}
+	rows.Close()
+
+	if len(datas) == 0 {
+		countArgs := args[:len(args)-2]
+		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM jadwals j `+where, countArgs...).Scan(&total); err != nil {
+			return nil, err
+		}
+	}
+
+	pesertasByJadwal := make(map[string][]map[string]any, len(ids))
+	usersByJadwal := make(map[string][]map[string]any, len(ids))
+	soalsByJadwal := make(map[string][]map[string]any, len(ids))
+	for _, id := range ids {
+		pesertasByJadwal[id] = []map[string]any{}
+		usersByJadwal[id] = []map[string]any{}
+		soalsByJadwal[id] = []map[string]any{}
+	}
+
+	if len(ids) > 0 {
+		pesertaRows, err := a.DB.Query(ctx, `SELECT jp."jadwalId"::text,p.username,p.name,p.ruang FROM jadwal_peserta jp JOIN pesertas p ON p.id=jp."pesertaId" WHERE jp."jadwalId"=ANY($1::uuid[]) ORDER BY jp."jadwalId",p.username ASC`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for pesertaRows.Next() {
+			var jadwalID, username, participantName string
+			var ruang *string
+			if err := pesertaRows.Scan(&jadwalID, &username, &participantName, &ruang); err != nil {
+				pesertaRows.Close()
+				return nil, err
+			}
+			pesertasByJadwal[jadwalID] = append(pesertasByJadwal[jadwalID], map[string]any{"username": username, "name": participantName, "text": jadwalStrPtr(ruang)})
+		}
+		if err := pesertaRows.Err(); err != nil {
+			pesertaRows.Close()
+			return nil, err
+		}
+		pesertaRows.Close()
+
+		penilaiRows, err := a.DB.Query(ctx, `SELECT uj."jadwalId"::text,u.id::text,u.name FROM user_jadwal uj JOIN users u ON u.id=uj."userId" WHERE uj."jadwalId"=ANY($1::uuid[]) ORDER BY uj."jadwalId",u.name ASC,u.id ASC`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for penilaiRows.Next() {
+			var jadwalID, penilaiID, penilaiName string
+			if err := penilaiRows.Scan(&jadwalID, &penilaiID, &penilaiName); err != nil {
+				penilaiRows.Close()
+				return nil, err
+			}
+			usersByJadwal[jadwalID] = append(usersByJadwal[jadwalID], map[string]any{"id": penilaiID, "text": penilaiName})
+		}
+		if err := penilaiRows.Err(); err != nil {
+			penilaiRows.Close()
+			return nil, err
+		}
+		penilaiRows.Close()
+
+		soalRows, err := a.DB.Query(ctx, `SELECT js."jadwalId"::text,s.id::text,CASE WHEN s."desc" IS NULL OR s."desc"='' THEN s.name ELSE s.name || ' (' || s."desc" || ')' END,COALESCE(m.id::text,''),COALESCE(m.name,''),COALESCE(m."desc",''),COALESCE(m."sekolahId"::text,'') FROM jadwal_soal js JOIN soals s ON s.id=js."soalId" LEFT JOIN mapels m ON m.id=s."mapelId" WHERE js."jadwalId"=ANY($1::uuid[]) ORDER BY js."jadwalId",s.name ASC,s.id ASC`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for soalRows.Next() {
+			var jadwalID, soalID, soalText, mapelID, mapelName, mapelDesc, mapelSchool string
+			if err := soalRows.Scan(&jadwalID, &soalID, &soalText, &mapelID, &mapelName, &mapelDesc, &mapelSchool); err != nil {
+				soalRows.Close()
+				return nil, err
+			}
+			mapel := map[string]any{"id": mapelID, "name": mapelName, "desc": mapelDesc, "sekolahId": mapelSchool}
+			soalsByJadwal[jadwalID] = append(soalsByJadwal[jadwalID], map[string]any{"id": soalID, "text": soalText, "mapel": mapel})
+		}
+		if err := soalRows.Err(); err != nil {
+			soalRows.Close()
+			return nil, err
+		}
+		soalRows.Close()
+	}
+
+	for i, id := range ids {
+		datas[i]["pesertas"] = pesertasByJadwal[id]
+		datas[i]["users"] = usersByJadwal[id]
+		datas[i]["soals"] = soalsByJadwal[id]
 	}
 	totalPages := int((total + int64(limit) - 1) / int64(limit))
 	return map[string]any{"totalItems": total, "datas": datas, "totalPages": totalPages, "currentPage": page}, nil
@@ -478,47 +508,33 @@ func (a *App) jadwalRuangs(ctx context.Context, jadwalID, sekolahID string) ([]s
 	return ruangs, rows.Err()
 }
 
-func jadwalParseAnswerDone(raw *string, typ string) bool {
-	if raw == nil {
-		return false
-	}
-	s := strings.TrimSpace(*raw)
-	if s == "" || s == "null" || s == "{}" {
-		return false
-	}
-	var value map[string]any
-	if json.Unmarshal([]byte(s), &value) != nil {
-		return false
-	}
-	switch typ {
-	case "IS", "U":
-		answer, ok := value["answer"].(string)
-		return ok && answer != ""
-	case "PG", "PGK":
-		for _, selected := range value {
-			if selected == true {
-				return true
-			}
-		}
-	case "BS":
-		for _, selected := range value {
-			if selected == true || selected == false {
-				return true
-			}
-		}
-	case "JD":
-		for _, selected := range value {
-			if _, ok := selected.(string); ok && selected != "" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekolahID string) ([]map[string]any, error) {
-	query := `SELECT p.id::text,p.username,p.name,p.ruang,j.duration,pl.id::text,pl.start,pl."end",pl.current_number,pl.checked,COUNT(pt.id),COALESCE(ROUND(SUM(pt.nilai)::numeric,2),0)::float8 FROM jadwal_peserta jp JOIN pesertas p ON p.id=jp."pesertaId" JOIN jadwals j ON j.id=jp."jadwalId" JOIN jadwal_kategories k ON k.id=j."jadwalKategoryId" LEFT JOIN peserta_logins pl ON pl."jadwalId"=j.id AND pl."pesertaId"=p.id LEFT JOIN peserta_tests pt ON pt."pesertaLoginId"=pl.id WHERE jp."jadwalId"=$1::uuid AND k."sekolahId"=$2::uuid AND p.ruang=$3 AND (p.username ILIKE '%' || $4 || '%' OR p.name ILIKE '%' || $4 || '%') GROUP BY p.id,p.username,p.name,p.ruang,j.duration,pl.id,pl.start,pl."end",pl.current_number,pl.checked ORDER BY p.username ASC,p.name ASC`
-	rows, err := a.DB.Query(ctx, query, jadwalID, sekolahID, ruang, search)
+	query := `SELECT p.id::text,p.username,p.name,p.ruang,j.duration,pl.id::text,pl.start,pl."end",pl.current_number,pl.checked,COUNT(pt.id),COALESCE(ROUND(SUM(pt.nilai)::numeric,2),0)::float8,
+	COUNT(pt.id) FILTER (WHERE CASE
+		WHEN pt.jawaban IS NULL THEN false
+		WHEN pg_input_is_valid(pt.jawaban, 'jsonb') THEN CASE
+			WHEN jsonb_typeof(pt.jawaban::jsonb) <> 'object' THEN false
+			ELSE CASE pt.type
+				WHEN 'IS' THEN jsonb_typeof(pt.jawaban::jsonb -> 'answer') = 'string' AND (pt.jawaban::jsonb ->> 'answer') <> ''
+				WHEN 'U' THEN jsonb_typeof(pt.jawaban::jsonb -> 'answer') = 'string' AND (pt.jawaban::jsonb ->> 'answer') <> ''
+				WHEN 'PG' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE e.value = 'true'::jsonb)
+				WHEN 'PGK' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE e.value = 'true'::jsonb)
+				WHEN 'BS' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE jsonb_typeof(e.value) = 'boolean')
+				WHEN 'JD' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE jsonb_typeof(e.value) = 'string' AND (e.value #>> '{}') <> '')
+				ELSE false
+			END
+		END
+		ELSE false
+	END) FROM jadwal_peserta jp JOIN pesertas p ON p.id=jp."pesertaId" JOIN jadwals j ON j.id=jp."jadwalId" JOIN jadwal_kategories k ON k.id=j."jadwalKategoryId" LEFT JOIN peserta_logins pl ON pl."jadwalId"=j.id AND pl."pesertaId"=p.id LEFT JOIN peserta_tests pt ON pt."pesertaLoginId"=pl.id WHERE jp."jadwalId"=$1::uuid AND k."sekolahId"=$2::uuid AND p.ruang=$3`
+	args := []any{jadwalID, sekolahID, ruang}
+	if trimmed := strings.TrimSpace(search); trimmed != "" {
+		args = append(args, "%"+trimmed+"%")
+		p := len(args)
+		query += fmt.Sprintf(` AND (p.username ILIKE $%d OR p.name ILIKE $%d)`, p, p)
+	}
+	query += ` GROUP BY p.id,p.username,p.name,p.ruang,j.duration,pl.id,pl.start,pl."end",pl.current_number,pl.checked ORDER BY p.username ASC,p.name ASC`
+
+	rows, err := a.DB.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -531,24 +547,10 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 		var start, end *time.Time
 		var currentNumber *int16
 		var checked *bool
-		var totalSoal int64
+		var totalSoal, dikerja int64
 		var totalNilai float64
-		if err := rows.Scan(&id, &username, &name, &participantRuang, &duration, &loginID, &start, &end, &currentNumber, &checked, &totalSoal, &totalNilai); err != nil {
+		if err := rows.Scan(&id, &username, &name, &participantRuang, &duration, &loginID, &start, &end, &currentNumber, &checked, &totalSoal, &totalNilai, &dikerja); err != nil {
 			continue
-		}
-		dikerja := int64(0)
-		if loginID != nil {
-			answerRows, err := a.DB.Query(ctx, `SELECT type,jawaban FROM peserta_tests WHERE "pesertaLoginId"=$1::uuid`, *loginID)
-			if err == nil {
-				for answerRows.Next() {
-					var typ string
-					var jawaban *string
-					if answerRows.Scan(&typ, &jawaban) == nil && jadwalParseAnswerDone(jawaban, typ) {
-						dikerja++
-					}
-				}
-				answerRows.Close()
-			}
 		}
 
 		pesertaLogins := []map[string]any{}

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -28,14 +29,21 @@ func pesertaListHandler(a *App) http.HandlerFunc {
 		page, size := parsePagination(r)
 		limit, offset := getPagination(page, size)
 		search := strings.TrimSpace(r.URL.Query().Get("search"))
-		pat := "%" + search + "%"
 		sid := currentSekolahID(r)
+		where := `WHERE "sekolahId"=$1`
+		args := []any{sid}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (name ILIKE $%d OR username ILIKE $%d OR COALESCE(ruang,'') ILIKE $%d)`, p, p, p)
+		}
 		var total int64
-		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM pesertas WHERE "sekolahId"=$1 AND (name ILIKE $2 OR username ILIKE $2 OR COALESCE(ruang,'') ILIKE $2)`, sid, pat).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT count(*) FROM pesertas `+where, args...).Scan(&total); err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		rows, err := a.DB.Query(r.Context(), `SELECT id::text,name,jk,username,COALESCE(ruang,''),COALESCE("sekolahId"::text,'') FROM pesertas WHERE "sekolahId"=$1 AND (name ILIKE $2 OR username ILIKE $2 OR COALESCE(ruang,'') ILIKE $2) ORDER BY username ASC,name ASC LIMIT $3 OFFSET $4`, sid, pat, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
+		rows, err := a.DB.Query(r.Context(), `SELECT id::text,name,jk,username,COALESCE(ruang,''),COALESCE("sekolahId"::text,'') FROM pesertas `+where+` ORDER BY username ASC,name ASC LIMIT $`+strconv.Itoa(len(args)+1)+` OFFSET $`+strconv.Itoa(len(args)+2), qargs...)
 		if err != nil {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return

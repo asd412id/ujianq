@@ -19,6 +19,8 @@ services:
     command:
       - -p
       - ${DB_PORT:-5432}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-200}
     volumes:
       - ujianq_postgres_data:/var/lib/postgresql/data
     networks:
@@ -124,10 +126,11 @@ services:
       - BODY_LIMIT=${BODY_LIMIT:-10mb}
       - IMPORT_BODY_LIMIT=${IMPORT_BODY_LIMIT:-50mb}
       - UPLOAD_MAX_BYTES=${UPLOAD_MAX_BYTES:-10485760}
-      - DB_POOL_MAX=${DB_POOL_MAX:-20}
-      - DB_POOL_MIN=${DB_POOL_MIN:-5}
-      - DB_POOL_ACQUIRE=${DB_POOL_ACQUIRE:-60000}
-      - DB_POOL_IDLE=${DB_POOL_IDLE:-10000}
+      - DB_POOL_MAX=${APP_DB_POOL_MAX:-10}
+      - DB_POOL_MIN=${APP_DB_POOL_MIN:-2}
+      - DB_POOL_ACQUIRE=${DB_POOL_ACQUIRE:-30000}
+      - DB_POOL_IDLE=${DB_POOL_IDLE:-300000}
+      - DB_POOL_MAX_LIFETIME=${DB_POOL_MAX_LIFETIME:-1800000}
       - REDIS_HOST=${REDIS_HOST:-redis}
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
@@ -197,8 +200,11 @@ services:
       - REDIS_HOST=${REDIS_HOST:-redis}
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-      - DB_POOL_MAX=${DB_POOL_MAX:-20}
-      - DB_POOL_MIN=${DB_POOL_MIN:-5}
+      - DB_POOL_MAX=${WORKER_DB_POOL_MAX:-5}
+      - DB_POOL_MIN=${WORKER_DB_POOL_MIN:-1}
+      - DB_POOL_ACQUIRE=${DB_POOL_ACQUIRE:-30000}
+      - DB_POOL_IDLE=${DB_POOL_IDLE:-300000}
+      - DB_POOL_MAX_LIFETIME=${DB_POOL_MAX_LIFETIME:-1800000}
       # Exam flush: configurable concurrency for peak handling (default 5, bump to 10-20)
       - EXAM_FLUSH_CONCURRENCY=${EXAM_FLUSH_CONCURRENCY:-5}
     volumes:

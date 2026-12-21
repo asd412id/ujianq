@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,14 +27,19 @@ func soalListHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		page, size := parsePagination(r)
 		limit, offset := getPagination(page, size)
-		search := r.URL.Query().Get("search")
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
 		katID := r.PathValue("katid")
 		u := currentUser(r)
-		where := `q."soalKategoryId"=$1::uuid AND (q.name ILIKE $2 OR COALESCE(q."desc", '') ILIKE $2)`
-		args := []any{katID, "%" + search + "%"}
+		where := `q."soalKategoryId"=$1::uuid`
+		args := []any{katID}
+		if search != "" {
+			args = append(args, "%"+search+"%")
+			p := len(args)
+			where += fmt.Sprintf(` AND (q.name ILIKE $%d OR COALESCE(q."desc", '') ILIKE $%d)`, p, p)
+		}
 		if u != nil && u.Role != "OPERATOR" && u.Role != "SUPERADMIN" {
-			where += ` AND q."userId"=$3::uuid`
 			args = append(args, u.ID)
+			where += fmt.Sprintf(` AND q."userId"=$%d::uuid`, len(args))
 		}
 		var total int64
 		countSQL := `SELECT count(*) FROM soals q WHERE ` + where
@@ -41,8 +47,7 @@ func soalListHandler(a *App) http.HandlerFunc {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		qargs := append([]any{}, args...)
-		qargs = append(qargs, limit, offset)
+		qargs := append(append([]any{}, args...), limit, offset)
 		base := len(args)
 		rows, err := a.DB.Query(r.Context(), `SELECT q.id::text,q.name,q."desc",COALESCE(q."mapelId"::text,''),COALESCE(q."userId"::text,''),
 			(SELECT count(*) FROM soal_items si WHERE si."soalId"=q.id),m.name
