@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/url"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -466,6 +467,11 @@ func parseDocx(zr *zip.Reader) ([]docPara, error) {
 					return nil, fmt.Errorf("Dokumen Word rusak")
 				}
 				oh, ot := docOmmlHTML(node)
+				// OMML asli disimpan pada data-omml agar ekspor berikutnya
+				// menghasilkan persamaan Word, bukan teks linear.
+				if omml := docOmmlXML(node); omml != "" && oh != "" {
+					oh = `<span class="math-omml" data-omml="` + base64.StdEncoding.EncodeToString([]byte(omml)) + `">` + oh + `</span>`
+				}
 				runH.WriteString(oh)
 				runT.WriteString(ot)
 				continue
@@ -622,16 +628,19 @@ func docHexColor(v string) string {
 
 // docXMLNode adalah pohon XML sederhana untuk membaca subtree OMML.
 type docXMLNode struct {
-	name     string
-	attrs    map[string]string
-	children []*docXMLNode
-	text     string
+	name      string
+	space     string
+	attrs     map[string]string
+	attrSpace map[string]string
+	children  []*docXMLNode
+	text      string
 }
 
 func docReadXMLNode(dec *xml.Decoder, start xml.StartElement) (*docXMLNode, error) {
-	n := &docXMLNode{name: start.Name.Local, attrs: map[string]string{}}
+	n := &docXMLNode{name: start.Name.Local, space: start.Name.Space, attrs: map[string]string{}, attrSpace: map[string]string{}}
 	for _, a := range start.Attr {
 		n.attrs[a.Name.Local] = a.Value
+		n.attrSpace[a.Name.Local] = a.Name.Space
 	}
 	for {
 		tok, err := dec.Token()
@@ -651,6 +660,53 @@ func docReadXMLNode(dec *xml.Decoder, start xml.StartElement) (*docXMLNode, erro
 			n.text += string(t)
 		}
 	}
+}
+
+const (
+	docOmmlNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+	docWordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+)
+
+func docXMLPrefix(space string) string {
+	switch space {
+	case docOmmlNamespace:
+		return "m:"
+	case docWordNamespace:
+		return "w:"
+	}
+	return ""
+}
+
+// docOmmlXML menulis kembali subtree OMML menjadi XML agar persamaan Word dapat
+// disimpan dan dipulihkan apa adanya saat soal diekspor kembali ke Word.
+func docOmmlXML(n *docXMLNode) string {
+	if n == nil || n.name == "" {
+		return ""
+	}
+	prefix := docXMLPrefix(n.space)
+	var sb strings.Builder
+	sb.WriteString("<" + prefix + n.name)
+	keys := make([]string, 0, len(n.attrs))
+	for k := range n.attrs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		sb.WriteString(" " + docXMLPrefix(n.attrSpace[k]) + k + `="` + xmlEscape(n.attrs[k]) + `"`)
+	}
+	if len(n.children) == 0 && n.text == "" {
+		sb.WriteString("/>")
+		return sb.String()
+	}
+	sb.WriteString(">")
+	if n.text != "" {
+		sb.WriteString(xmlEscape(n.text))
+	}
+	for _, c := range n.children {
+		sb.WriteString(docOmmlXML(c))
+	}
+	sb.WriteString("</" + prefix + n.name + ">")
+	return sb.String()
 }
 
 func docOmmlChild(n *docXMLNode, name string) *docXMLNode {

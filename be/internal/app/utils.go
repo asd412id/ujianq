@@ -119,6 +119,8 @@ func init() {
 	richPolicy.AllowAttrs("class", "style", "colspan", "rowspan").OnElements("td", "th")
 	richPolicy.AllowAttrs("class", "style").OnElements("span", "div", "p")
 	richPolicy.AllowAttrs("class", "style").OnElements("mark")
+	// Persamaan Word (OMML) disimpan sebagai span ber-atribut data-omml.
+	richPolicy.AllowAttrs("data-omml").OnElements("span")
 }
 func SanitizeRichHTML(s string) string {
 	if s == "" {

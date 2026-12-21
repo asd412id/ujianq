@@ -961,6 +961,90 @@ func TestParseDocxOmmlFormula(t *testing.T) {
 	if !strings.Contains(paras[1].HTML, "√(y)") {
 		t.Fatalf("rumus akar tidak terbaca: %s", paras[1].HTML)
 	}
+	if !strings.Contains(paras[0].HTML, `class="math-omml"`) || !strings.Contains(paras[0].HTML, "data-omml=") {
+		t.Fatalf("OMML asli tidak disimpan pada HTML: %s", paras[0].HTML)
+	}
+	if !strings.Contains(paras[1].HTML, `class="math-omml"`) {
+		t.Fatalf("rumus akar tidak menyimpan OMML: %s", paras[1].HTML)
+	}
+	clean := SanitizeRichHTML(paras[0].HTML)
+	if !strings.Contains(clean, "data-omml=") || !strings.Contains(clean, "a/b") {
+		t.Fatalf("SanitizeRichHTML menghapus data-omml: %s", clean)
+	}
+}
+
+func TestSoalDocxOmmlRoundTrip(t *testing.T) {
+	docXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+		`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>` +
+		`<w:p><m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>` +
+		`<m:r><m:t>+</m:t></m:r>` +
+		`<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>` +
+		`</w:body></w:document>`
+	data := buildTestZip(t, map[string][]byte{"word/document.xml": []byte(docXML)})
+	paras, err := parseDocumentBytes(data, "rumus.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	formula := SanitizeRichHTML(paras[0].HTML)
+	if !strings.Contains(formula, "data-omml=") {
+		t.Fatalf("data-omml hilang setelah sanitasi: %s", formula)
+	}
+
+	items := []soalDocItem{{
+		Type: "PG", Num: 1, Bobot: 10, Text: formula,
+		Options: []soalDocChoice{
+			{Key: "A", Text: "<p>Pilihan pertama</p>"},
+			{Key: "B", Text: "<p>Pilihan kedua</p>"},
+		},
+		Corrects: map[string]any{"A": true},
+	}}
+	out, err := buildSoalDocx("Bank Soal", items, "s1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported := ""
+	for _, f := range zr.File {
+		if f.Name != "word/document.xml" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		exported = string(raw)
+	}
+	for _, want := range []string{`xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`, `<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>`, `<m:sSup>`} {
+		if !strings.Contains(exported, want) {
+			t.Fatalf("document.xml hasil ekspor tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(exported, "data-omml") {
+		t.Fatalf("atribut data-omml terbawa ke document.xml: %s", exported)
+	}
+
+	reparsed, err := parseDocumentBytes(out, "ekspor.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := ""
+	for _, p := range reparsed {
+		if strings.Contains(p.HTML, "math-omml") {
+			again = SanitizeRichHTML(p.HTML)
+			break
+		}
+	}
+	if !strings.Contains(again, formula) {
+		t.Fatalf("rumus berubah setelah ekspor-impor:\nsebelum: %s\nsesudah: %s", formula, again)
+	}
 }
 
 func TestSoalDocxTemplateEmbedsExampleImageAndStyles(t *testing.T) {

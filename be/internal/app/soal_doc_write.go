@@ -53,6 +53,7 @@ type docxRun struct {
 	Color  string
 	Shade  string
 	Media  *docxMedia
+	Omml   string
 }
 
 type docxMedia struct {
@@ -120,6 +121,12 @@ func (b *docxBuilder) addHTML(src string) {
 			tag := strings.ToLower(n.Data)
 			if tag == "script" || tag == "style" {
 				return
+			}
+			if tag == "span" {
+				if omml := docNodeOmml(n); omml != "" {
+					cur = append(cur, docxRun{Omml: omml})
+					return
+				}
 			}
 			for _, a := range n.Attr {
 				switch strings.ToLower(a.Key) {
@@ -194,15 +201,37 @@ func (b *docxBuilder) addHTML(src string) {
 	}
 }
 
-func (b *docxBuilder) readImage(n *xhtml.Node) *docxMedia {
-	attr := func(k string) string {
-		for _, a := range n.Attr {
-			if strings.EqualFold(a.Key, k) {
-				return strings.TrimSpace(a.Val)
-			}
+func docNodeAttr(n *xhtml.Node, key string) string {
+	for _, a := range n.Attr {
+		if strings.EqualFold(a.Key, key) {
+			return strings.TrimSpace(a.Val)
 		}
+	}
+	return ""
+}
+
+// docNodeOmml mengambil persamaan OMML yang disimpan pada atribut data-omml.
+func docNodeOmml(n *xhtml.Node) string {
+	if !strings.Contains(strings.ToLower(docNodeAttr(n, "class")), "math-omml") {
 		return ""
 	}
+	raw := docNodeAttr(n, "data-omml")
+	if raw == "" {
+		return ""
+	}
+	decoded, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return ""
+	}
+	omml := strings.TrimSpace(string(decoded))
+	if !strings.HasPrefix(omml, "<m:oMath") {
+		return ""
+	}
+	return omml
+}
+
+func (b *docxBuilder) readImage(n *xhtml.Node) *docxMedia {
+	attr := func(k string) string { return docNodeAttr(n, k) }
 	src := attr("src")
 	if src == "" {
 		return nil
@@ -337,6 +366,10 @@ func (b *docxBuilder) xmlParagraph(p docxPara) string {
 		}
 		if r.Media != nil {
 			sb.WriteString(b.drawingXML(r.Media))
+			continue
+		}
+		if r.Omml != "" {
+			sb.WriteString(r.Omml)
 			continue
 		}
 		if r.Text == "" {
@@ -751,6 +784,7 @@ func buildSoalDocx(title string, items []soalDocItem, soalID, assetBase string) 
 	}
 	docXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 		`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ` +
+		`xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
 		`xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
 		`xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +

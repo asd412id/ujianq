@@ -20,6 +20,15 @@ func docxTemplateImageTag() string {
 	return `<img src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(docxTemplateImage) + `">`
 }
 
+// docxTemplateOmml adalah contoh persamaan Word (OMML) pada template.
+const docxTemplateOmml = `<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>` +
+	`<m:r><m:t>+</m:t></m:r><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>`
+
+// docxTemplateMathSpan menampilkan rumus contoh sekaligus menyimpan OMML aslinya.
+func docxTemplateMathSpan() string {
+	return `<span class="math-omml" data-omml="` + base64.StdEncoding.EncodeToString([]byte(docxTemplateOmml)) + `">x<sup>2</sup> + 1/2</span>`
+}
+
 func safeDocFilename(s string) string {
 	var b strings.Builder
 	for _, r := range strings.TrimSpace(s) {
@@ -43,7 +52,7 @@ func docxTemplateItems() []soalDocItem {
 	return []soalDocItem{
 		{
 			Type: "PG", Num: 1, Bobot: 10, Shuffle: true,
-			Text: `<p>Contoh soal pilihan ganda. Gaya teks yang didukung: <strong>tebal</strong>, <em>miring</em>, <u>garis bawah</u>, <s>coret</s>, <span style="color:#C00000">teks berwarna merah</span>, <mark>teks disorot</mark>, H<sub>2</sub>O, dan x<sup>2</sup>. Penanda [ACAK] di samping tipe soal membuat pilihan jawaban diacak saat ujian; tanpa penanda, pilihan tidak diacak. Bobot nilai diatur pada baris "Bobot: 10" di bawah soal; makin besar bobotnya, makin besar porsi nilainya terhadap total bobot. Ganti teks ini dengan pertanyaan Anda; gambar dapat disisipkan di dalam teks soal atau di bawahnya.</p><p>` + docxTemplateImageTag() + `</p>`,
+			Text: `<p>Contoh soal pilihan ganda. Gaya teks yang didukung: <strong>tebal</strong>, <em>miring</em>, <u>garis bawah</u>, <s>coret</s>, <span style="color:#C00000">teks berwarna merah</span>, <mark>teks disorot</mark>, H<sub>2</sub>O, dan x<sup>2</sup>. Penanda [ACAK] di samping tipe soal membuat pilihan jawaban diacak saat ujian; tanpa penanda, pilihan tidak diacak. Bobot nilai diatur pada baris "Bobot: 10" di bawah soal; makin besar bobotnya, makin besar porsi nilainya terhadap total bobot. Ganti teks ini dengan pertanyaan Anda; gambar dapat disisipkan di dalam teks soal atau di bawahnya. Rumus matematika ditulis sebagai persamaan Word, contoh: ` + docxTemplateMathSpan() + `.</p><p>` + docxTemplateImageTag() + `</p>`,
 			Options: []soalDocChoice{
 				{Key: "A", Text: "<p>Pilihan pertama</p>"},
 				{Key: "B", Text: "<p>Pilihan kedua</p>"},
