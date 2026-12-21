@@ -1,10 +1,15 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, Select, TextInput } from 'flowbite-react';
 import React, { useEffect, useState } from 'react';
 import SearchSelect from '../../components/SearchSelect';
 import PasswordInput from '../../components/PasswordInput';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { NativeSelect } from '../../components/ui/native-select';
+import FormField from '../../components/FormField';
 
-export default function Form({ open = false, data = {}, title = 'Edit User', onSubmit, onClose }: any) {
+export default function Form({ open = false, data = {}, title = 'Ubah Pengguna', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
   const [status, setStatus] = useState({
     show: open,
@@ -62,38 +67,29 @@ export default function Form({ open = false, data = {}, title = 'Edit User', onS
   };
 
   return (
-    <Modal
-      show={status.show}
-      onClose={onClose}
-      size='md'
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
+    <Dialog open={status.show} onOpenChange={(v) => { if (!v) onClose?.(); }}>
+      <DialogContent className='max-w-lg'>
+        <DialogHeader><DialogTitle>{status.title}</DialogTitle></DialogHeader>
       <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2'>
-          {status.error && <Alert color='failure'>{status.error}</Alert>}
+        <DialogBody className='flex flex-col gap-2'>
+          {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
 
-          <div className='flex flex-col'>
-            <Label>Nama</Label>
-            <TextInput name='name' value={form?.name || ''} onChange={handleChange} disabled={status.disabled} required />
-          </div>
+          <FormField label='Nama' htmlFor='name' required>
+            <Input id='name' name='name' value={form?.name || ''} onChange={handleChange} disabled={status.disabled} required />
+          </FormField>
 
-          <div className='flex flex-col'>
-            <Label>Email</Label>
-            <TextInput type='email' name='email' value={form?.email || ''} onChange={handleChange} disabled={status.disabled} required />
-          </div>
+          <FormField label='Email' htmlFor='email' required>
+            <Input id='email' type='email' name='email' value={form?.email || ''} onChange={handleChange} disabled={status.disabled} required />
+          </FormField>
 
-          <div className='flex flex-col'>
-            <Label>Role</Label>
-            <Select name='role' value={form?.role || 'OPERATOR'} onChange={handleChange} disabled={status.disabled}>
+          <FormField label='Peran' htmlFor='role'>
+            <NativeSelect id='role' name='role' value={form?.role || 'OPERATOR'} onChange={handleChange} disabled={status.disabled}>
               <option value='OPERATOR'>OPERATOR</option>
               <option value='PENILAI'>PENILAI</option>
-            </Select>
-          </div>
+            </NativeSelect>
+          </FormField>
 
-          <div className='flex flex-col'>
-            <Label>Sekolah</Label>
+          <FormField label='Sekolah' htmlFor='sekolahId' hint='Kosongkan untuk melepas user dari sekolah.'>
             <SearchSelect
               value={form?.sekolahId ? { id: form.sekolahId, text: form?.sekolah?.name || form.sekolahId } : null}
               placeholder='Pilih sekolah (opsional)'
@@ -104,30 +100,22 @@ export default function Form({ open = false, data = {}, title = 'Edit User', onS
               }}
               url='/superadmin/sekolahs/select'
             />
-            <div className='mt-1 text-[11px] font-semibold text-slate-500'>
-              Kosongkan untuk melepas user dari sekolah.
-            </div>
-          </div>
+          </FormField>
 
-          <div className='flex flex-col'>
-            <Label>{form?.id ? 'Password Baru (opsional)' : 'Password'}</Label>
+          <FormField label={form?.id ? 'Password Baru (opsional)' : 'Password'} htmlFor='password'>
             <PasswordInput name='password' value={form?.password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
-          </div>
+          </FormField>
 
-          <div className='flex flex-col'>
-            <Label>{form?.id ? 'Ulang Password Baru' : 'Ulang Password'}</Label>
+          <FormField label={form?.id ? 'Ulang Password Baru' : 'Ulang Password'} htmlFor='confirm_password'>
             <PasswordInput name='confirm_password' value={form?.confirm_password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
-          </div>
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button color='gray' type='button' onClick={onClose} disabled={status.disabled}>
-            BATAL
-          </Button>
-        </Modal.Footer>
+          </FormField>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant='outline' type='button' onClick={onClose} disabled={status.disabled}>Batal</Button>
+          <Button type='submit' disabled={status.disabled}>Simpan</Button>
+        </DialogFooter>
       </form>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }

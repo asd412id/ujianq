@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { Alert, Card, Spinner } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
@@ -10,6 +9,9 @@ import { useNavigate } from 'react-router-dom';
 import { DataUjian } from '../../recoil/atom/DataUjian';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { MonitoringInterval } from '../../recoil/atom/MonitoringInterval';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Card } from '../../components/ui/card';
+import { Loader2 } from 'lucide-react';
 
 export default function Index() {
   const userData = useRecoilValue(userDataAtom);
@@ -68,7 +70,7 @@ export default function Index() {
         setUjians((p) => ({ ...p, loading: false, loaded: true }));
         setIsLogin(false);
         setDataUjian(null);
-        setError('Gagal memuat data ujian. Respon server tidak valid.');
+        setError('Gagal memuat data ujian. Silakan coba lagi.');
         setTimeout(() => {
           setError(null);
         }, 3000);
@@ -212,7 +214,7 @@ export default function Index() {
                 </div>
               </div>
               <div className='flex flex-wrap items-center gap-2 sm:justify-end'>
-                <span className='inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200'>ID: {userData.username}</span>
+                <span className='inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200'>Nomor Peserta: {userData.username}</span>
                 <span className='inline-flex items-center rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200'>Ruang: {userData.ruang ?? '-'}</span>
                 <span className='inline-flex items-center rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200'>JK: {userData.jk === 'L' ? 'Laki-Laki' : 'Perempuan'}</span>
               </div>
@@ -235,7 +237,7 @@ export default function Index() {
                 <div className='relative mt-4 flex flex-col gap-2'>
                   {ujians.loading ? (
                     <div className='flex items-center justify-center rounded-xl border border-slate-200 bg-white/60 py-10'>
-                      <Spinner size={'xl'} color={'success'} />
+                      <Loader2 className='h-8 w-8 animate-spin text-emerald-600' />
                     </div>
                   ) : ujians.datas.length ? (
                     <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1'>
@@ -249,9 +251,9 @@ export default function Index() {
                               setOpenDialog(true);
                             }}
                           >
-                            <div className='flex flex-col gap-2'>
+                            <div className='flex flex-col gap-2 p-4'>
                               <div className='min-w-0'>
-                                <div className='text-xs font-semibold italic text-sky-700/90'>
+                                <div className='text-xs font-semibold italic text-sky-800'>
                                   {v.jadwal_kategory.name + (v.jadwal_kategory.desc ? ' (' + v.jadwal_kategory.desc + ')' : '')}
                                 </div>
                                 <h5 className='mt-0.5 break-words text-lg font-semibold leading-tight text-slate-900'>{v.name}</h5>
@@ -284,7 +286,7 @@ export default function Index() {
                       })}
                     </div>
                   ) : (
-                    <Alert className='shadow-sm shadow-slate-900/5'>Tidak ada ujian saat ini</Alert>
+                    <Alert className='shadow-sm shadow-slate-900/5'><AlertDescription>Tidak ada ujian saat ini</AlertDescription></Alert>
                   )}
                 </div>
               </div>
@@ -304,7 +306,7 @@ export default function Index() {
 
                 {ujians.datas.length === 0 && initialRiwayatLoading && (
                   <div className='mt-4 flex items-center justify-center rounded-xl border border-slate-200 bg-white/60 py-10'>
-                    <Spinner size={'xl'} color={'success'} />
+                    <Loader2 className='h-8 w-8 animate-spin text-emerald-600' />
                   </div>
                 )}
 
@@ -320,9 +322,9 @@ export default function Index() {
                     {dataLogin?.datas.length ? dataLogin.datas.map((v, i) => {
                       return (
                         <Card key={i} className='rounded-xl border border-slate-200 bg-amber-50/80 text-amber-700 shadow-sm shadow-slate-900/5'>
-                          <div className='flex flex-col gap-2'>
+                          <div className='flex flex-col gap-2 p-4'>
                             <div className='min-w-0'>
-                              <div className='text-xs font-semibold italic text-amber-700/90'>
+                              <div className='text-xs font-semibold italic text-amber-800'>
                                 {v.jadwal.jadwal_kategory.name + (v.jadwal.jadwal_kategory.desc ? ' (' + v.jadwal.jadwal_kategory.desc + ')' : '')}
                               </div>
                               <h5 className='mt-0.5 break-words text-lg font-semibold leading-tight text-slate-900'>{v.jadwal.name}</h5>
@@ -356,13 +358,13 @@ export default function Index() {
                           </div>
                         </Card>
                       );
-                    }) : <Alert className='mt-4 shadow-sm shadow-slate-900/5'>Anda belum mengerjakan ujian</Alert>}
+                    }) : <Alert className='mt-4 shadow-sm shadow-slate-900/5'><AlertDescription>Anda belum mengerjakan ujian</AlertDescription></Alert>}
                   </InfiniteScroll>
                 )}
 
                 {ujians.datas.length > 0 && (
                   <div className='mt-4'>
-                    <Alert className='shadow-sm shadow-slate-900/5'>Riwayat ujian dapat dilihat setelah tidak ada ujian aktif.</Alert>
+                    <Alert className='shadow-sm shadow-slate-900/5'><AlertDescription>Riwayat ujian dapat dilihat setelah tidak ada ujian aktif.</AlertDescription></Alert>
                   </div>
                 )}
               </div>
@@ -377,7 +379,7 @@ export default function Index() {
   return (
     <AuthPeserta title={'Data Peserta Ujian'} error={error}>
       <div className='flex items-center justify-center py-20'>
-        <Spinner size={'xl'} color={'success'} />
+        <Loader2 className='h-8 w-8 animate-spin text-emerald-600' />
       </div>
     </AuthPeserta>
   );

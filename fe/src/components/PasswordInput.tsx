@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { TextInput } from 'flowbite-react';
-import { HiEye, HiEyeOff } from 'react-icons/hi';
+import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { Input } from './ui/input';
+import { cn } from '../lib/utils';
 
 export default function PasswordInput({
   id,
@@ -16,12 +17,11 @@ export default function PasswordInput({
   ...props
 }: any) {
   const [show, setShow] = useState(false);
-  const Icon = show ? HiEyeOff : HiEye;
-  const SpacerRightIcon = useMemo(() => () => null, []);
+  const Icon = show ? EyeOff : Eye;
 
   return (
     <div className='relative'>
-      <TextInput
+      <Input
         {...props}
         id={id}
         name={name}
@@ -30,20 +30,18 @@ export default function PasswordInput({
         disabled={disabled}
         required={required}
         placeholder={placeholder}
-        sizing={sizing}
         autoComplete={autoComplete}
         type={show ? 'text' : 'password'}
-        rightIcon={SpacerRightIcon}
-        className={className}
+        className={cn('pr-10', className)}
       />
       <button
         type='button'
         onClick={() => setShow((s) => !s)}
         disabled={disabled}
         aria-label={show ? 'Sembunyikan password' : 'Tampilkan password'}
-        className='absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-60'
+        className='absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60'
       >
-        <Icon className='h-5 w-5' />
+        <Icon className='h-4 w-4' />
       </button>
     </div>
   );

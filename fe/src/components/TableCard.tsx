@@ -1,6 +1,7 @@
 import React from 'react';
-import { Spinner } from 'flowbite-react';
+import { Loader2 } from 'lucide-react';
 import EmptyState from './EmptyState';
+import { cn } from '../lib/utils';
 
 export default function TableCard({
   children,
@@ -14,28 +15,22 @@ export default function TableCard({
   contentClassName = ''
 }: any) {
   return (
-    <div className={'relative w-full rounded-2xl border border-slate-200/70 bg-white/70 shadow-sm shadow-slate-900/5 backdrop-blur dark:border-gray-800 dark:bg-gray-900/70 ' + className}>
-      <div className={'relative ' + contentClassName}>
+    <div className={cn('relative w-full overflow-hidden rounded-xl border border-border bg-card shadow-card', className)}>
+      <div className={cn('relative', contentClassName)}>
         {loading && (
-          <div className='absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl bg-white/40 backdrop-blur-sm dark:bg-gray-900/40'>
-            <Spinner />
-            <span className='text-sm font-semibold text-slate-700 dark:text-slate-200'>{loadingText}</span>
+          <div className='absolute inset-0 z-10 flex items-center justify-center gap-2 bg-card/70 backdrop-blur-sm'>
+            <Loader2 className='h-4 w-4 animate-spin text-primary' />
+            <span className='text-sm font-medium text-muted-foreground'>{loadingText}</span>
           </div>
         )}
 
         {empty ? (
           <div className='p-4'>
-            <EmptyState
-              title={emptyTitle}
-              description={emptyDescription}
-              compact={emptyCompact}
-            />
+            <EmptyState title={emptyTitle} description={emptyDescription} compact={emptyCompact} />
           </div>
         ) : (
           <div className='w-full overflow-x-auto [&_.shadow-md]:shadow-none [&_.shadow]:shadow-none [&_.sm\:rounded-lg]:rounded-none [&_.rounded-lg]:rounded-none'>
-            <div className='min-w-[720px] sm:min-w-0'>
-              {children}
-            </div>
+            {children}
           </div>
         )}
       </div>

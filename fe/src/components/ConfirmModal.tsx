@@ -1,7 +1,16 @@
-import { Button, Modal } from 'flowbite-react'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { Button } from './ui/button';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 
-export default function ConfirmModal({ open = false, children, accept = "Ya", reject = "Tidak", onSubmit, onClose }: any) {
+export default function ConfirmModal({ open = false, children, accept = 'Ya', reject = 'Tidak', onSubmit, onClose, title = 'Konfirmasi' }: any) {
   const [show, setShow] = useState(open);
   const [disabled, setDisabled] = useState(false);
 
@@ -13,37 +22,25 @@ export default function ConfirmModal({ open = false, children, accept = "Ya", re
   const submit = () => {
     setDisabled(true);
     onSubmit();
-  }
+  };
 
   return (
-    <Modal
-      show={show}
-      size="md"
-      popup={true}
-      onClose={onClose}
-    >
-      <Modal.Header />
-      <Modal.Body>
-        <div className="text-center">
-          <div>{children}</div>
-          <div className="flex justify-center gap-4">
-            <Button
-              color="failure"
-              onClick={submit}
-              disabled={disabled}
-            >
-              {accept}
-            </Button>
-            <Button
-              color="gray"
-              onClick={onClose}
-              disabled={disabled}
-            >
-              {reject}
-            </Button>
-          </div>
-        </div>
-      </Modal.Body>
-    </Modal>
-  )
+    <AlertDialog open={show} onOpenChange={(value) => !value && onClose?.()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <div className='text-[13px] leading-relaxed text-muted-foreground'>{children}</div>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={disabled} onClick={onClose}>
+            {reject}
+          </AlertDialogCancel>
+          <Button variant='destructive' onClick={submit} disabled={disabled}>
+            {disabled ? <Loader2 className='h-4 w-4 animate-spin' /> : null}
+            {accept}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }

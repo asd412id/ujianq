@@ -1,10 +1,16 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, Textarea, TextInput, ToggleSwitch } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import DateTimePicker from '../../components/DateTimePicker';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import SearchSelect from '../../components/SearchSelect';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { Textarea } from '../../components/ui/textarea';
+import { Switch } from '../../components/ui/switch';
+import FormField from '../../components/FormField';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const dataUser = useRecoilValue(userDataAtom);
@@ -58,30 +64,23 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     }
   }
   return (
-    <Modal
-      show={status.show}
-      onClose={onClose}
-      position='top-center'
-      size='5xl'
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
-      <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2'>
-          {status.error && <Alert color={`failure`}>{status.error}</Alert>}
+    <Dialog open={status.show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-4xl'>
+        <DialogHeader>
+          <DialogTitle>{status.title}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit}>
+          <DialogBody className='flex flex-col gap-4'>
+          {status.error && <Alert variant='destructive'><AlertDescription>Terjadi kesalahan. Silakan coba lagi.</AlertDescription></Alert>}
           <div className="flex flex-col md:flex-row gap-2 md:gap-5">
             <div className="flex w-full flex-col gap-2">
-              <div className="flex flex-col">
-                <Label htmlFor='name'>Nama Ujian</Label>
-                <TextInput id='name' name='name' value={form.name} onChange={handleChange} disabled={status.disabled} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='desc'>Deskripsi</Label>
+              <FormField label='Nama Ujian' htmlFor='name'>
+                <Input id='name' name='name' value={form.name} onChange={handleChange} disabled={status.disabled} />
+              </FormField>
+              <FormField label='Deskripsi' htmlFor='desc'>
                 <Textarea rows={3} id='desc' name='desc' value={form.desc} onChange={handleChange} disabled={status.disabled} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='start'>Mulai</Label>
+              </FormField>
+              <FormField label='Mulai' htmlFor='start'>
                 <DateTimePicker
                   id={'start'}
                   value={form.start}
@@ -90,9 +89,8 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   }}
                   showTime={true}
                   disabled={status.disabled} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='end'>Selesai</Label>
+              </FormField>
+              <FormField label='Selesai' htmlFor='end'>
                 <DateTimePicker
                   id={'end'}
                   value={form.end}
@@ -101,72 +99,46 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                   }}
                   showTime={true}
                   disabled={status.disabled} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='duration'>Durasi (Menit)</Label>
-                <TextInput id='duration' type={'number'} name='duration' value={form.duration} onChange={handleChange} disabled={status.disabled} />
-              </div>
+              </FormField>
+              <FormField label='Durasi (Menit)' htmlFor='duration'>
+                <Input id='duration' type='number' name='duration' value={form.duration} onChange={handleChange} disabled={status.disabled} />
+              </FormField>
             </div>
             <div className="flex w-full flex-col gap-2">
-              <div className="flex flex-col">
-                <Label htmlFor='soals'>Pilih Soal</Label>
-              <SearchSelect url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
+              <FormField label='Pilih Soal' htmlFor='soals'>
+                <SearchSelect url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
                   setForm(prev => ({ ...prev, soals: e }));
                 }} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='soal_count'>Jumlah Soal</Label>
-                <TextInput id='soal_count' type={'number'} name='soal_count' value={form.soal_count} onChange={handleChange} disabled={status.disabled} />
-              </div>
-              <div className="flex flex-col">
-                <Label htmlFor='ruangs'>Pilih Ruang</Label>
-              <SearchSelect value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
+              </FormField>
+              <FormField label='Jumlah Soal' htmlFor='soal_count'>
+                <Input id='soal_count' type='number' name='soal_count' value={form.soal_count} onChange={handleChange} disabled={status.disabled} />
+              </FormField>
+              <FormField label='Pilih Ruang' htmlFor='ruangs'>
+                <SearchSelect value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
                   setForm(prev => ({ ...prev, ruangs: e }));
                 }} url='/search/ruang' />
-              </div>
+              </FormField>
               {operatorLike &&
-                <div className="flex flex-col">
-                  <Label htmlFor='ruangs'>Pilih Penilai</Label>
+                <FormField label='Pilih Penilai' htmlFor='penilais'>
                   <SearchSelect multiple value={form.penilais} placeholder='Pilih Penilai' onChange={e => {
                     setForm(prev => ({ ...prev, penilais: e }));
                   }} url='/search/penilai' />
-                </div>
+                </FormField>
               }
-              <ToggleSwitch name='shuffle' label='Acak  Soal' checked={form.shuffle} onChange={(e) => {
-                setForm(prev => ({ ...prev, shuffle: e }));
-              }} />
-              <ToggleSwitch name='show_score' label='Tampilkan Nilai' checked={form.show_score} onChange={(e) => {
-                setForm(prev => ({ ...prev, show_score: e }));
-              }} />
-              <ToggleSwitch name='partial_scoring' label='Nilai Parsial (PGK/BS/JD)' checked={form.partial_scoring !== false} onChange={(e) => {
-                setForm(prev => ({ ...prev, partial_scoring: e }));
-              }} />
-              <div className='py-0.5'>
-                <ToggleSwitch name='strict_page' label='Kunci Halaman' checked={Boolean(form.strict_page)} onChange={(e) => {
-                  setForm(prev => ({ ...prev, strict_page: e }));
-                }} />
-              </div>
-              <ToggleSwitch name='active' label='Aktifkan Jadwal' checked={form.active} onChange={(e) => {
-                setForm(prev => ({ ...prev, active: e }));
-              }} />
+              <div className='flex items-center justify-between gap-3'><span className='text-sm font-medium'>Acak Soal</span><Switch checked={Boolean(form.shuffle)} onCheckedChange={(e) => setForm(prev => ({ ...prev, shuffle: e }))} /></div>
+              <div className='flex items-center justify-between gap-3'><span className='text-sm font-medium'>Tampilkan Nilai</span><Switch checked={Boolean(form.show_score)} onCheckedChange={(e) => setForm(prev => ({ ...prev, show_score: e }))} /></div>
+              <div className='flex items-center justify-between gap-3'><span className='text-sm font-medium'>Nilai Parsial (PGK/BS/JD)</span><Switch checked={form.partial_scoring !== false} onCheckedChange={(e) => setForm(prev => ({ ...prev, partial_scoring: e }))} /></div>
+              <div className='flex items-center justify-between gap-3 py-0.5'><span className='text-sm font-medium'>Kunci Halaman</span><Switch checked={Boolean(form.strict_page)} onCheckedChange={(e) => setForm(prev => ({ ...prev, strict_page: e }))} /></div>
+              <div className='flex items-center justify-between gap-3'><span className='text-sm font-medium'>Aktifkan Jadwal</span><Switch checked={Boolean(form.active)} onCheckedChange={(e) => setForm(prev => ({ ...prev, active: e }))} /></div>
             </div>
           </div>
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button
-            type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button
-            color="gray"
-            type='button'
-            onClick={onClose}
-            disabled={status.disabled}
-          >
-            BATAL
-          </Button>
-        </Modal.Footer>
-      </form>
-    </Modal>
+          </DialogBody>
+          <DialogFooter>
+            <Button type='submit' disabled={status.disabled}>Simpan</Button>
+            <Button variant='outline' type='button' onClick={onClose} disabled={status.disabled}>Batal</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

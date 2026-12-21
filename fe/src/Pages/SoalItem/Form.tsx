@@ -1,6 +1,13 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, Select, TextInput, ToggleSwitch } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import FormField from '../../components/FormField';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { NativeSelect } from '../../components/ui/native-select';
+import { Switch } from '../../components/ui/switch';
 import { cloneDeep } from 'lodash';
 import Editor from '../../components/Editor';
 import { base64Extension, getBuffer, imgSrcs } from '../../utils/Helpers';
@@ -127,7 +134,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       setLineId(null);
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
+      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
     }
   }
 
@@ -156,7 +163,6 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     return { text, assets };
   }
 
-
   const closeForm = () => {
     if (lint) {
       clearInterval(lint);
@@ -167,52 +173,37 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   }
 
   return (
-    <Modal
-      show={status.show}
-      onClose={closeForm}
-      size='6xl'
-      position={'top-center'}
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
-      <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2 relative ck-content'>
-          {status.error && <Alert color={`failure`}>{status.error}</Alert>}
-          <div className="flex gap-3">
-            <div className="flex flex-col">
-              <Label>Nomor Soal</Label>
-              <div className="flex">
-                <TextInput type={`number`} name='num' value={ftemp?.num} onChange={handleChange} disabled={status.disabled} required />
-              </div>
-            </div>
-            <div className="flex flex-col">
-              <Label>Tipe Soal</Label>
-              <div className='flex'>
-                <Select name='type' value={ftemp?.type} onChange={handleChange} disabled={status.disabled} required>
+    <Dialog open={status.show} onOpenChange={(value) => { if (!value) closeForm(); }}>
+      <DialogContent className='max-w-6xl max-h-[90vh]'>
+        <DialogHeader><DialogTitle>{status.title}</DialogTitle></DialogHeader>
+        <form onSubmit={submit}>
+        <DialogBody className='flex flex-col gap-3 relative ck-content'>
+          {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <FormField label='Nomor Soal' htmlFor='num' required>
+              <Input id='num' type='number' name='num' value={ftemp?.num} onChange={handleChange} disabled={status.disabled} required />
+            </FormField>
+            <FormField label='Tipe Soal' htmlFor='type' required>
+                <NativeSelect name='type' value={ftemp?.type} onChange={handleChange} disabled={status.disabled} required>
                   <option value="PG">Pilihan Ganda</option>
                   <option value="PGK">Pilihan Ganda Kompleks</option>
                   <option value="IS">Isian Singkat</option>
                   <option value="BS">Benar/Salah</option>
                   <option value="JD">Menjodohkan</option>
                   <option value="U">Uraian</option>
-                </Select>
-              </div>
-            </div>
-            <div className="flex flex-col">
-              <Label>Bobot</Label>
+                </NativeSelect>
+            </FormField>
+            <FormField label='Bobot' htmlFor='bobot' required>
               <div className="flex gap-3 items-center">
-                <TextInput type={`number`} name='bobot' value={ftemp?.bobot} onChange={handleChange} disabled={status.disabled} required />
-                {(ftemp.type !== 'U' && ftemp.type !== 'IS') && <ToggleSwitch checked={ftemp?.shuffle} onChange={e => {
-                  setFtemp((prev) => ({ ...prev, shuffle: e }));
-                }} label={ftemp.shuffle ? 'Acak Pilihan' : 'Pilihan Tidak Diacak'} />}
+                <Input id='bobot' type='number' name='bobot' value={ftemp?.bobot} onChange={handleChange} disabled={status.disabled} required />
+                {(ftemp.type !== 'U' && ftemp.type !== 'IS') && <div className='flex items-center gap-2 whitespace-nowrap'><Switch checked={ftemp?.shuffle} onCheckedChange={(value) => setFtemp((prev) => ({ ...prev, shuffle: value }))} /><span className='text-sm'>{ftemp.shuffle ? 'Acak Pilihan' : 'Pilihan Tidak Diacak'}</span></div>}
               </div>
-            </div>
+            </FormField>
           </div>
           <div className="flex flex-col mb-4">
             <div className="flex gap-1 items-center justify-between mb-1">
               <Label>Teks Soal</Label>
-              <Button size={'xs'} color='dark' pill={true} onClick={() => setHideElementA(!hideElementA)}>{hideElementA ? 'Edit' : 'Selesai'}</Button>
+              <Button size='sm' onClick={() => setHideElementA(!hideElementA)}>{hideElementA ? 'Edit' : 'Selesai'}</Button>
             </div>
             {hideElementA === true ?
               <SafeHtml onDoubleClick={() => setHideElementA(!hideElementA)} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={ftemp?.text ? ftemp?.text : '<p><i>Belum ada teks soal</i></p>'} />
@@ -238,7 +229,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <div className="flex flex-col">
                 <div className="flex gap-1 items-center justify-between mb-1">
                   <Label>Jawaban</Label>
-                  <Button size={'xs'} color='dark' pill={true} onClick={() => setHideElementB(!hideElementB)}>{hideElementB ? 'Edit' : 'Selesai'}</Button>
+                  <Button size='sm' onClick={() => setHideElementB(!hideElementB)}>{hideElementB ? 'Edit' : 'Selesai'}</Button>
                 </div>
                 {hideElementB === true ?
                   <SafeHtml onDoubleClick={() => setHideElementB(!hideElementB)} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={ftemp?.answer ? ftemp?.answer : '<p><i>Jawaban belum diisi</i></p>'} />
@@ -271,24 +262,15 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                     </div>
                     : <div className="flex flex-col">
                       <Label>Jawaban</Label>
-                      <TextInput name='answer' value={ftemp?.answer} onChange={handleChange} disabled={status.disabled} />
+                      <Input name='answer' value={ftemp?.answer} onChange={handleChange} disabled={status.disabled} />
                     </div>}
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button
-            type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button
-            color="gray"
-            type='button'
-            onClick={closeForm}
-            disabled={status.disabled}
-          >
-            BATAL
-          </Button>
-        </Modal.Footer>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild><Button type='button' variant='outline' onClick={closeForm} disabled={status.disabled}>Batal</Button></DialogClose>
+          <Button type='submit' disabled={status.disabled}>Simpan</Button>
+        </DialogFooter>
       </form>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -1,8 +1,7 @@
 import axios from 'axios';
-import { Button, Dropdown, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { HiCloudDownload, HiCloudUpload, HiOutlineQuestionMarkCircle, HiPencil, HiTrash } from 'react-icons/hi';
-import { FaIdCard } from 'react-icons/fa';
+import { HiCloudDownload, HiCloudUpload, HiOutlineQuestionMarkCircle } from 'react-icons/hi';
+import { Loader2, Pencil, Trash2, RotateCcw, CreditCard } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
@@ -10,14 +9,17 @@ import Auth from '../../layouts/Auth';
 import Form from './Form';
 import Excel from 'exceljs';
 import { BsFileSpreadsheet, BsTrash2 } from 'react-icons/bs';
-import { DropdownItem } from 'flowbite-react/lib/esm/components/Dropdown/DropdownItem';
 import KartuPeserta from './KartuPeserta';
-import { AiOutlineLogout } from 'react-icons/ai';
 import MonitorConfirm from '../Jadwal/MonitorConfirm';
 import { handleDownload, escapeHtml } from '../../utils/Helpers';
 import ConfirmModal from '../../components/ConfirmModal';
 import SearchSelect from '../../components/SearchSelect';
 import SafeHtml from '../../components/SafeHtml';
+import PageToolbar from '../../components/PageToolbar';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../../components/ui/dropdown-menu';
 
 export default function Index() {
   const [datas, setDatas] = useState(null);
@@ -69,7 +71,7 @@ export default function Index() {
     setStatus((s) => ({
       ...s,
       loaded: true,
-      error: err.response?.data?.message ?? 'Gagal memproses data'
+      error: 'Terjadi kesalahan. Silakan coba lagi.'
     }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -111,7 +113,7 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: 'Terjadi kesalahan. Silakan coba lagi.'
       }));
     } finally {
       inFlightRef.current = false;
@@ -253,8 +255,8 @@ export default function Index() {
         onClose={() => setDestroyBatch({ show: false, ruang: '' })}
         onSubmit={destroyAll}>
         <div className="mb-5">
-          <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200" />
-          <h3 className="mb-3 text-lg font-normal text-gray-500 dark:text-gray-400">
+          <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-red-600" />
+          <h3 className="mb-3 text-lg font-normal text-muted-foreground">
             Anda yakin ingin menghapus data peserta pada ruangan ini?
           </h3>
           <div className="flex justify-center">
@@ -286,45 +288,40 @@ export default function Index() {
       />
 
       <div className="flex flex-col gap-4">
-        <div className="relative z-20 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between overflow-visible">
-          <div className="flex flex-col md:flex-row flex-wrap gap-2">
-            <Button type='button' size={`sm`}
+        <PageToolbar className='relative z-20'
+          left={<>
+            <Button type='button' size='sm'
               onClick={() => {
                 setForm({ data: initForm, title: 'Data Baru', show: true });
               }} disabled={!status.loaded}>Tambah Data</Button>
             {datas?.datas?.length > 0 &&
               <>
-                <Button type='button' size={`sm`} color='purple' onClick={() => downloadKartu()} disabled={!status.loaded}><FaIdCard className='w-4 h-4 mr-1' /> Download Kartu</Button>
-                <Button type='button' size={`sm`} color='failure' onClick={() => {
+                <Button type='button' size='sm' variant='secondary' onClick={() => downloadKartu()} disabled={!status.loaded}><CreditCard /> Download Kartu</Button>
+                <Button type='button' size='sm' variant='destructive' onClick={() => {
                   setDestroyBatch({ show: true, ruang: '' });
-                }} disabled={!status.loaded}><BsTrash2 className='w-4 h-4 mr-1' /> Hapus Semua</Button>
-                <Button type='button' size={`sm`} color='success' onClick={() => {
+                }} disabled={!status.loaded}><BsTrash2 /> Hapus Semua</Button>
+                <Button type='button' size='sm' variant='success' onClick={() => {
                   setConfirm({ text: 'Yakin ingin mereset login semua peserta?', url: '/pesertas/reset', show: true });
-                }} disabled={!status.loaded}><AiOutlineLogout className='w-4 h-4 mr-1' /> Reset Login</Button>
+                }} disabled={!status.loaded}><RotateCcw /> Reset Login</Button>
               </>
             }
-            <Dropdown
-              size={'sm'}
-              color='gray'
-              label={<div className='flex items-center text-green-600'><BsFileSpreadsheet className='w-4 h-4 mr-1' /> Excel</div>}
-            >
-              <DropdownItem icon={HiCloudDownload} onClick={() => handleDownload('/templates/template_peserta.xlsx', 'DATA PESERTA UJIAN.xlsx')}>
-                Download Template Excel
-              </DropdownItem>
-              <DropdownItem icon={HiCloudUpload}
-                onClick={() => {
-                  if (status.loaded) uexcel.current.click();
-                }}>
-                Impor Excel
-              </DropdownItem>
-            </Dropdown>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type='button' size='sm' variant='outline' className='text-success'><BsFileSpreadsheet /> Excel</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuItem onClick={() => handleDownload('/templates/template_peserta.xlsx', 'DATA PESERTA UJIAN.xlsx')}>
+                  <HiCloudDownload /> Download Template Excel
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { if (status.loaded) uexcel.current.click(); }}>
+                  <HiCloudUpload /> Impor Excel
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <input type="file" ref={uexcel} className='hidden' accept='.xls,.xlsx,.ods' onChange={importExcel} />
-          </div>
-          <div className="w-full lg:w-72">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
-          </div>
-        </div>
+          </>}
+          right={<Input type='search' className='w-full sm:w-72' placeholder='Cari data ...' onChange={searchData} />}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -338,70 +335,46 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table hoverable={true} className='w-full'>
-                <Table.Head>
-                  <Table.HeadCell>
-                    No.
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Nama
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Username
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Jenis Kelamin
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Ruang
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    <span className="sr-only">
-                      Edit
-                    </span>
-                  </Table.HeadCell>
-                </Table.Head>
-                <Table.Body className="divide-y">
+              <Table className='w-full'>
+                <TableHeader><TableRow>
+                  <TableHead>No.</TableHead>
+                  <TableHead>Nama</TableHead>
+                  <TableHead>Nomor Peserta</TableHead>
+                  <TableHead>Jenis Kelamin</TableHead>
+                  <TableHead>Ruang</TableHead>
+                  <TableHead><span className="sr-only">Aksi</span></TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
                   {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                    return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                      <Table.Cell>
-                        {i + 1}.
-                      </Table.Cell>
-                      <Table.Cell className="whitespace-nowrap font-medium text-slate-800">
-                        {v.name}
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className='text-slate-600'>{v.username}</span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        {v.jk === 'L' ? 'Laki-Laki' : 'Perempuan'}
-                      </Table.Cell>
-                      <Table.Cell>
-                        {v.ruang}
-                      </Table.Cell>
-                      <Table.Cell>
+                    return <TableRow key={v.id}>
+                      <TableCell>{i + 1}.</TableCell>
+                      <TableCell className="whitespace-nowrap font-medium">{v.name}</TableCell>
+                      <TableCell><span className='text-muted-foreground'>{v.username}</span></TableCell>
+                      <TableCell>{v.jk === 'L' ? 'Laki-Laki' : 'Perempuan'}</TableCell>
+                      <TableCell>{v.ruang}</TableCell>
+                      <TableCell>
                         <div className="flex justify-end gap-1 whitespace-nowrap">
                           {v.token !== null &&
-                            <Button className='py-1 px-0' pill={true} size={`xs`} color='purple' title='Reset Login'
+                            <Button variant='ghost' size='icon-sm' aria-label='Reset login peserta' title='Reset Login'
                               onClick={() => {
                                 setConfirm({ text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`, url: `/pesertas/${v.id}/reset`, show: true });
-                              }}><AiOutlineLogout className='w-3 h-3' /></Button>
+                              }}><RotateCcw /></Button>
                           }
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
+                          <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
                             onClick={() => {
                               setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
-                            }}><HiPencil className='w-3 h-3' /></Button>
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
+                            }}><Pencil /></Button>
+                          <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
                             onClick={() => {
                               setDestroy({ link: `/pesertas/${v.id}`, title: v.name, show: true });
-                            }}><HiTrash className='w-3 h-3' /></Button>
+                            }}><Trash2 /></Button>
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   })}
-                </Table.Body>
+                </TableBody>
               </Table>
             </InfiniteScroll>
         </TableCard>

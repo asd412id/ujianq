@@ -1,75 +1,30 @@
-import axios from 'axios'
-import React, { useCallback, useEffect, useState } from 'react'
-import { GiGraduateCap } from 'react-icons/gi'
-import { HiUserGroup } from 'react-icons/hi'
-import { ImBooks } from 'react-icons/im'
-import { MdLibraryBooks, MdSchedule, MdStorage } from 'react-icons/md'
-import { useRecoilValue } from 'recoil'
-import Auth from '../layouts/Auth'
-import { userDataAtom } from '../recoil/atom/userAtom'
-import { formatBytes, splitBytes } from '../utils/Helpers'
+import axios from 'axios';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BookOpen, CalendarDays, GraduationCap, HardDrive, Library, Users } from 'lucide-react';
+import { useRecoilValue } from 'recoil';
+import Auth from '../layouts/Auth';
+import { userDataAtom } from '../recoil/atom/userAtom';
+import { formatBytes, splitBytes } from '../utils/Helpers';
+import { Card } from '../components/ui/card';
+import { Skeleton } from '../components/ui/skeleton';
 
-const accentMap = {
-  emerald: {
-    iconBg: 'bg-emerald-500',
-    glow: 'from-emerald-500/10 via-transparent to-transparent',
-    ring: 'ring-emerald-100'
-  },
-  violet: {
-    iconBg: 'bg-violet-500',
-    glow: 'from-violet-500/10 via-transparent to-transparent',
-    ring: 'ring-violet-100'
-  },
-  amber: {
-    iconBg: 'bg-amber-500',
-    glow: 'from-amber-500/10 via-transparent to-transparent',
-    ring: 'ring-amber-100'
-  },
-  fuchsia: {
-    iconBg: 'bg-fuchsia-500',
-    glow: 'from-fuchsia-500/10 via-transparent to-transparent',
-    ring: 'ring-fuchsia-100'
-  },
-  rose: {
-    iconBg: 'bg-rose-500',
-    glow: 'from-rose-500/10 via-transparent to-transparent',
-    ring: 'ring-rose-100'
-  },
-  sky: {
-    iconBg: 'bg-sky-500',
-    glow: 'from-sky-500/10 via-transparent to-transparent',
-    ring: 'ring-sky-100'
-  }
-};
-
-function StatCard({ label, value, icon: Icon, accent = 'sky', loading: cardLoading = false }) {
-  const a = accentMap[accent] ?? accentMap.sky;
-
+function StatCard({ label, value, icon: Icon, loading: cardLoading = false }: any) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-slate-200/60 bg-white/70 backdrop-blur shadow-sm shadow-slate-900/5 transition hover:shadow-md">
-      <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${a.glow}`} />
-      <div className="relative flex items-center gap-4 p-5">
-        <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${a.iconBg} ring-4 ${a.ring} ring-opacity-60`}
-        >
-          <Icon className="h-7 w-7 fill-white" />
+    <Card className='p-5'>
+      <div className='flex items-start gap-4'>
+        <div className='flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary'>
+          <Icon className='h-5 w-5' />
         </div>
-        <div className="flex-1">
-          <div className="text-xs font-semibold tracking-wider text-slate-500">
-            {label}
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            {cardLoading ? (
-              <div className="flex flex-col gap-2">
-                <div className="h-7 w-24 animate-pulse rounded-lg bg-slate-200/80 dark:bg-slate-700/70" />
-                <div className="h-3 w-16 animate-pulse rounded bg-slate-200/60 dark:bg-slate-700/50" />
-              </div>
-            ) : (
-              <div className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-800">{value}</div>
-            )}
-          </div>
+        <div className='min-w-0 flex-1'>
+          <p className='text-[11px] font-bold uppercase tracking-wider text-muted-foreground'>{label}</p>
+          {cardLoading ? (
+            <Skeleton className='mt-2 h-7 w-20' />
+          ) : (
+            <div className='mt-1 break-words text-2xl font-bold leading-tight tracking-tight text-foreground'>{value}</div>
+          )}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -90,8 +45,6 @@ export default function Dashboard() {
     totalStorageUsedBytes: 0,
     totalMaxStorageBytes: 0
   });
-
-  // Using imported splitBytes from Helpers
 
   const getStatus = useCallback(async () => {
     setLoading(true);
@@ -126,68 +79,57 @@ export default function Dashboard() {
     getStatus();
   }, [getStatus]);
 
+  const activeSekolahId = localStorage.getItem('activeSekolahId');
+  const scoped = userData.role === 'OPERATOR' || (userData.role === 'SUPERADMIN' && Boolean(activeSekolahId));
+  const isPenilai = userData.role === 'PENILAI';
+
+  const used = splitBytes(formatBytes(status.storageUsedBytes));
+  const max = splitBytes(Number(status.maxStorageBytes) > 0 ? formatBytes(status.maxStorageBytes) : '∞');
+
   return (
     <Auth title='Beranda' error={error}>
-      <div className='relative'>
-        <div className="grid grid-flow-row gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {userData.role === 'SUPERADMIN' && localStorage.getItem('activeSekolahId') && (
+      <div className='grid grid-flow-row gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'>
+        {userData.role === 'SUPERADMIN' && !activeSekolahId && (
           <>
-            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" loading={loading} />
-            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" loading={loading} />
-            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" loading={loading} />
+            <StatCard label='Sekolah' value={status.sekolahCount} icon={CalendarDays} loading={loading} />
+            <StatCard label='Operator' value={status.operatorCount} icon={Users} loading={loading} />
+            <StatCard label='Total Penyimpanan' value={formatBytes(status.totalStorageUsedBytes)} icon={HardDrive} loading={loading} />
           </>
         )}
-        {userData.role === 'SUPERADMIN' && !localStorage.getItem('activeSekolahId') && (
+        {scoped && (
           <>
-            <StatCard label="SEKOLAH" value={status.sekolahCount} icon={MdSchedule} accent="rose" loading={loading} />
-            <StatCard label="OPERATOR" value={status.operatorCount} icon={HiUserGroup} accent="amber" loading={loading} />
-            <StatCard label="TOTAL STORAGE" value={formatBytes(status.totalStorageUsedBytes)} icon={MdStorage} accent="fuchsia" loading={loading} />
+            <StatCard label='Mata Pelajaran' value={status.mapel} icon={BookOpen} loading={loading} />
+            <StatCard label='Penilai' value={status.penilai} icon={GraduationCap} loading={loading} />
+            <StatCard label='Peserta Ujian' value={status.peserta} icon={Users} loading={loading} />
+            <StatCard label='Soal' value={status.soal} icon={Library} loading={loading} />
+            <StatCard label='Jadwal' value={status.jadwal} icon={CalendarDays} loading={loading} />
+            <StatCard
+              label='Penyimpanan'
+              value={
+                <div className='flex flex-wrap items-baseline gap-x-2 tabular-nums'>
+                  <span className='inline-flex items-baseline gap-1'>
+                    <span className='text-xl font-bold leading-none'>{used.num}</span>
+                    {used.unit && <span className='text-[11px] font-semibold text-muted-foreground'>{used.unit}</span>}
+                  </span>
+                  <span className='text-muted-foreground'>/</span>
+                  <span className='inline-flex items-baseline gap-1'>
+                    <span className='text-lg font-bold leading-none text-muted-foreground'>{max.num}</span>
+                    {max.unit && <span className='text-[11px] font-semibold text-muted-foreground'>{max.unit}</span>}
+                  </span>
+                </div>
+              }
+              icon={HardDrive}
+              loading={loading}
+            />
           </>
         )}
-        {userData.role === 'OPERATOR' && (
+        {isPenilai && (
           <>
-            <StatCard label="MATA PELAJARAN" value={status.mapel} icon={ImBooks} accent="emerald" loading={loading} />
-            <StatCard label="PENILAI" value={status.penilai} icon={GiGraduateCap} accent="violet" loading={loading} />
-            <StatCard label="PESERTA UJIAN" value={status.peserta} icon={HiUserGroup} accent="amber" loading={loading} />
+            <StatCard label='Soal' value={status.soal} icon={Library} loading={loading} />
+            <StatCard label='Jadwal' value={status.jadwal} icon={CalendarDays} loading={loading} />
           </>
         )}
-        {(userData.role !== 'SUPERADMIN' || localStorage.getItem('activeSekolahId')) && (
-          <>
-            <StatCard label="SOAL" value={status.soal} icon={MdLibraryBooks} accent="fuchsia" loading={loading} />
-            <StatCard label="JADWAL" value={status.jadwal} icon={MdSchedule} accent="rose" loading={loading} />
-          </>
-        )}
-        {(userData.role === 'OPERATOR' || (userData.role === 'SUPERADMIN' && localStorage.getItem('activeSekolahId'))) && (
-          <StatCard
-            label="STORAGE"
-            value={(
-              (() => {
-                const used = splitBytes(formatBytes(status.storageUsedBytes));
-                const maxRaw = Number(status.maxStorageBytes) > 0 ? formatBytes(status.maxStorageBytes) : '∞';
-                const max = splitBytes(maxRaw);
-                return (
-                  <div className="flex flex-col gap-0.5 tabular-nums text-slate-800 sm:flex-row sm:items-baseline sm:gap-2">
-                    <span className="inline-flex items-baseline gap-1">
-                      <span className="text-lg font-bold leading-none sm:text-xl">{used.num}</span>
-                      {used.unit && <span className="text-[10px] font-semibold text-slate-500 sm:text-xs">{used.unit}</span>}
-                    </span>
-                    <span className="hidden text-slate-300 sm:inline">/</span>
-                    <span className="inline-flex items-baseline gap-1">
-                      <span className="text-slate-300 sm:hidden">/</span>
-                      <span className="text-base font-bold leading-none sm:text-lg">{max.num}</span>
-                      {max.unit && <span className="text-[10px] font-semibold text-slate-500 sm:text-xs">{max.unit}</span>}
-                    </span>
-                  </div>
-                );
-              })()
-            )}
-            icon={MdStorage}
-            accent="sky"
-            loading={loading}
-          />
-        )}
-        </div>
       </div>
     </Auth>
-  )
+  );
 }

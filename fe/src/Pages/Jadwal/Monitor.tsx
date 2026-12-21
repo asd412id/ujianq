@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { Badge, Dropdown, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom';
 import Auth from '../../layouts/Auth';
@@ -15,6 +14,11 @@ import SafeHtml from '../../components/SafeHtml';
 import TableCard from '../../components/TableCard';
 import { escapeHtml } from '../../utils/Helpers';
 import { useExamEvents } from '../../utils/realtime';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
 
 export default function Monitor() {
   const { jid, id } = useParams();
@@ -229,8 +233,8 @@ export default function Monitor() {
         <SafeHtml html={confirm.text} />
       </MonitorConfirm>
 
-      <div className="flex flex-col gap-1">
-        <div className={"flex gap-1 flex-wrap justify-center items-center " + (ruang ? 'md:justify-between' : 'md:justify-end')}>
+      <div className="flex flex-col gap-4">
+        <div className={"flex flex-wrap justify-center items-center gap-2 " + (ruang ? 'md:justify-between' : 'md:justify-end')}>
           {ruang &&
             <div className="flex items-center gap-1">
               <span>Ruang/Kelas:</span>
@@ -241,10 +245,10 @@ export default function Monitor() {
               </div>
             </div>
           }
-          <div className="flex gap-1 items-center">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} value={search} onChange={handleSearch} />
+          <div className="flex flex-wrap gap-2 items-center">
+            <Input type='search' className='h-9 w-full min-w-48 sm:w-64' placeholder='Cari data ...' value={search} onChange={handleSearch} />
             <Badge
-              color={realtimeConnected ? 'success' : 'warning'}
+              variant={realtimeConnected ? 'success' : 'warning'}
               title={realtimeConnected ? 'Data diperbarui otomatis saat ada perubahan' : 'Koneksi langsung tidak tersedia, data diperbarui tiap 5 detik'}
               role='status'
               aria-live='polite'
@@ -260,45 +264,47 @@ export default function Monitor() {
           emptyDescription='Ubah ruang/kelas atau pencarian untuk melihat peserta.'
         >
           <div className="no-v-scroll">
-            <Table hoverable={true} className='w-full'>
-              <Table.Head>
-                <Table.HeadCell>
+            <Table className='w-full'>
+              <TableHeader>
+                <TableRow>
+                <TableHead>
                   No.
-                </Table.HeadCell>
-                <Table.HeadCell>
-                  ID Peserta
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
+                  Nomor Peserta
+                </TableHead>
+                <TableHead>
                   Nama
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Waktu
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Soal
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Nilai
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   <span className="sr-only">
                     Aksi
                   </span>
-                </Table.HeadCell>
-              </Table.Head>
-              <Table.Body className="divide-y">
+                </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {pesertas?.map((v, i) => {
-                  return <Table.Row className="bg-white dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                    <Table.Cell className="whitespace-nowrap font-medium text-gray-900 dark:text-white">
+                  return <TableRow key={v.id}>
+                    <TableCell className="whitespace-nowrap font-medium text-gray-900">
                       {i + 1}.
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {v.username}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {v.name}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {v?.peserta_logins?.length ?
                         (() => {
                           const login = v?.peserta_logins?.[0];
@@ -308,9 +314,9 @@ export default function Monitor() {
                           const endMs = (start && durationMin) ? (new Date(start).getTime() + (Number(durationMin) * 60 * 1000)) : null;
                           return (
                             <div className="flex gap-1 flex-wrap items-center">
-                              {start && <Badge className='whitespace-nowrap' color={`success`}>Mulai {dateFormat(start, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                              {start && <Badge className='whitespace-nowrap' variant='success'>Mulai {dateFormat(start, 'dd-mmm-yyyy HH:MM')}</Badge>}
                               {end ? (
-                                <Badge className='whitespace-nowrap' color={`info`}>Selesai {dateFormat(end, 'dd-mmm-yyyy HH:MM')}</Badge>
+                                <Badge className='whitespace-nowrap' variant='secondary'>Selesai {dateFormat(end, 'dd-mmm-yyyy HH:MM')}</Badge>
                               ) : (
                                 endMs && (
                                   <div className="text-emerald-700 font-semibold">
@@ -321,9 +327,9 @@ export default function Monitor() {
                             </div>
                           );
                         })()
-                        : <div className='flex'><Badge className='whitespace-nowrap' color={`purple`}>Standby</Badge></div>}
-                    </Table.Cell>
-                    <Table.Cell>
+                        : <div className='flex'><Badge className='whitespace-nowrap' variant='secondary'>Standby</Badge></div>}
+                    </TableCell>
+                    <TableCell>
 {v?.peserta_logins?.length > 0 &&
                         (() => {
                           const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
@@ -333,28 +339,27 @@ export default function Monitor() {
                           const isComplete = total > 0 && done >= total;
                           return (
                             <div className="flex gap-1 flex-wrap">
-                              <Badge color={isComplete ? 'success' : 'warning'}>
+                              <Badge variant={isComplete ? 'success' : 'warning'}>
                                 {done}/{total}
                               </Badge>
                             </div>
                           );
                         })()
                       }
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {(() => { const tv = v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai; return tv != null ? parseFloat(tv).toFixed(2) : '0.00'; })()}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex justify-end whitespace-nowrap">
                         {(v?.peserta_logins?.length > 0 || v.token) &&
-                          <Dropdown
-                            label={<span className='inline-flex items-center'><HiCog className='w-4 h-4' /><span className='sr-only'>Aksi peserta</span></span>}
-                            size='xs'
-                            color={'gray'}
-                            placement='bottom-end'
-                          >
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant='ghost' size='icon-sm' aria-label='Aksi peserta'><HiCog className='h-4 w-4' /></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align='end'>
                              {v.token &&
-                              <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
+                              <DropdownMenuItem onClick={() => {
                                 setConfirm(prev => ({
                                   ...prev,
                                   text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`,
@@ -362,13 +367,13 @@ export default function Monitor() {
                                   show: true
                                 }));
                               }}>
-                                Reset Login
-                              </Dropdown.Item>
+                                <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
+                              </DropdownMenuItem>
                             }
                             {v?.peserta_logins?.length > 0 &&
                               <>
                                 {v?.peserta_logins?.[0]?.end === null &&
-                                  <Dropdown.Item icon={BsStopCircle} onClick={() => {
+                                  <DropdownMenuItem onClick={() => {
                                     setConfirm(prev => ({
                                       ...prev,
                                       text: `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`,
@@ -376,10 +381,10 @@ export default function Monitor() {
                                       show: true
                                     }));
                                   }}>
-                                    Hentikan Ujian
-                                  </Dropdown.Item>
+                                    <BsStopCircle className='mr-2 h-4 w-4' />Hentikan Ujian
+                                  </DropdownMenuItem>
                                 }
-                                <Dropdown.Item icon={BiReset} onClick={() => {
+                                <DropdownMenuItem onClick={() => {
                                   setConfirm(prev => ({
                                     ...prev,
                                     text: `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`,
@@ -387,17 +392,18 @@ export default function Monitor() {
                                     show: true
                                   }));
                                 }}>
-                                  Reset Ujian
-                                </Dropdown.Item>
+                                  <BiReset className='mr-2 h-4 w-4' />Reset Ujian
+                                </DropdownMenuItem>
                               </>
                             }
-                          </Dropdown>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         }
                       </div>
-                    </Table.Cell>
-                  </Table.Row>
+                    </TableCell>
+                  </TableRow>
                 })}
-              </Table.Body>
+              </TableBody>
             </Table>
           </div>
         </TableCard>

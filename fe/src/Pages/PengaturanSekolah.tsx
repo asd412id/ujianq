@@ -1,11 +1,16 @@
 import axios from 'axios'
-import { Button, Label, Spinner, Textarea, TextInput } from 'flowbite-react'
 import React, { useEffect, useRef, useState } from 'react'
 import { MdCloudUpload } from 'react-icons/md';
 import { formatBytes, splitBytes } from '../utils/Helpers';
 import Auth from '../layouts/Auth'
 import BackupSekolahModal from '../components/BackupSekolahModal'
 import RestoreSekolahModal from '../components/RestoreSekolahModal'
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Textarea } from '../components/ui/textarea';
+import { Card, CardContent } from '../components/ui/card';
+import { Loader2 } from 'lucide-react';
 
 export default function PengaturanSekolah() {
   const [data, setData] = useState(null);
@@ -135,7 +140,7 @@ export default function PengaturanSekolah() {
   return (
     <Auth title={`Pengaturan Sekolah`} success={notifSuccess} error={error}>
       {!loaded && <div className="flex inset-0 justify-center h-60 items-center">
-        <Spinner size={`xl`} />
+        <Loader2 className='h-10 w-10 animate-spin text-muted-foreground' />
       </div>}
       <BackupSekolahModal
         open={backupModal}
@@ -177,7 +182,9 @@ export default function PengaturanSekolah() {
           setTimeout(() => setError(null), 4000);
         }}
       />
-      {loaded && <form onSubmit={submit} className='flex flex-col gap-2 bg-white rounded-lg shadow p-5'>
+      {loaded && <form onSubmit={submit}>
+        <Card>
+          <CardContent className='flex flex-col gap-4 p-5 sm:p-6'>
         <div className='mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2'>
           <div className='rounded-lg border border-slate-200 bg-slate-50/70 p-3'>
             <div className='text-xs font-semibold tracking-wider text-slate-500'>STORAGE</div>
@@ -192,9 +199,9 @@ export default function PengaturanSekolah() {
                       <span className='text-lg font-bold leading-none sm:text-xl'>{used.num}</span>
                       {used.unit && <span className='text-[10px] font-semibold text-slate-500 sm:text-xs'>{used.unit}</span>}
                     </span>
-                    <span className='hidden text-slate-300 sm:inline'>/</span>
+                    <span className='hidden text-muted-foreground sm:inline'>/</span>
                     <span className='inline-flex items-baseline gap-1'>
-                      <span className='text-slate-300 sm:hidden'>/</span>
+                      <span className='text-muted-foreground sm:hidden'>/</span>
                       <span className='text-base font-bold leading-none sm:text-lg'>{max.num}</span>
                       {max.unit && <span className='text-[10px] font-semibold text-slate-500 sm:text-xs'>{max.unit}</span>}
                     </span>
@@ -209,24 +216,23 @@ export default function PengaturanSekolah() {
               <Button
                 type='button'
                 size='sm'
-                color='info'
                 disabled={loading}
                 onClick={() => {
                   setBackupModal(true);
                 }}
               >
-                UNDUH BACKUP
+                Unduh cadangan
               </Button>
               <Button
                 type='button'
                 size='sm'
-                color='failure'
+                variant='destructive'
                 disabled={loading}
                 onClick={() => {
                   setRestoreModal(true);
                 }}
               >
-                RESTORE
+                Restore
               </Button>
             </div>
             <div className='mt-2 text-xs text-slate-500'>
@@ -235,17 +241,17 @@ export default function PengaturanSekolah() {
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <Label>Nama Sekolah</Label>
-          <TextInput type={`text`} value={data?.name} name='name' onChange={handleChange} disabled={loading} />
+          <Label htmlFor='school-name'>Nama Sekolah</Label>
+          <Input id='school-name' type='text' value={data?.name} name='name' onChange={handleChange} disabled={loading} />
         </div>
         <div className="flex flex-col gap-1">
-          <Label>Alamat</Label>
-          <Textarea rows={5} value={data?.opt?.address} name='opt.address' onChange={handleChange} disabled={loading} />
+          <Label htmlFor='school-address'>Alamat</Label>
+          <Textarea id='school-address' rows={5} value={data?.opt?.address} name='opt.address' onChange={handleChange} disabled={loading} />
         </div>
         <div className="flex flex-col gap-1">
           <Label>KOP Sekolah</Label>
           <div>
-            <Button type='button' size={'sm'} color='success' onClick={() => inputFile.current.click()}><MdCloudUpload className='h-5 w-5 mr-2' />Upload KOP</Button>
+          <Button type='button' size='sm' variant='success' onClick={() => inputFile.current.click()}><MdCloudUpload className='h-5 w-5 mr-2' />Unggah Kop</Button>
           </div>
           {kopPreview &&
             <div>
@@ -255,8 +261,10 @@ export default function PengaturanSekolah() {
           <input type="file" ref={inputFile} className='hidden' onChange={handleImage} accept='.jpg,.jpeg,.png' />
         </div>
         <div className="flex gap-1 justify-end">
-          <Button type='submit' disabled={loading}>{loading ? 'MEMPROSES ...' : 'SIMPAN PENGATURAN'}</Button>
+          <Button type='submit' disabled={loading}>{loading ? <><Loader2 className='h-4 w-4 animate-spin' /> Memproses</> : 'Simpan pengaturan'}</Button>
         </div>
+          </CardContent>
+        </Card>
       </form>}
     </Auth>
   )

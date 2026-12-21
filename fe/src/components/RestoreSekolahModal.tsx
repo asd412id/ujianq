@@ -1,7 +1,12 @@
 import axios from 'axios';
-import { Button, Label, Modal, Spinner } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatBytes } from '../utils/Helpers';
+import { Button } from './ui/button';
+import { Label } from './ui/label';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
+import { Alert, AlertDescription } from './ui/alert';
+import { Checkbox } from './ui/checkbox';
+import { Loader2 } from 'lucide-react';
 
 const POLL_INTERVAL_MS = 2000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
@@ -51,7 +56,6 @@ export default function RestoreSekolahModal({
   const fileInputRef = useRef(null);
 
   const [mismatchModal, setMismatchModal] = useState(false);
-  const [mismatchInfo, setMismatchInfo] = useState({ fromSekolahId: null, toSekolahId: null });
   const [pollingStatus, setPollingStatus] = useState(null); // null | 'uploading' | 'processing' | 'completed' | 'failed'
   const pollingRef = useRef(null);
   const abortRef = useRef(false);
@@ -71,7 +75,6 @@ export default function RestoreSekolahModal({
       setFile(null);
       setDragActive(false);
       setMismatchModal(false);
-      setMismatchInfo({ fromSekolahId: null, toSekolahId: null });
       setPollingStatus(null);
       abortRef.current = false;
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -108,7 +111,7 @@ export default function RestoreSekolahModal({
       return;
     }
     if (!restoreUrl) {
-      onError && onError('URL restore tidak valid');
+      onError && onError('Berkas tidak dapat diproses. Silakan coba lagi.');
       return;
     }
 
@@ -175,7 +178,7 @@ export default function RestoreSekolahModal({
             stopPolling();
             setPollingStatus(null);
             setLoading(false);
-            onError && onError('Restore timeout, silakan cek status secara manual');
+            onError && onError('Proses restore memakan waktu lebih lama. Periksa kembali beberapa saat lagi.');
             return;
           }
 
@@ -200,7 +203,6 @@ export default function RestoreSekolahModal({
       const status = Number(err?.response?.status);
       const data = err?.response?.data;
       if (status === 406 && data?.message === 'Backup tidak sesuai sekolah' && data?.fromSekolahId && data?.toSekolahId) {
-        setMismatchInfo({ fromSekolahId: data.fromSekolahId, toSekolahId: data.toSekolahId });
         setMismatchModal(true);
       } else {
         onError && onError(data?.message ?? 'Gagal restore');
@@ -211,9 +213,10 @@ export default function RestoreSekolahModal({
 
   return (
     <>
-      <Modal show={open} size='lg' onClose={() => (!loading ? onClose && onClose() : null)}>
-        <Modal.Header>{title || `Restore Data Sekolah${sekolahName ? `: ${sekolahName}` : ''}`}</Modal.Header>
-        <Modal.Body>
+      <Dialog open={open} onOpenChange={(v) => { if (!v && !loading) onClose && onClose(); }}>
+        <DialogContent className='max-w-2xl'>
+          <DialogHeader><DialogTitle>{title || `Restore Data Sekolah${sekolahName ? `: ${sekolahName}` : ''}`}</DialogTitle></DialogHeader>
+          <DialogBody>
           <div className='flex flex-col gap-3'>
             <div className='text-sm text-slate-600'>
               Pilih mode restore:
@@ -249,23 +252,21 @@ export default function RestoreSekolahModal({
               </div>
             </div>
 
-            <div className='text-sm text-slate-600'>Pilih data yang direstore:</div>
             <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
               {SECTION_KEYS.map((k) => (
                 <label key={k} className='flex items-center gap-2 text-sm'>
-                  <input
-                    type='checkbox'
+                  <Checkbox
                     disabled={loading}
                     checked={Boolean(include?.[k])}
-                    onChange={() => setInclude((p) => ({ ...p, [k]: !p[k] }))}
+                    onCheckedChange={() => setInclude((p) => ({ ...p, [k]: !p[k] }))}
                   />
-                  <span className='capitalize'>{k}</span>
+                  <span>{k === 'sekolah' ? 'Sekolah' : k === 'users' ? 'User' : k === 'mapel' ? 'Mata pelajaran' : k === 'peserta' ? 'Peserta' : k === 'soal' ? 'Soal' : k === 'jadwal' ? 'Jadwal' : k === 'history' ? 'Riwayat' : 'Berkas'}</span>
                 </label>
               ))}
             </div>
 
             <div className='flex flex-col gap-1'>
-              <Label>File Backup (.zip)</Label>
+              <Label>File backup (.zip)</Label>
               <input
                 ref={fileInputRef}
                 type='file'
@@ -304,8 +305,8 @@ export default function RestoreSekolahModal({
               >
                 {!file && (
                   <div className='flex flex-col gap-1 text-center'>
-                    <div className='text-sm font-semibold text-slate-700'>Drag & drop file backup di sini</div>
-                    <div className='text-xs text-slate-500'>atau klik untuk memilih file (.zip)</div>
+                    <div className='text-sm font-semibold text-slate-700'>Seret berkas backup ke sini</div>
+                    <div className='text-xs text-slate-500'>atau klik untuk memilih berkas (.zip)</div>
                   </div>
                 )}
                 {file && (
@@ -316,8 +317,8 @@ export default function RestoreSekolahModal({
                     </div>
                     <Button
                       type='button'
-                      size='xs'
-                      color='gray'
+                      size='sm'
+                      variant='outline'
                       disabled={loading}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -333,55 +334,48 @@ export default function RestoreSekolahModal({
             </div>
 
             {pollingStatus === 'processing' && (
-              <div className='flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800'>
-                <Spinner size='sm' color='info' />
-                <span>Restore sedang diproses di server, mohon tunggu...</span>
-              </div>
+              <Alert variant='default'><Loader2 className='h-4 w-4 animate-spin' /><AlertDescription>Restore sedang diproses, mohon tunggu.</AlertDescription></Alert>
             )}
             {pollingStatus === 'uploading' && (
-              <div className='flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800'>
-                <Spinner size='sm' color='info' />
-                <span>Mengirim file backup...</span>
-              </div>
+              <Alert variant='default'><Loader2 className='h-4 w-4 animate-spin' /><AlertDescription>Mengirim berkas backup.</AlertDescription></Alert>
             )}
 
-            <div className='flex justify-end gap-2'>
-              <Button color='gray' disabled={loading} onClick={() => { if (!loading) { stopPolling(); onClose && onClose(); } }}>Batal</Button>
-              <Button color='failure' disabled={loading} onClick={() => doRestore(false)}>
-                {loading ? (pollingStatus === 'processing' ? 'MEMPROSES ...' : 'MENGIRIM ...') : 'RESTORE'}
-              </Button>
-            </div>
           </div>
-        </Modal.Body>
-      </Modal>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant='outline' disabled={loading} onClick={() => { if (!loading) { stopPolling(); onClose && onClose(); } }}>Batal</Button>
+            <Button variant='destructive' disabled={loading} onClick={() => doRestore(false)}>
+              {loading ? <><Loader2 className='h-4 w-4 animate-spin' /> {pollingStatus === 'processing' ? 'Memproses' : 'Mengirim'}</> : 'Restore'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal show={mismatchModal} size='lg' onClose={() => (!loading ? setMismatchModal(false) : null)}>
-        <Modal.Header>Konfirmasi Restore</Modal.Header>
-        <Modal.Body>
+      <Dialog open={mismatchModal} onOpenChange={(v) => { if (!v && !loading) setMismatchModal(false); }}>
+        <DialogContent className='max-w-2xl'>
+          <DialogHeader><DialogTitle>Konfirmasi restore</DialogTitle></DialogHeader>
+          <DialogBody>
           <div className='flex flex-col gap-3'>
             <div className='text-sm text-slate-700'>
               Backup berasal dari sekolah lain.
-              <div className='mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900'>
-                <div><span className='font-semibold'>Asal sekolahId:</span> {String(mismatchInfo.fromSekolahId ?? '')}</div>
-                <div><span className='font-semibold'>Tujuan sekolahId:</span> {String(mismatchInfo.toSekolahId ?? '')}</div>
-              </div>
               <div className='mt-2 text-xs text-slate-500'>
                 {canOverrideSchool
                   ? 'Lanjutkan hanya jika kamu yakin ingin import data ke sekolah tujuan.'
                   : 'Restore lintas sekolah hanya dapat dilakukan oleh Superadmin. Pilih file backup dari sekolah ini.'}
               </div>
             </div>
-            <div className='flex justify-end gap-2'>
-              <Button color='gray' disabled={loading} onClick={() => setMismatchModal(false)}>Tutup</Button>
-              {canOverrideSchool && (
-                <Button color='failure' disabled={loading} onClick={() => doRestore(true)}>
-                  {loading ? 'MEMPROSES ...' : 'LANJUTKAN'}
-                </Button>
-              )}
-            </div>
           </div>
-        </Modal.Body>
-      </Modal>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant='outline' disabled={loading} onClick={() => setMismatchModal(false)}>Tutup</Button>
+            {canOverrideSchool && (
+              <Button variant='destructive' disabled={loading} onClick={() => doRestore(true)}>
+                {loading ? 'Memproses' : 'Lanjutkan'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

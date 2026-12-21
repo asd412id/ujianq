@@ -1,7 +1,6 @@
 import axios from 'axios';
-import { Badge, Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { HiPencil, HiTrash } from 'react-icons/hi';
+import { Pencil, Trash2, Loader2 } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
@@ -11,6 +10,11 @@ import { useNavigate } from 'react-router-dom';
 import BackupSekolahModal from '../../components/BackupSekolahModal';
 import RestoreSekolahModal from '../../components/RestoreSekolahModal';
 import { formatBytes } from '../../utils/Helpers';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Badge } from '../../components/ui/badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import PageToolbar from '../../components/PageToolbar';
 
 export default function Index() {
   const navigate = useNavigate();
@@ -230,8 +234,8 @@ export default function Index() {
       />
 
       <div className='flex flex-col gap-4'>
-        <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-          <div className='flex flex-wrap items-center gap-2'>
+        <PageToolbar
+          left={
             <Button
               type='button'
               size='sm'
@@ -244,11 +248,11 @@ export default function Index() {
             >
               Tambah Sekolah
             </Button>
-          </div>
-          <div className='w-full sm:w-72'>
-            <TextInput type='search' placeholder='Cari sekolah ...' size='sm' onChange={searchData} />
-          </div>
-        </div>
+          }
+          right={<div className='w-full sm:w-72'>
+            <Input type='search' placeholder='Cari sekolah ...' onChange={searchData} />
+          </div>}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -262,22 +266,24 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-5 w-5 animate-spin' /></div>}
           >
-            <Table hoverable={true} className='w-full'>
-              <Table.Head>
-                <Table.HeadCell>No.</Table.HeadCell>
-                <Table.HeadCell>Nama Sekolah</Table.HeadCell>
-                <Table.HeadCell className='whitespace-nowrap'>User</Table.HeadCell>
-                <Table.HeadCell className='whitespace-nowrap'>Kuota</Table.HeadCell>
-                <Table.HeadCell className='whitespace-nowrap'>Terpakai</Table.HeadCell>
-                <Table.HeadCell className='whitespace-nowrap'>Kelola</Table.HeadCell>
-                <Table.HeadCell className='whitespace-nowrap'>Backup</Table.HeadCell>
-                <Table.HeadCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                <TableHead>No.</TableHead>
+                <TableHead>Nama Sekolah</TableHead>
+                <TableHead className='whitespace-nowrap'>User</TableHead>
+                <TableHead className='whitespace-nowrap'>Kuota</TableHead>
+                <TableHead className='whitespace-nowrap'>Terpakai</TableHead>
+                <TableHead className='whitespace-nowrap'>Kelola</TableHead>
+                <TableHead className='whitespace-nowrap'>Backup</TableHead>
+                <TableHead>
                   <span className='sr-only'>Edit</span>
-                </Table.HeadCell>
-              </Table.Head>
-              <Table.Body className='divide-y'>
+                </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {datas?.datas.map((v, i) => {
                   const max = Number(v.maxStorageBytes) || 0;
                   const used = Number(v.storageUsedBytes) || 0;
@@ -286,30 +292,29 @@ export default function Index() {
                   const penilaiCount = Number(v.penilaiCount) || 0;
 
                   return (
-                    <Table.Row className='bg-white/60 dark:border-gray-700 dark:bg-gray-800' key={v.id}>
-                      <Table.Cell>{i + 1}.</Table.Cell>
-                      <Table.Cell className='whitespace-nowrap font-medium text-slate-800'>
+                    <TableRow key={v.id}>
+                      <TableCell>{i + 1}.</TableCell>
+                      <TableCell className='whitespace-nowrap font-medium text-slate-800'>
                         {v.name}
-                      </Table.Cell>
-                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-slate-600'>
                         <div className='flex flex-wrap gap-1'>
-                          <Badge color='info' className='whitespace-nowrap'>OP: {operatorCount}</Badge>
-                          <Badge color='purple' className='whitespace-nowrap'>PN: {penilaiCount}</Badge>
+                          <Badge variant='secondary' className='whitespace-nowrap'>OP: {operatorCount}</Badge>
+                          <Badge variant='outline' className='whitespace-nowrap'>PN: {penilaiCount}</Badge>
                         </div>
-                      </Table.Cell>
-                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-slate-600'>
                         {max > 0 ? formatBytes(max) : 'Tidak dibatasi'}
-                      </Table.Cell>
-                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-slate-600'>
                         <div className='flex flex-col'>
                           <span>{formatBytes(used)}</span>
                           {max > 0 && <span className='text-xs text-slate-500'>{percent}%</span>}
                         </div>
-                      </Table.Cell>
-                      <Table.Cell className='whitespace-nowrap'>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap'>
                         <Button
-                          size='xs'
-                          color='info'
+                          size='sm'
                           onClick={() => {
                             const sid = String(v.id);
                             localStorage.setItem('activeSekolahId', sid);
@@ -320,35 +325,32 @@ export default function Index() {
                         >
                           Kelola
                         </Button>
-                      </Table.Cell>
-                      <Table.Cell className='whitespace-nowrap'>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap'>
                         <div className='flex flex-wrap gap-1'>
                           <Button
-                            size='xs'
-                            color='info'
+                            size='sm'
                             disabled={false}
                             onClick={() => openBackup(v)}
                           >
                             Backup
                           </Button>
                           <Button
-                            size='xs'
-                            color='failure'
+                            size='sm'
+                            variant='destructive'
                             disabled={false}
                             onClick={() => openRestore(v)}
                           >
                             Restore
                           </Button>
                         </div>
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         <div className='flex justify-end gap-1 whitespace-nowrap'>
                           <Button
-                            className='py-1 px-0'
-                            pill={true}
-                            size='xs'
-                            color='warning'
-                            title='Edit'
+                            variant='ghost'
+                            size='icon-sm'
+                            aria-label={`Edit ${v.name}`}
                             onClick={() => {
                               form.data = {
                                 ...initForm,
@@ -361,14 +363,12 @@ export default function Index() {
                               setForm({ ...form });
                             }}
                           >
-                            <HiPencil className='w-3 h-3' />
+                            <Pencil className='h-4 w-4' />
                           </Button>
                           <Button
-                            className='py-1 px-0'
-                            pill={true}
-                            size='xs'
-                            color='failure'
-                            title='Hapus'
+                            variant='ghost'
+                            size='icon-sm'
+                            aria-label={`Hapus ${v.name}`}
                             onClick={() => {
                               destroy.link = `/superadmin/sekolahs/${v.id}`;
                               destroy.title = v.name;
@@ -376,14 +376,14 @@ export default function Index() {
                               setDestroy({ ...destroy });
                             }}
                           >
-                            <HiTrash className='w-3 h-3' />
+                            <Trash2 className='h-4 w-4' />
                           </Button>
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </Table.Body>
+              </TableBody>
             </Table>
           </InfiniteScroll>
         </TableCard>

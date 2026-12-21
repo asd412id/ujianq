@@ -1,6 +1,7 @@
 import axios from 'axios';
-import { Button, Modal } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogContent } from '../../components/ui/dialog';
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
 
 export default function MonitorConfirm({ open = false, children, url = null, onClose, onSubmit, onError }: any) {
@@ -26,37 +27,21 @@ export default function MonitorConfirm({ open = false, children, url = null, onC
     }
   }
   return (
-    <Modal
-      show={show}
-      size="md"
-      popup={true}
-      onClose={onClose}
-    >
-      <Modal.Header />
-      <Modal.Body>
-        <div className="text-center">
-          <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200" />
-          <h3 className="mb-5 text-lg font-normal text-gray-500 dark:text-gray-400">
-            {children}
-          </h3>
-          <div className="flex justify-center gap-4">
-            <Button
-              color="failure"
-              onClick={submit}
-              disabled={disabled}
-            >
-              Ya, Saya Yakin
-            </Button>
-            <Button
-              color="gray"
-              onClick={onClose}
-              disabled={disabled}
-            >
-              Tidak
-            </Button>
+    <Dialog open={show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-lg'>
+        <DialogBody>
+          <div className="text-center">
+            <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-destructive" />
+            <h3 className="mb-5 text-lg font-normal text-muted-foreground">
+              {children}
+            </h3>
+            <div className="flex flex-col-reverse justify-center gap-2 sm:flex-row">
+              <Button variant='destructive' onClick={submit} disabled={disabled}>Ya, Saya Yakin</Button>
+              <Button variant='outline' onClick={onClose} disabled={disabled}>Tidak</Button>
+            </div>
           </div>
-        </div>
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   )
 }

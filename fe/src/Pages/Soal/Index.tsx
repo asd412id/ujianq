@@ -1,8 +1,6 @@
 import axios from 'axios';
-import { Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { GiNotebook } from 'react-icons/gi';
-import { HiEye, HiPencil, HiTrash } from 'react-icons/hi';
+import { Eye, ListChecks, Loader2, Pencil, Trash2 } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { Link, useParams } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
@@ -12,6 +10,10 @@ import Auth from '../../layouts/Auth';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import DaftarSoal from './DaftarSoal';
 import Form from './Form';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import PageToolbar from '../../components/PageToolbar';
 
 export default function Index() {
   const { katid } = useParams();
@@ -188,9 +190,8 @@ export default function Index() {
       />
 
       <div className="flex flex-col gap-4">
-        <div className={`flex flex-col gap-3 sm:flex-row sm:items-center ` + (operatorLike ? 'sm:justify-between' : 'sm:justify-end')}>
-          {operatorLike && (
-            <div className="flex flex-wrap items-center gap-2">
+        <PageToolbar
+          left={operatorLike ? (
               <Button type='button' size={`sm`}
                 onClick={() => {
                   form.data = initForm;
@@ -198,13 +199,9 @@ export default function Index() {
                   form.show = true;
                   setForm({ ...form });
                 }}>Tambah Data</Button>
-            </div>
-          )}
-          <div className="w-full sm:w-72">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
-          </div>
-        </div>
+          ) : null}
+          right={<Input type='search' className='w-full sm:w-72' placeholder='Cari data ...' onChange={searchData} />}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -218,83 +215,81 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-            <Table hoverable={true} className='w-full'>
-              <Table.Head>
-                <Table.HeadCell>
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>
                   No.
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Soal
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Deskripsi
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Mata Pelajaran
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   Jumlah Soal
-                </Table.HeadCell>
-                <Table.HeadCell>
+                </TableHead>
+                <TableHead>
                   <span className="sr-only">
                     Edit
                   </span>
-                </Table.HeadCell>
-              </Table.Head>
-              <Table.Body className="divide-y">
+                </TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
                 {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                    <Table.Cell className="whitespace-nowrap">
+                  return <TableRow key={v.id}>
+                    <TableCell className="whitespace-nowrap">
                       {i + 1}.
-                    </Table.Cell>
-                    <Table.Cell className="whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <span className='font-medium text-slate-800'>{v.name}</span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <span className='text-slate-600'>{v.desc}</span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {v.mapel?.name}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {v.soal_count}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex justify-end gap-1 whitespace-nowrap">
                         <Link to={`/soal/${katid}/${v.id}`}>
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='info' title='Daftar Soal'>
-                            <GiNotebook className='w-3 h-3' />
-                          </Button>
+                          <Button variant='ghost' size='icon-sm' aria-label='Daftar Soal' title='Daftar Soal'><ListChecks className='h-4 w-4' /></Button>
                         </Link>
-                        <Button className='py-1 px-0' pill={true} size={`xs`} color='purple' title='Detail Soal'
+                        <Button variant='ghost' size='icon-sm' aria-label='Detail Soal' title='Detail Soal'
                           onClick={() => {
                             setDaftarSoal({ show: true, data: { ...v, soalKategoryId: katid } });
-                          }}><HiEye className='w-3 h-3' /></Button>
+                          }}><Eye className='h-4 w-4' /></Button>
                         {operatorLike &&
                           <>
-                            <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
+                            <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
                               onClick={() => {
                                 form.data = { ...initForm, ...v };
                                 form.show = true;
                                 form.title = `Ubah Data ${v.name}`;
                                 setForm({ ...form });
-                              }}><HiPencil className='w-3 h-3' /></Button>
-                            <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
+                              }}><Pencil className='h-4 w-4' /></Button>
+                            <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
                               onClick={() => {
                                 destroy.link = `/soals/${katid}/${v.id}`;
                                 destroy.title = v.name;
                                 destroy.show = true;
                                 setDestroy({ ...destroy });
-                              }}><HiTrash className='w-3 h-3' /></Button>
+                              }}><Trash2 className='h-4 w-4 text-destructive' /></Button>
                           </>
                         }
                       </div>
-                    </Table.Cell>
-                  </Table.Row>
+                    </TableCell>
+                  </TableRow>
                 })}
-              </Table.Body>
+              </TableBody>
             </Table>
           </InfiniteScroll>
         </TableCard>

@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { Badge, Button, Dropdown, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { MdMonitor } from 'react-icons/md';
 import { HiCloudDownload, HiCog, HiPencil, HiTrash } from 'react-icons/hi';
@@ -19,6 +18,12 @@ import DaftarNilai from './DaftarNilai';
 import MonitorConfirm from './MonitorConfirm';
 import { AiOutlineLogout } from 'react-icons/ai';
 import SafeHtml from '../../components/SafeHtml';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Loader2 } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
 
 export default function Index() {
   const userData = useRecoilValue(userDataAtom);
@@ -246,8 +251,8 @@ export default function Index() {
         <SafeHtml html={confirm.text} />
       </MonitorConfirm>
 
-      <div className="flex flex-col gap-1">
-        <div className="flex gap-1 flex-wrap md:justify-between justify-center items-center">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap justify-center items-center gap-2 md:justify-between">
           <Button type='button' size={`sm`}
             onClick={() => {
               form.data = initForm;
@@ -261,8 +266,7 @@ export default function Index() {
               setForm({ ...form });
             }}>Tambah Data</Button>
           <div className="flex gap-1">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
+            <Input type='search' className='h-9 w-full min-w-48 sm:w-64' placeholder='Cari data ...' onChange={searchData} />
           </div>
         </div>
         <div className="relative">
@@ -278,115 +282,112 @@ export default function Index() {
               hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
               scrollableTarget='app-scroll-container'
               className='w-full'
-              loader={<div className='flex justify-center p-2'><Spinner /></div>}
+              loader={<div className='flex justify-center p-2'><Loader2 className='h-5 w-5 animate-spin' /></div>}
             >
               <div className="no-v-scroll">
-                <Table hoverable={true} className='w-full'>
-                  <Table.Head>
-                    <Table.HeadCell>
+                <Table className='w-full'>
+                  <TableHeader>
+                    <TableRow>
+                    <TableHead>
                       No.
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Nama Jadwal
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Peserta
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Soal
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Waktu
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Durasi
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       Status
-                    </Table.HeadCell>
-                    <Table.HeadCell>
+                    </TableHead>
+                    <TableHead>
                       <span className="sr-only">
                         Edit
                       </span>
-                    </Table.HeadCell>
-                  </Table.Head>
-                  <Table.Body className="divide-y">
+                    </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                      return <Table.Row className="bg-white dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                        <Table.Cell>
+                      return <TableRow key={v.id}>
+                        <TableCell>
                           {i + 1}.
-                        </Table.Cell>
-                        <Table.Cell className="text-gray-900 dark:text-white">
+                        </TableCell>
+                        <TableCell className="text-gray-900">
                           <div className="flex flex-col">
                             <span className='font-semibold'>{v.name}</span>
                             {v.desc !== null &&
                               <span className='text-xs italic'>{v.desc}</span>
                             }
                           </div>
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           {v.pesertas.length}
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           {v.soal_count}
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           <div className="flex gap-1 flex-wrap">
-                            <Badge className='whitespace-nowrap' color={`success`}>{dateFormat(v.start, 'dd-mmm-yyyy HH:MM')}</Badge>
-                            <Badge className='whitespace-nowrap' color={`failure`}>{dateFormat(v.end, 'dd-mmm-yyyy HH:MM')}</Badge>
+                            <Badge className='whitespace-nowrap' variant='success'>{dateFormat(v.start, 'dd-mmm-yyyy HH:MM')}</Badge>
+                            <Badge className='whitespace-nowrap' variant='destructive'>{dateFormat(v.end, 'dd-mmm-yyyy HH:MM')}</Badge>
                           </div>
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           {v.duration} Menit
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           <div className="flex">
-                            {v.active ? <Badge className='whitespace-nowrap' color={`success`}>Aktif</Badge> : <Badge className='whitespace-nowrap' color={`failure`}>Tidak Aktif</Badge>}
+                            {v.active ? <Badge className='whitespace-nowrap' variant='success'>Aktif</Badge> : <Badge className='whitespace-nowrap' variant='destructive'>Tidak Aktif</Badge>}
                           </div>
-                        </Table.Cell>
-                        <Table.Cell>
+                        </TableCell>
+                        <TableCell>
                           <div className="flex justify-end">
-                            <Dropdown
-                              label={<HiCog className='w-4 h-4' />}
-                              size='xs'
-                              color={'gray'}
-                              placement='bottom-end'
-                            >
-                              <Dropdown.Item icon={GoChecklist} onClick={() => {
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant='ghost' size='icon-sm' aria-label='Aksi jadwal'><HiCog className='h-4 w-4' /></Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align='end'>
+                              <DropdownMenuItem onClick={() => {
                                 setprintDaftarHadir(prev => ({
                                   ...prev,
                                   show: true,
                                   data: v
                                 }));
                               }}>
-                                Daftar Hadir
-                              </Dropdown.Item>
+                                <GoChecklist className='mr-2 h-4 w-4' />Daftar Hadir
+                              </DropdownMenuItem>
                               {v.active &&
                                 <Link to={`/jadwal/${jid}/${v.id}/monitor`}>
-                                  <Dropdown.Item icon={MdMonitor}>
-                                    Monitoring Peserta
-                                  </Dropdown.Item>
+                                  <DropdownMenuItem><MdMonitor className='mr-2 h-4 w-4' />Monitoring Peserta</DropdownMenuItem>
                                 </Link>
                               }
                               {!v.active &&
                                 <>
                                   <Link to={`/jadwal/${jid}/${v.id}/penilaian`}>
-                                    <Dropdown.Item icon={BsUiChecks}>
-                                      Periksa Ujian
-                                    </Dropdown.Item>
+                                    <DropdownMenuItem><BsUiChecks className='mr-2 h-4 w-4' />Periksa Ujian</DropdownMenuItem>
                                   </Link>
-                              <Dropdown.Item icon={HiCloudDownload} onClick={() => {
+                              <DropdownMenuItem onClick={() => {
                                     setprintNilai(prev => ({
                                       ...prev,
                                       show: true,
                                       data: v
                                     }));
                                   }}>
-                                    Download Nilai
-                                  </Dropdown.Item>
+                                    <HiCloudDownload className='mr-2 h-4 w-4' />Unduh Nilai
+                                  </DropdownMenuItem>
                                 </>
                               }
-                              <Dropdown.Item icon={AiOutlineLogout} onClick={() => {
+                              <DropdownMenuItem onClick={() => {
                                 setConfirm(prev => ({
                                   ...prev,
                                   text: `Yakin ingin mereset login peserta pada jadwal ini?`,
@@ -394,9 +395,9 @@ export default function Index() {
                                   show: true
                                 }));
                               }}>
-                                Reset Login
-                              </Dropdown.Item>
-                              <Dropdown.Item icon={HiPencil} onClick={() => {
+                                <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => {
                                 setForm(prev => ({
                                   ...prev,
                                   data: { ...initForm, ...v, start: new Date(v.start), end: new Date(v.end), ruangs: v.pesertas, penilais: v.users },
@@ -404,9 +405,9 @@ export default function Index() {
                                   title: `Ubah Data ${v.name}`
                                 }));
                               }}>
-                                Edit
-                              </Dropdown.Item>
-                              <Dropdown.Item icon={HiTrash} onClick={() => {
+                                <HiPencil className='mr-2 h-4 w-4' />Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => {
                                 setDestroy(prev => ({
                                   ...prev,
                                   link: `/jadwals/${jid}/${v.id}`,
@@ -414,14 +415,15 @@ export default function Index() {
                                   show: true
                                 }));
                               }}>
-                                Hapus
-                              </Dropdown.Item>
-                            </Dropdown>
+                                <HiTrash className='mr-2 h-4 w-4' />Hapus
+                              </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
-                        </Table.Cell>
-                      </Table.Row>
+                        </TableCell>
+                      </TableRow>
                     })}
-                  </Table.Body>
+                  </TableBody>
                 </Table>
               </div>
             </InfiniteScroll>

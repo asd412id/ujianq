@@ -1,10 +1,11 @@
 import axios from 'axios';
-import { Button, Modal } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { DataUjian } from '../../recoil/atom/DataUjian';
 import { ServerTimeOffset } from '../../recoil/atom/ServerTimeOffset';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogBody, DialogTitle } from '../../components/ui/dialog';
 
 export default function TestConfirmationModal({
   open = false,
@@ -56,14 +57,10 @@ export default function TestConfirmationModal({
   }
 
   return (
-    <Modal
-      show={show}
-      size="md"
-      popup={true}
-      onClose={onClose}
-    >
-      <Modal.Header />
-      <Modal.Body>
+    <Dialog open={show} onOpenChange={(v) => { if (!v) onClose?.(); }}>
+      <DialogContent className='max-w-md'>
+        <DialogTitle className='sr-only'>Konfirmasi Ujian</DialogTitle>
+        <DialogBody className='py-6'>
         <div className="flex flex-col items-center text-center">
           <IconComp className={computedIconClassName} />
           <div className="w-full px-1">
@@ -75,7 +72,7 @@ export default function TestConfirmationModal({
           <div className="mt-5 grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               className="w-full"
-              color={confirmColor ?? (id !== undefined && id !== null ? 'success' : 'failure')}
+              variant={confirmColor === 'gray' ? 'outline' : confirmColor === 'failure' ? 'destructive' : 'default'}
               onClick={submit}
               disabled={disabled || isBlocked}
               title={isBlocked ? `Masih ada ${blockIfUnanswered} soal belum dijawab` : ''}
@@ -84,7 +81,7 @@ export default function TestConfirmationModal({
             </Button>
             <Button
               className="w-full"
-              color="gray"
+              variant="outline"
               onClick={onClose}
               disabled={disabled}
             >
@@ -92,7 +89,8 @@ export default function TestConfirmationModal({
             </Button>
           </div>
         </div>
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   )
 }

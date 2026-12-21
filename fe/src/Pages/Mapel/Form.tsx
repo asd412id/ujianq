@@ -1,10 +1,14 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, TextInput } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import FormField from '../../components/FormField';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -42,47 +46,33 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
+      status.error = 'Terjadi kesalahan. Silakan coba lagi.';
       status.disabled = false;
       setStatus({ ...status });
     }
   }
   return (
-    <Modal
-      show={status.show}
-      onClose={onClose}
-      size='md'
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
-      <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2'>
-          {status.error && <Alert color={`failure`}>{status.error}</Alert>}
-          <div className="flex flex-col">
-            <Label>Nama Mata Pelajaran</Label>
-            <TextInput name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
-          </div>
-          <div className="flex flex-col">
-            <Label>Deskripsi</Label>
-            <TextInput name='desc' value={form?.desc} onChange={handleChange} disabled={status.disabled} />
-          </div>
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button
-            type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button
-            color="gray"
-            type='button'
-            onClick={onClose}
-            disabled={status.disabled}
-          >
-            BATAL
-          </Button>
-        </Modal.Footer>
-      </form>
-    </Modal>
+    <Dialog open={status.show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-lg'>
+        <DialogHeader>
+          <DialogTitle>{status.title}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit}>
+          <DialogBody className='flex flex-col gap-4'>
+            {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
+            <FormField label='Nama Mata Pelajaran' htmlFor='mapel-name' required>
+              <Input id='mapel-name' name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
+            </FormField>
+            <FormField label='Deskripsi' htmlFor='mapel-desc'>
+              <Input id='mapel-desc' name='desc' value={form?.desc} onChange={handleChange} disabled={status.disabled} />
+            </FormField>
+          </DialogBody>
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={onClose} disabled={status.disabled}>Batal</Button>
+            <Button type='submit' disabled={status.disabled}>Simpan</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

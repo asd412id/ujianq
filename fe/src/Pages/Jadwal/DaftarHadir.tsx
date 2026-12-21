@@ -1,4 +1,3 @@
-import { Button, Modal, Select } from 'flowbite-react';
 import React, { useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -7,6 +6,9 @@ import html2pdf from 'html2pdf.js';
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
 import SearchSelect from '../../components/SearchSelect';
 import { prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
+import { Button } from '../../components/ui/button';
+import { NativeSelect } from '../../components/ui/native-select';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 
 export default function DaftarHadir({ jadwal, open, onClose }: any) {
   const [show, setShow] = useState(false);
@@ -69,16 +71,12 @@ export default function DaftarHadir({ jadwal, open, onClose }: any) {
   }
 
   return (
-    <Modal
-      show={show}
-      size={'4xl'}
-      position='top-center'
-      onClose={onClose}
-    >
-      <Modal.Header className='px-3 py-2'>
-        Daftar Hadir {data?.name}{ruang ? ' (' + ruang + ')' : ''}
-      </Modal.Header>
-      <Modal.Body>
+    <Dialog open={show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-4xl'>
+        <DialogHeader>
+          <DialogTitle>Daftar Hadir {data?.name}{ruang ? ' (' + ruang + ')' : ''}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
         <div className="flex flex-col gap-5">
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
@@ -86,10 +84,11 @@ export default function DaftarHadir({ jadwal, open, onClose }: any) {
                 setRuang(e.id);
               }} />
             </div>
-            <Select value={pengawas} className='w-32' disabled={process} onChange={e => {
-              setPengawas(e.target.value);
+            <NativeSelect value={pengawas} className='w-32' disabled={process} onChange={e => {
+              const pengawasCount = Number(e.target.value);
+              setPengawas(pengawasCount);
               let cp = [];
-              for (let i = 0; i < e.target.value; i++) {
+              for (let i = 0; i < pengawasCount; i++) {
                 cp.push(i + 1);
               }
               setCountPengawas(cp);
@@ -97,9 +96,9 @@ export default function DaftarHadir({ jadwal, open, onClose }: any) {
               {[1, 2, 3, 4, 5, 6].map((v, i) => {
                 return <option key={i} value={v}>{`${v} Pengawas`}</option>
               })}
-            </Select>
-            <Button size='sm' onClick={() => downloadPdf()} disabled={process} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
-            <Button size='sm' onClick={() => printData()} disabled={process} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+            </NativeSelect>
+            <Button size='sm' variant='outline' onClick={() => downloadPdf()} disabled={process} className='flex items-center'><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Unduh PDF</Button>
+            <Button size='sm' variant='outline' onClick={() => printData()} disabled={process} className='flex items-center'><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Cetak</Button>
           </div>
           <table ref={pdf} className='w-full' style={{ lineHeight: '0.95em' }}>
             <tbody>
@@ -172,7 +171,7 @@ export default function DaftarHadir({ jadwal, open, onClose }: any) {
                     <thead>
                       <tr className='bg-gray-100'>
                         <th className={'border border-black ' + (process && 'pt-1 pb-5')}>NO.</th>
-                        <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>ID PESERTA</th>
+                        <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>Nomor Peserta</th>
                         <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>NAMA</th>
                         <th className={'border border-black p-2 w-3/12 ' + (process && 'pt-1 pb-5')} colSpan={2}>TTD</th>
                         <th className={'border border-black p-2 w-1/12 ' + (process && 'pt-1 pb-5')}>KETERANGAN</th>
@@ -237,7 +236,8 @@ export default function DaftarHadir({ jadwal, open, onClose }: any) {
             </tbody>
           </table>
         </div>
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   )
 }

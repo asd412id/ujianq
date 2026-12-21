@@ -1,7 +1,9 @@
 import axios from 'axios';
-import { Badge, Button, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
 
 const SearchSelect = ({ options = [], url = null, value, multiple = false, labelValue = 'id', labelText = 'text', placeholder = 'Pilih data', onChange }: any) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -199,7 +201,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
     <div className="relative" ref={wrapperRef}>
       <button
         type="button"
-        className="w-full p-2.5 text-left bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:shadow-outline-blue"
+        className="flex min-h-10 w-full items-center rounded-lg border border-input bg-card px-3 py-2 text-left text-sm text-foreground shadow-soft transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
         onClick={toggleOptions}
       >
         {selectedOptions.length > 0
@@ -210,17 +212,17 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
               </div>
             </Badge>
           }) : <div className="text-sm">{selectedOptions[0][labelText]}</div>}</div>
-          : <span className="text-sm flex flex-wrap">{placeholder}</span>}
+          : <span className="text-sm text-muted-foreground">{placeholder}</span>}
       </button>
       {isOpen && (
-        <div className={`absolute z-50 w-full my-1 bg-white border rounded-md shadow-lg text-sm top-full`}>
+        <div className={`absolute z-50 my-1 w-full rounded-lg border border-border bg-popover text-sm text-popover-foreground shadow-lg top-full`}>
           <div className="options-list">
             {multiple &&
               <div className="flex justify-between px-4 pt-3 pb-2">
                 <Button
                   type="button"
-                  size={`xs`}
-                  color={`info`}
+                  size='sm'
+                  variant='default'
                   onClick={selectAllOptions}
                   disabled={filteredOptions.length === 0}
                 >
@@ -228,8 +230,8 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
                 </Button>
                 <Button
                   type="button"
-                  size={`xs`}
-                  color={`dark`}
+                  size='sm'
+                  variant='secondary'
                   onClick={deselectAllOptions}
                   disabled={selectedOptions.length === 0}
                 >
@@ -238,7 +240,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
               </div>
             }
             <div className="pb-2 pt-3 px-4">
-              <TextInput
+              <Input
                 ref={searchInput}
                 value={searchQuery}
                 onChange={handleSearch}
@@ -258,19 +260,19 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
                   filteredOptions.map((option) => (
                     <li
                       key={option[labelValue]}
-                      className={`px-4 py-2 cursor-pointer ${selectedOptions.find(
+                      className={`cursor-pointer px-4 py-2 ${selectedOptions.find(
                         (selectedOption) =>
                           selectedOption[labelValue] === option[labelValue]
                       )
-                        ? 'bg-gray-100'
-                        : 'hover:bg-gray-100'
+                        ? 'bg-muted'
+                        : 'hover:bg-muted'
                         }`}
                       onClick={() => selectOption(option)}
                     >
                       {option[labelText]}
                     </li>
                   ))
-                ) : (hasSearched ? <li className="px-4 py-2 text-gray-500">Data tidak ditemukan</li> : <li className="px-4 py-2 text-gray-500">Ketik untuk mencari data</li>) : <li className="px-4 py-2 text-gray-500">Mencari Data</li>
+                ) : (hasSearched ? <li className="px-4 py-2 text-muted-foreground">Data tidak ditemukan</li> : <li className="px-4 py-2 text-muted-foreground">Ketik untuk mencari data</li>) : <li className="px-4 py-2 text-muted-foreground">Mencari Data</li>
               }
             </ul>
           </div>

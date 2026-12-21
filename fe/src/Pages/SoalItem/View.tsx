@@ -1,5 +1,9 @@
-import { Badge, Modal, Spinner, Table } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
+import { Badge } from '../../components/ui/badge';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Button } from '../../components/ui/button';
+import { Loader2 } from 'lucide-react';
 import { TbCircleDot } from 'react-icons/tb';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { generateColor } from '../../utils/Helpers';
@@ -60,10 +64,8 @@ export default function View({ open = false, data = {}, loading = false, onClose
   }, [show, dta?.type, updateXarrow, lint, lineId, setLineId, setLint]);
 
   return (
-    <Modal
-      show={show}
-      dismissible={true}
-      onClose={() => {
+    <Dialog open={show} onOpenChange={(value) => {
+      if (!value) {
         if (lint) {
           clearInterval(lint);
           setLint(null);
@@ -74,17 +76,14 @@ export default function View({ open = false, data = {}, loading = false, onClose
         }
         setLineId(null);
         onClose();
-      }}
-      size='4xl'
-      position={'top-center'}
-    >
-      <Modal.Header className='px-3 py-2'>
-        Soal Nomor {loading ? '...' : (dta.num ?? '')}
-      </Modal.Header>
-      <Modal.Body>
+      }
+    }}>
+      <DialogContent className='max-w-4xl max-h-[90vh]'>
+        <DialogHeader><DialogTitle>Soal Nomor {loading ? '...' : (dta.num ?? '')}</DialogTitle></DialogHeader>
+        <DialogBody>
         {loading && (
           <div className="flex justify-center py-10">
-            <Spinner size="xl" />
+            <Loader2 className='h-6 w-6 animate-spin' />
           </div>
         )}
         {!loading && (
@@ -139,7 +138,7 @@ export default function View({ open = false, data = {}, loading = false, onClose
                                     </td>
                                     <td className="p-3 align-top">
                                       <div className="flex justify-center">
-                                        <Badge color={isCorrect ? 'success' : 'failure'}>
+                                         <Badge variant={isCorrect ? 'success' : 'destructive'}>
                                           {isCorrect ? 'Benar' : 'Salah'}
                                         </Badge>
                                       </div>
@@ -152,14 +151,14 @@ export default function View({ open = false, data = {}, loading = false, onClose
                         </div>
                         : dta.type === 'JD' ?
                           <>
-                            <Table className='w-full !text-base'>
-                              <Table.Head>
-                                <Table.HeadCell className='text-center'>{dta.labels?.[0] ?? ''}</Table.HeadCell>
-                                <Table.HeadCell className='text-center'>{dta.labels?.[1] ?? ''}</Table.HeadCell>
-                              </Table.Head>
-                              <Table.Body>
-                                <Table.Row>
-                                  <Table.Cell className='align-top w-6/12'>
+                            <Table>
+                              <TableHeader><TableRow>
+                                <TableHead className='text-center'>{dta.labels?.[0] ?? ''}</TableHead>
+                                <TableHead className='text-center'>{dta.labels?.[1] ?? ''}</TableHead>
+                              </TableRow></TableHeader>
+                              <TableBody>
+                                <TableRow>
+                                  <TableCell className='align-top w-6/12'>
                                     <div className='flex flex-col gap-5'>
                                       {(dta.options || []).map(v => {
                                         return <div key={v.key} className="flex justify-center gap-2 items-center">
@@ -170,8 +169,8 @@ export default function View({ open = false, data = {}, loading = false, onClose
                                         </div>
                                       })}
                                     </div>
-                                  </Table.Cell>
-                                  <Table.Cell className='align-top w-6/12'>
+                                  </TableCell>
+                                  <TableCell className='align-top w-6/12'>
                                     <div className='flex flex-col gap-5'>
                                       {(dta.relations || []).map(v => {
                                         return <div key={v.key} className="flex justify-center gap-2 items-center">
@@ -182,9 +181,9 @@ export default function View({ open = false, data = {}, loading = false, onClose
                                         </div>
                                       })}
                                     </div>
-                                  </Table.Cell>
-                                </Table.Row>
-                              </Table.Body>
+                                  </TableCell>
+                                </TableRow>
+                              </TableBody>
                             </Table>
                             <Xwrapper>
                               {Object.keys(dta.corrects || {}).map(k => {
@@ -197,7 +196,11 @@ export default function View({ open = false, data = {}, loading = false, onClose
             </div>
           </div>
         )}
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild><Button variant='outline' onClick={() => onClose?.()}>Tutup</Button></DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

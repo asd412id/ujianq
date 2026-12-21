@@ -1,8 +1,10 @@
-import { Button, Label, ToggleSwitch } from 'flowbite-react';
 import React, { useEffect, useState } from 'react'
 import { alphabetRange } from '../utils/Helpers';
 import Editor from './Editor';
 import SafeHtml from './SafeHtml';
+import { Button } from './ui/button';
+import { Label } from './ui/label';
+import { Switch } from './ui/switch';
 
 export default function ChoiceInput({ options = [], corrects = [], onChange, multiple = false }: any) {
   const [opts, setOpts] = useState(options);
@@ -44,7 +46,7 @@ export default function ChoiceInput({ options = [], corrects = [], onChange, mul
   return (
     <div className="flex flex-col gap-2">
       <div className="flex">
-        <Button size={`xs`} disabled={opts.length >= 26} onClick={() => {
+        <Button size='sm' disabled={opts.length >= 26} onClick={() => {
           if (opts.length >= 26) return;
           const k = alphabetRange('A', 'Z')[opts.length];
           const newOpts = [...opts, { key: k, text: null }];
@@ -59,14 +61,14 @@ export default function ChoiceInput({ options = [], corrects = [], onChange, mul
           return <div key={v.key} className='flex flex-col w-full gap-1'>
             <div className="flex justify-between">
               <Label className="flex gap-2 items-center">
-                <ToggleSwitch checked={crts[v.key]} onChange={e => {
+                <Switch checked={crts[v.key]} onCheckedChange={e => {
                   handleToggle(v.key, multiple ? e : true);
                 }} />
                 Pilihan Benar
               </Label>
               <div className="flex gap-1">
-                <Button size={'xs'} color='dark' pill={true} onClick={() => showElement(i)}>{hideElement[i]?.hide ? 'Edit' : 'Selesai'}</Button>
-                <Button size={'xs'} color='failure' pill={true} onClick={() => {
+                 <Button size='sm' variant='secondary' onClick={() => showElement(i)}>{hideElement[i]?.hide ? 'Edit' : 'Selesai'}</Button>
+                 <Button size='sm' variant='destructive' onClick={() => {
                   const newOpts = opts.filter((_, idx) => idx !== i).map((v, idx) => ({
                     ...v,
                     key: alphabetRange('A', 'Z')[idx]

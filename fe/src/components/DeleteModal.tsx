@@ -1,7 +1,16 @@
 import axios from 'axios';
-import { Button, Modal } from 'flowbite-react'
-import React, { useEffect, useState } from 'react'
-import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
+import { Button } from './ui/button';
 
 export default function DeleteModal({ open = false, text = '', url = null, onClose, onSubmit, onError }: any) {
   const [show, setShow] = useState(open);
@@ -14,7 +23,7 @@ export default function DeleteModal({ open = false, text = '', url = null, onClo
     setTitle(text);
     setLink(url);
     setDisabled(false);
-  }, [open, text, url])
+  }, [open, text, url]);
 
   const submit = async () => {
     setDisabled(true);
@@ -26,40 +35,31 @@ export default function DeleteModal({ open = false, text = '', url = null, onClo
       setDisabled(false);
       onError?.(error);
     }
-  }
+  };
+
   return (
-    <Modal
-      show={show}
-      size="md"
-      popup={true}
-      onClose={onClose}
-    >
-      <Modal.Header />
-      <Modal.Body>
-        <div className="text-center">
-          <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-red-600 dark:text-red-200" />
-          <h3 className="mb-5 text-lg font-normal text-gray-500 dark:text-gray-400">
-            Anda yakin ingin menghapus data ini?
-            <p className='font-bold font-xl'>{title}</p>
-          </h3>
-          <div className="flex justify-center gap-4">
-            <Button
-              color="failure"
-              onClick={submit}
-              disabled={disabled}
-            >
-              Ya, Saya Yakin
-            </Button>
-            <Button
-              color="gray"
-              onClick={onClose}
-              disabled={disabled}
-            >
-              Tidak
-            </Button>
+    <AlertDialog open={show} onOpenChange={(value) => !value && !disabled && onClose?.()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <div className='mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive'>
+            <AlertTriangle className='h-5 w-5' />
           </div>
-        </div>
-      </Modal.Body>
-    </Modal>
-  )
+          <AlertDialogTitle>Hapus data ini?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Data yang dihapus tidak dapat dikembalikan.
+            {title ? <span className='mt-1 block font-semibold text-foreground'>{title}</span> : null}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={disabled} onClick={onClose}>
+            Batal
+          </AlertDialogCancel>
+          <Button variant='destructive' onClick={submit} disabled={disabled}>
+            {disabled ? <Loader2 className='h-4 w-4 animate-spin' /> : null}
+            Ya, hapus
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }

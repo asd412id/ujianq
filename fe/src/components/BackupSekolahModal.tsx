@@ -1,8 +1,22 @@
 import axios from 'axios';
-import { Button, Modal } from 'flowbite-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Button } from './ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
+import { Checkbox } from './ui/checkbox';
+import { Loader2 } from 'lucide-react';
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
+
+const SECTION_LABELS = {
+  sekolah: 'Sekolah',
+  users: 'User',
+  mapel: 'Mata pelajaran',
+  peserta: 'Peserta',
+  soal: 'Soal',
+  jadwal: 'Jadwal',
+  history: 'Riwayat',
+  assets: 'Berkas'
+};
 
 export default function BackupSekolahModal({
   open,
@@ -50,7 +64,7 @@ export default function BackupSekolahModal({
       return;
     }
     if (!downloadUrl) {
-      onError && onError('URL backup tidak valid');
+      onError && onError('Berkas tidak dapat diproses. Silakan coba lagi.');
       return;
     }
 
@@ -83,32 +97,35 @@ export default function BackupSekolahModal({
   };
 
   return (
-    <Modal show={open} size='lg' onClose={() => (!loading ? onClose && onClose() : null)}>
-      <Modal.Header>{title || `Backup Data Sekolah${sekolahName ? `: ${sekolahName}` : ''}`}</Modal.Header>
-      <Modal.Body>
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !loading) onClose && onClose(); }}>
+      <DialogContent className='sm:max-w-lg'>
+        <DialogHeader>
+          <DialogTitle>{title || `Backup Data Sekolah${sekolahName ? `: ${sekolahName}` : ''}`}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
         <div className='flex flex-col gap-3'>
-          <div className='text-sm text-slate-600'>Pilih data yang dibackup:</div>
+          <div className='text-sm text-muted-foreground'>Pilih data yang akan dicadangkan:</div>
           <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
             {SECTION_KEYS.map((k) => (
               <label key={k} className='flex items-center gap-2 text-sm'>
-                <input
-                  type='checkbox'
+                <Checkbox
                   disabled={loading}
                   checked={Boolean(include?.[k])}
-                  onChange={() => setInclude((p) => ({ ...p, [k]: !p[k] }))}
+                  onCheckedChange={() => setInclude((p) => ({ ...p, [k]: !p[k] }))}
                 />
-                <span className='capitalize'>{k}</span>
+                <span>{SECTION_LABELS[k] || k}</span>
               </label>
             ))}
           </div>
-          <div className='flex justify-end gap-2'>
-            <Button color='gray' disabled={loading} onClick={() => onClose && onClose()}>Batal</Button>
-            <Button color='info' disabled={loading} onClick={doDownload}>
-              {loading ? 'MEMPROSES ...' : 'UNDUH BACKUP'}
-            </Button>
-          </div>
         </div>
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant='outline' disabled={loading} onClick={() => onClose && onClose()}>Batal</Button>
+          <Button disabled={loading} onClick={doDownload}>
+            {loading ? <><Loader2 className='h-4 w-4 animate-spin' /> Memproses</> : 'Unduh Backup'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

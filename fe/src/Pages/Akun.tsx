@@ -1,10 +1,14 @@
 import axios from 'axios'
-import { Button, Label, Spinner, TextInput } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import { useSetRecoilState } from 'recoil';
 import Auth from '../layouts/Auth';
 import { userDataAtom } from '../recoil/atom/userAtom';
 import PasswordInput from '../components/PasswordInput';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Card, CardContent } from '../components/ui/card';
+import { Loader2 } from 'lucide-react';
 
 export default function Akun() {
   const [data, setData] = useState(null);
@@ -69,21 +73,23 @@ export default function Akun() {
   return (
     <Auth title={`Pengaturan Akun`} success={notifSuccess} error={error}>
       {!loaded && <div className="flex inset-0 justify-center h-60 items-center">
-        <Spinner size={`xl`} />
+        <Loader2 className='h-10 w-10 animate-spin text-muted-foreground' />
       </div>}
-      {loaded && <form onSubmit={submit} className='flex flex-col gap-2 bg-white rounded-lg shadow p-5'>
+      {loaded && <form onSubmit={submit}>
+        <Card>
+          <CardContent className='flex flex-col gap-4 p-5 sm:p-6'>
         <div className="flex flex-col gap-1">
-          <Label>Nama</Label>
-          <TextInput type={`text`} value={data?.name} name='name' onChange={handleChange} disabled={loading} required />
+          <Label htmlFor='account-name'>Nama</Label>
+          <Input id='account-name' type='text' value={data?.name} name='name' onChange={handleChange} disabled={loading} required />
         </div>
         <div className="flex flex-col gap-1">
-          <Label>Alamat Email</Label>
-          <TextInput type={`email`} value={data?.email} name='email' onChange={handleChange} disabled={loading} required />
+          <Label htmlFor='account-email'>Alamat Email</Label>
+          <Input id='account-email' type='email' value={data?.email} name='email' onChange={handleChange} disabled={loading} required />
         </div>
         <div className="flex flex-col gap-1">
           <Label>Password Saat Ini</Label>
           <PasswordInput value={data?.current_password} name='current_password' onChange={handleChange} disabled={loading} autoComplete='current-password' />
-          <p className="text-xs text-gray-500">Wajib diisi untuk mengubah data akun</p>
+          <p className="text-xs text-muted-foreground">Wajib diisi untuk mengubah data akun</p>
         </div>
         <div className="flex flex-col gap-1">
           <Label>Password Baru</Label>
@@ -94,8 +100,10 @@ export default function Akun() {
           <PasswordInput value={data?.confirm_password} name='confirm_password' onChange={handleChange} disabled={loading} autoComplete='new-password' />
         </div>
         <div className="flex flex-col gap-1">
-          <Button type='submit' disabled={loading}>{loading ? 'MEMPROSES ...' : 'SIMPAN'}</Button>
+          <Button type='submit' disabled={loading}>{loading ? <><Loader2 className='h-4 w-4 animate-spin' /> Memproses</> : 'Simpan'}</Button>
         </div>
+          </CardContent>
+        </Card>
       </form>}
     </Auth>
   )

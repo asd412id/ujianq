@@ -1,12 +1,16 @@
 import axios from 'axios';
-import { Badge, Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { HiPencil, HiTrash } from 'react-icons/hi';
+import { Loader2, Pencil, Trash2 } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
+import PageToolbar from '../../components/PageToolbar';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
 
 export default function Index() {
   const [datas, setDatas] = useState(null);
@@ -65,7 +69,7 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: 'Terjadi kesalahan. Silakan coba lagi.'
       }));
     } finally {
       inFlightRef.current = false;
@@ -78,7 +82,7 @@ export default function Index() {
   }, [filters.page, filters.search, reloadTick, getDatas]);
 
   const errorResponse = (err) => {
-    setStatus((s) => ({ ...s, error: err.response?.data?.message ?? 'Gagal memproses data' }));
+    setStatus((s) => ({ ...s, error: 'Terjadi kesalahan. Silakan coba lagi.' }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
     setTimeout(() => {
@@ -140,18 +144,13 @@ export default function Index() {
         url={destroy.link} />
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type='button' size={`sm`}
+        <PageToolbar
+          left={<Button type='button' size='sm'
               onClick={() => {
                 setForm({ data: initForm, title: 'Data Baru', show: true });
-              }}>Tambah Data</Button>
-          </div>
-          <div className="w-full sm:w-72">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
-          </div>
-        </div>
+              }}>Tambah Data</Button>}
+          right={<Input type='search' className='w-full sm:w-72' placeholder='Cari data ...' onChange={searchData} />}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -165,62 +164,44 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-            <Table hoverable={true} className='w-full'>
-              <Table.Head>
-                <Table.HeadCell>
-                  No.
-                </Table.HeadCell>
-                <Table.HeadCell>
-                  Nama
-                </Table.HeadCell>
-                <Table.HeadCell>
-                  Email
-                </Table.HeadCell>
-                <Table.HeadCell>
-                  Mata Pelajaran
-                </Table.HeadCell>
-                <Table.HeadCell>
-                  <span className="sr-only">
-                    Edit
-                  </span>
-                </Table.HeadCell>
-              </Table.Head>
-              <Table.Body className="divide-y">
+            <Table className='w-full'>
+              <TableHeader><TableRow>
+                <TableHead>No.</TableHead>
+                <TableHead>Nama</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Mata Pelajaran</TableHead>
+                <TableHead><span className="sr-only">Edit</span></TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
                 {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                    <Table.Cell>
-                      {i + 1}.
-                    </Table.Cell>
-                    <Table.Cell className="whitespace-nowrap font-medium text-slate-800">
-                      {v.name}
-                    </Table.Cell>
-                    <Table.Cell className='text-slate-600'>
-                      {v.email}
-                    </Table.Cell>
-                    <Table.Cell>
+                  return <TableRow key={v.id}>
+                    <TableCell>{i + 1}.</TableCell>
+                    <TableCell className="whitespace-nowrap font-medium">{v.name}</TableCell>
+                    <TableCell className='text-muted-foreground'>{v.email}</TableCell>
+                    <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {v.mapels.map(vv => {
-                          return <Badge key={vv.id} className='whitespace-nowrap'>{vv.text}</Badge>
+                          return <Badge key={vv.id} variant='secondary' className='whitespace-nowrap'>{vv.text}</Badge>
                         })}
                       </div>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex justify-end gap-1 whitespace-nowrap">
-                        <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
+                        <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
                           onClick={() => {
                             setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
-                          }}><HiPencil className='w-3 h-3' /></Button>
-                        <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
+                          }}><Pencil /></Button>
+                        <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
                           onClick={() => {
                             setDestroy({ link: `/penilais/${v.id}`, title: v.name, show: true });
-                          }}><HiTrash className='w-3 h-3' /></Button>
+                          }}><Trash2 /></Button>
                       </div>
-                    </Table.Cell>
-                  </Table.Row>
+                    </TableCell>
+                  </TableRow>
                 })}
-              </Table.Body>
+              </TableBody>
             </Table>
           </InfiniteScroll>
         </TableCard>

@@ -24,28 +24,44 @@ import Penilaian from '../Pages/Jadwal/Penilaian';
 
 function AuthGuard({ allow, children }) {
   const userData = useRecoilValue(userDataAtom);
-  const isPeserta = userData?.isPeserta === true;
+  const isPeserta = userData?.isPeserta === true || userData?.role === 'PESERTA';
+  const role = userData?.role;
+  const hasActiveSekolah = Boolean(localStorage.getItem('activeSekolahId'));
 
-  if (allow === 'admin' && isPeserta) return <Navigate to='/ujian' replace />;
-  if (allow === 'peserta' && !isPeserta) return <Navigate to='/' replace />;
-  if (allow === 'superadmin' && userData?.role !== 'SUPERADMIN') return <Navigate to='/' replace />;
+  if (allow === 'peserta') return isPeserta ? children : <Navigate to='/' replace />;
+  if (isPeserta) return <Navigate to='/ujian' replace />;
+  if (allow === 'superadmin' && role !== 'SUPERADMIN') return <Navigate to='/' replace />;
+  if (allow === 'akun') return children;
+
+  // Halaman manajemen sekolah (mapel, penilai, peserta, pengaturan sekolah)
+  if (allow === 'operator') {
+    if (role === 'OPERATOR' || (role === 'SUPERADMIN' && hasActiveSekolah)) return children;
+    return <Navigate to={role === 'SUPERADMIN' ? '/superadmin/sekolah' : '/'} replace />;
+  }
+
+  // Halaman ujian (bank soal, jadwal, monitor, penilaian)
+  if (allow === 'admin') {
+    if (role === 'OPERATOR' || role === 'PENILAI' || (role === 'SUPERADMIN' && hasActiveSekolah)) return children;
+    return <Navigate to={role === 'SUPERADMIN' ? '/superadmin/sekolah' : '/'} replace />;
+  }
+
   return children;
 }
 
 export default function WebRoutes() {
   const userData = useRecoilValue(userDataAtom);
-  const isPeserta = userData?.isPeserta === true;
+  const isPeserta = userData?.isPeserta === true || userData?.role === 'PESERTA';
 
   return (
     <BrowserRouter>
       <Routes>
         <Route path='/' element={isPeserta ? <Navigate to='/ujian' replace /> : <Dashboard />} />
 
-        <Route path='/akun' element={<Akun />} />
-        <Route path='/sekolah' element={<AuthGuard allow='admin'><PengaturanSekolah /></AuthGuard>} />
-        <Route path='/mapel' element={<AuthGuard allow='admin'><IndexMapel /></AuthGuard>} />
-        <Route path='/penilai' element={<AuthGuard allow='admin'><IndexPenilai /></AuthGuard>} />
-        <Route path='/peserta' element={<AuthGuard allow='admin'><IndexPeserta /></AuthGuard>} />
+        <Route path='/akun' element={<AuthGuard allow='akun'><Akun /></AuthGuard>} />
+        <Route path='/sekolah' element={<AuthGuard allow='operator'><PengaturanSekolah /></AuthGuard>} />
+        <Route path='/mapel' element={<AuthGuard allow='operator'><IndexMapel /></AuthGuard>} />
+        <Route path='/penilai' element={<AuthGuard allow='operator'><IndexPenilai /></AuthGuard>} />
+        <Route path='/peserta' element={<AuthGuard allow='operator'><IndexPeserta /></AuthGuard>} />
         <Route path='/soal' element={<AuthGuard allow='admin'><IndexSoalKategori /></AuthGuard>} />
         <Route path='/soal/:katid' element={<AuthGuard allow='admin'><IndexSoal /></AuthGuard>} />
         <Route path='/soal/:katid/:soalid' element={<AuthGuard allow='admin'><IndexSoalItem /></AuthGuard>} />

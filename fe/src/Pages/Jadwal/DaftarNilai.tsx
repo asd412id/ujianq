@@ -1,4 +1,3 @@
-import { Alert, Button, Modal, Spinner } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
@@ -9,6 +8,10 @@ import { BsFileExcel, BsFilePdf, BsPrinter } from 'react-icons/bs';
 import axios from 'axios';
 import SearchSelect from '../../components/SearchSelect';
 import { prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Loader2 } from 'lucide-react';
 
 export default function DaftarNilai({ jadwal, open, onClose }: any) {
   const [show, setShow] = useState(false);
@@ -83,7 +86,7 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
     const filename = ('daftar nilai ' + data?.name + ' (' + ruang + ')').toUpperCase();
     const wb = new excel.Workbook();
     const sheet = wb.addWorksheet(ruang.toUpperCase());
-    sheet.addRow(['NO', 'ID PESERTA', 'NAMA', 'RUANG/KELAS', 'NILAI', 'KETERANGAN']);
+    sheet.addRow(['NO', 'Nomor Peserta', 'NAMA', 'RUANG/KELAS', 'NILAI', 'KETERANGAN']);
 
     sheet.getColumn('A').width = 5;
     sheet.getColumn('B').width = 20;
@@ -150,33 +153,29 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
   }
 
   return (
-    <Modal
-      show={show}
-      size={'4xl'}
-      position='top-center'
-      onClose={onClose}
-    >
-      <Modal.Header className='px-3 py-2'>
-        Daftar Nilai {data?.name}{ruang ? ' (' + ruang + ')' : ''}
-      </Modal.Header>
-      <Modal.Body>
+    <Dialog open={show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-4xl'>
+        <DialogHeader>
+          <DialogTitle>Daftar Nilai {data?.name}{ruang ? ' (' + ruang + ')' : ''}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
         <div className="relative">
           {(fetching || process) && (
             <div className="absolute inset-0 z-50 flex items-center justify-center bg-white/70">
-              <Spinner size="xl" />
+              <Loader2 className='h-8 w-8 animate-spin text-primary' />
             </div>
           )}
           <div className={"flex flex-col gap-5 " + ((fetching || process) ? 'pointer-events-none select-none opacity-60' : '')}>
-          {error && <Alert color={'failure'}>{error}</Alert>}
+          {error && <Alert variant='destructive'><AlertDescription>Terjadi kesalahan. Silakan coba lagi.</AlertDescription></Alert>}
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
               <SearchSelect value={ruang ? { id: ruang, text: ruang } : null} options={ruangs.map(v => { return { id: v, text: v } })} placeholder='Pilih Ruang' onChange={e => {
                 setRuang(e.id);
               }} />
             </div>
-            <Button size='sm' onClick={() => downloadPdf()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
-            <Button size='sm' onClick={() => downloadExcel()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsFileExcel className='w-4 h-4 text-green-600 mr-1' /> Download Excel</Button>
-            <Button size='sm' onClick={() => printData()} disabled={process || fetching} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+            <Button size='sm' variant='outline' onClick={() => downloadPdf()} disabled={process || fetching} className='flex items-center'><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Unduh PDF</Button>
+            <Button size='sm' variant='outline' onClick={() => downloadExcel()} disabled={process || fetching} className='flex items-center'><BsFileExcel className='w-4 h-4 text-green-600 mr-1' /> Unduh Excel</Button>
+            <Button size='sm' variant='outline' onClick={() => printData()} disabled={process || fetching} className='flex items-center'><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Cetak</Button>
           </div>
           <table ref={pdf} className='w-full' style={{ lineHeight: '0.95em' }}>
             <tbody>
@@ -249,7 +248,7 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
                     <thead>
                       <tr className='bg-gray-100'>
                         <th className={'border border-black ' + (process && 'pt-1 pb-5')}>NO.</th>
-                        <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>ID PESERTA</th>
+                        <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>NOMOR PESERTA</th>
                         <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>NAMA</th>
                         <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>NILAI</th>
                         <th className={'border border-black p-2 ' + (process && 'pt-1 pb-5')}>KETERANGAN</th>
@@ -301,7 +300,8 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
           </table>
           </div>
         </div>
-      </Modal.Body>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   )
 }

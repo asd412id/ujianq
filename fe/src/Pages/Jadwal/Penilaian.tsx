@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { Badge, Button, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom';
 import Auth from '../../layouts/Auth';
@@ -9,6 +8,10 @@ import InputNilai from './InputNilai';
 import SearchSelect from '../../components/SearchSelect';
 import TableCard from '../../components/TableCard';
 import { useExamEvents } from '../../utils/realtime';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
 
 export default function Penilaian() {
   const { jid, id } = useParams();
@@ -222,7 +225,7 @@ export default function Penilaian() {
       />
 
       <div className="flex flex-col gap-1">
-        <div className={"flex gap-1 flex-wrap justify-center items-center " + (ruang ? 'md:justify-between' : 'md:justify-end')}>
+      <div className={"flex flex-wrap justify-center items-center gap-2 " + (ruang ? 'md:justify-between' : 'md:justify-end')}>
           {ruang &&
             <div className="flex items-center gap-1">
               <span>Ruang/Kelas:</span>
@@ -233,10 +236,10 @@ export default function Penilaian() {
               </div>
             </div>
           }
-          <div className="flex gap-1 items-center">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} value={search} onChange={handleSearch} />
+          <div className="flex flex-wrap gap-2 items-center">
+            <Input type='search' className='h-9 w-full min-w-48 sm:w-64' placeholder='Cari data ...' value={search} onChange={handleSearch} />
             <Badge
-              color={realtimeConnected ? 'success' : 'warning'}
+              variant={realtimeConnected ? 'success' : 'warning'}
               title={realtimeConnected ? 'Data diperbarui otomatis saat ada perubahan' : 'Koneksi langsung tidak tersedia, data diperbarui tiap 5 detik'}
               role='status'
               aria-live='polite'
@@ -252,53 +255,55 @@ export default function Penilaian() {
           emptyDescription='Ubah ruang/kelas atau pencarian untuk melihat peserta.'
         >
           <div className="no-v-scroll">
-              <Table hoverable={true} className='w-full'>
-                <Table.Head>
-                  <Table.HeadCell>
+              <Table className='w-full'>
+                <TableHeader>
+                  <TableRow>
+                  <TableHead>
                     No.
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    ID Peserta
-                  </Table.HeadCell>
-                  <Table.HeadCell>
+                  </TableHead>
+                  <TableHead>
+                    Nomor Peserta
+                  </TableHead>
+                  <TableHead>
                     Nama
-                  </Table.HeadCell>
-                  <Table.HeadCell>
+                  </TableHead>
+                  <TableHead>
                     Waktu
-                  </Table.HeadCell>
-                  <Table.HeadCell>
+                  </TableHead>
+                  <TableHead>
                     Soal
-                  </Table.HeadCell>
-                  <Table.HeadCell>
+                  </TableHead>
+                  <TableHead>
                     Nilai
-                  </Table.HeadCell>
-                  <Table.HeadCell>
+                  </TableHead>
+                  <TableHead>
                     <span className="sr-only">
                       Aksi
                     </span>
-                  </Table.HeadCell>
-                </Table.Head>
-                <Table.Body className="divide-y">
+                  </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                    {pesertas?.map((v, i) => {
-                    return <Table.Row className={"bg-white dark:border-gray-700 dark:bg-gray-800 " + ((v?.peserta_logins?.length > 0 && v?.peserta_logins?.[0]?.checked) && '!bg-cyan-100')} key={v.id}>
-                      <Table.Cell className="whitespace-nowrap font-medium text-gray-900 dark:text-white">
+                    return <TableRow className={(v?.peserta_logins?.length > 0 && v?.peserta_logins?.[0]?.checked) ? 'bg-success/5' : ''} key={v.id}>
+                      <TableCell className="whitespace-nowrap font-medium text-foreground">
                         {i + 1}.
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         {v.username}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         {v.name}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         {v?.peserta_logins?.length ?
                           <div className="flex gap-1 flex-wrap">
-                            {v?.peserta_logins?.[0]?.start && <Badge className='whitespace-nowrap' color={`success`}>Mulai {dateFormat(v.peserta_logins[0].start, 'dd-mmm-yyyy HH:MM')}</Badge>}
-                            {v?.peserta_logins?.[0]?.end && <Badge className='whitespace-nowrap' color={`info`}>Selesai {dateFormat(v.peserta_logins[0].end, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                            {v?.peserta_logins?.[0]?.start && <Badge className='whitespace-nowrap' variant='success'>Mulai {dateFormat(v.peserta_logins[0].start, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                            {v?.peserta_logins?.[0]?.end && <Badge className='whitespace-nowrap' variant='secondary'>Selesai {dateFormat(v.peserta_logins[0].end, 'dd-mmm-yyyy HH:MM')}</Badge>}
                           </div>
-                          : <div className='flex'><Badge className='whitespace-nowrap' color={`purple`}>Standby</Badge></div>}
-                      </Table.Cell>
-                      <Table.Cell>
+                          : <div className='flex'><Badge className='whitespace-nowrap' variant='secondary'>Standby</Badge></div>}
+                      </TableCell>
+                      <TableCell>
                         {v?.peserta_logins?.length > 0 &&
                           (() => {
                             const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
@@ -308,21 +313,21 @@ export default function Penilaian() {
                             const isComplete = total > 0 && done >= total;
                             return (
                               <div className="flex gap-1 flex-wrap">
-                                <Badge color={isComplete ? 'success' : 'warning'}>
+                                <Badge variant={isComplete ? 'success' : 'warning'}>
                                   {done}/{total}
                                 </Badge>
                               </div>
                             );
                           })()
                         }
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         {(() => { const tv = v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai; return tv != null ? parseFloat(tv).toFixed(2) : '0.00'; })()}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         <div className="flex justify-end whitespace-nowrap">
                           {(v?.peserta_logins?.length > 0 && v?.peserta_logins?.[0]?.end) &&
-                            <Button type='button' size={`xs`} pill={true} outline={true} color={`light`}
+                            <Button type='button' size='icon-sm' variant='outline'
                               title='Periksa Ujian'
                               aria-label={`Periksa ujian ${v.name}`}
                               onClick={() => {
@@ -330,10 +335,10 @@ export default function Penilaian() {
                               }}><FiEdit className='w-3 h-5' /></Button>
                           }
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   })}
-                </Table.Body>
+                </TableBody>
               </Table>
             </div>
         </TableCard>

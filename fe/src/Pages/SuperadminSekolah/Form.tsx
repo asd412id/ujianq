@@ -1,7 +1,11 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, TextInput } from 'flowbite-react';
 import React, { useEffect, useState } from 'react';
 import PasswordInput from '../../components/PasswordInput';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import FormField from '../../components/FormField';
 
 export default function Form({ open = false, data = {}, title = 'Sekolah Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
@@ -67,52 +71,47 @@ export default function Form({ open = false, data = {}, title = 'Sekolah Baru', 
   const isEdit = Boolean(form?.id);
 
   return (
-    <Modal show={status.show} onClose={onClose} size='lg'>
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
+    <Dialog open={status.show} onOpenChange={(v) => { if (!v) onClose?.(); }}>
+      <DialogContent className='max-w-2xl'>
+        <DialogHeader><DialogTitle>{status.title}</DialogTitle></DialogHeader>
       <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-3'>
-          {status.error && <Alert color='failure'>{status.error}</Alert>}
+        <DialogBody className='flex flex-col gap-3'>
+          {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
 
-          <div className='flex flex-col'>
-            <Label>Nama Sekolah</Label>
-            <TextInput name='name' value={form?.name ?? ''} onChange={handleChange} disabled={status.disabled} required />
-          </div>
+          <FormField label='Nama Sekolah' htmlFor='name' required>
+            <Input id='name' name='name' value={form?.name ?? ''} onChange={handleChange} disabled={status.disabled} required />
+          </FormField>
 
           <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-            <div className='flex flex-col'>
-              <Label>Max Storage (MB)</Label>
-              <TextInput name='maxStorageMb' type='number' value={form?.maxStorageMb ?? 0} onChange={handleChange} disabled={status.disabled} min={0} />
+            <FormField label='Kapasitas penyimpanan (MB)' htmlFor='maxStorageMb' hint='0 = tidak dibatasi'>
+              <Input id='maxStorageMb' name='maxStorageMb' type='number' value={form?.maxStorageMb ?? 0} onChange={handleChange} disabled={status.disabled} min={0} />
               <div className='text-xs text-slate-500 mt-1'>0 = tidak dibatasi</div>
-            </div>
+            </FormField>
           </div>
 
           {!isEdit && (
             <div className='mt-2 rounded-xl border border-slate-200/60 bg-white/60 p-3'>
               <div className='text-sm font-semibold text-slate-700 mb-2'>Operator Sekolah (opsional)</div>
               <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                <div className='flex flex-col'>
-                  <Label>Nama Operator</Label>
-                  <TextInput name='operatorName' value={form?.operatorName ?? ''} onChange={handleChange} disabled={status.disabled} />
-                </div>
-                <div className='flex flex-col'>
-                  <Label>Email Operator</Label>
-                  <TextInput name='operatorEmail' type='email' value={form?.operatorEmail ?? ''} onChange={handleChange} disabled={status.disabled} />
-                </div>
-                <div className='flex flex-col sm:col-span-2'>
-                  <Label>Password Operator</Label>
+                <FormField label='Nama Operator' htmlFor='operatorName'>
+                  <Input id='operatorName' name='operatorName' value={form?.operatorName ?? ''} onChange={handleChange} disabled={status.disabled} />
+                </FormField>
+                <FormField label='Email Operator' htmlFor='operatorEmail'>
+                  <Input id='operatorEmail' name='operatorEmail' type='email' value={form?.operatorEmail ?? ''} onChange={handleChange} disabled={status.disabled} />
+                </FormField>
+                <FormField label='Password Operator' htmlFor='operatorPassword' className='sm:col-span-2'>
                   <PasswordInput name='operatorPassword' value={form?.operatorPassword ?? ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' />
-                </div>
+                </FormField>
               </div>
             </div>
           )}
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button type='submit' disabled={status.disabled}>SIMPAN</Button>
-          <Button color='gray' type='button' onClick={onClose} disabled={status.disabled}>BATAL</Button>
-        </Modal.Footer>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant='outline' type='button' onClick={onClose} disabled={status.disabled}>Batal</Button>
+          <Button type='submit' disabled={status.disabled}>Simpan</Button>
+        </DialogFooter>
       </form>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }

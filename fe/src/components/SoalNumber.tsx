@@ -1,4 +1,4 @@
-import { Button } from 'flowbite-react';
+import { Button } from './ui/button';
 import React, { useCallback, useMemo, useState } from 'react'
 import { useRecoilState, useRecoilValue } from 'recoil';
 import TestConfirmationModal from '../Pages/Ujian/TestConfirmationModal';
@@ -149,9 +149,9 @@ export default function SoalNumber() {
               const isActive = number === i;
               const baseClass = 'flex h-10 items-center justify-center rounded-lg text-sm font-bold ring-1 transition focus:outline-none focus:ring-2 focus:ring-sky-200';
               const stateClass = isActive
-                ? 'bg-sky-600 text-white ring-sky-200'
+                ? 'bg-sky-700 text-white ring-sky-200'
                 : (answered
-                  ? 'bg-emerald-600 text-white ring-emerald-200'
+                  ? 'bg-emerald-700 text-white ring-emerald-200'
                   : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50');
               return (
                 <button
@@ -167,7 +167,7 @@ export default function SoalNumber() {
               );
             })}
           </div>
-          <Button color={'failure'} className="mt-4 w-full rounded-xl shadow-sm shadow-slate-900/10" onClick={() => setOpenDialog(true)}>
+          <Button variant='destructive' className="mt-4 w-full rounded-xl shadow-sm shadow-slate-900/10" onClick={() => setOpenDialog(true)}>
             Selesai Ujian
           </Button>
         </div>

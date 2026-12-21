@@ -1,11 +1,14 @@
 import axios from 'axios';
-import { Alert, Button, Label, TextInput } from 'flowbite-react'
-import React, { useState, useEffect } from 'react'
-import logo from '../assets/logo512.png'
-import { AiOutlineLogin } from 'react-icons/ai'
+import React, { useState, useEffect } from 'react';
 import { useSetRecoilState } from 'recoil';
+import { AlertCircle, CheckCircle2, Loader2, LogIn } from 'lucide-react';
+import logo from '../assets/logo512.png';
 import { userDataAtom } from '../recoil/atom/userAtom';
 import PasswordInput from '../components/PasswordInput';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Button } from '../components/ui/button';
+import { Alert, AlertDescription } from '../components/ui/alert';
 
 export default function Login() {
   const setUserData = useSetRecoilState(userDataAtom);
@@ -15,21 +18,23 @@ export default function Login() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const appName = process.env.REACT_APP_APPNAME || 'UjianQ';
 
   useEffect(() => {
-    document.title = 'Selamat Datang - ' + (process.env.REACT_APP_APPNAME || 'UjianQ');
-  }, []);
+    document.title = 'Selamat Datang - ' + appName;
+  }, [appName]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-  }
+  };
 
   const submit = (e) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    axios.post('/login', formData)
+    axios
+      .post('/login', formData)
       .then(async () => {
         try {
           const res = await axios.get('/check');
@@ -42,129 +47,100 @@ export default function Login() {
           setLoading(false);
         }
       })
-      .catch(err => {
+      .catch((err) => {
         setError(err?.response?.data?.message ?? 'Gagal login');
         setLoading(false);
-      })
-  }
+      });
+  };
+
+  const points = [
+    'Beranda admin yang rapi, cepat, dan mudah dipakai.',
+    'Manajemen soal, peserta, dan jadwal dalam satu tempat.',
+    'Tampilan modern yang nyaman di komputer maupun ponsel.'
+  ];
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-50">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100" />
-        <div className="absolute -top-24 -left-24 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl" />
-        <div className="absolute top-1/3 -right-32 h-96 w-96 rounded-full bg-violet-500/10 blur-3xl" />
-        <div className="absolute -bottom-32 left-1/4 h-[28rem] w-[28rem] rounded-full bg-emerald-500/10 blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage: 'linear-gradient(to right, rgba(2,6,23,0.30) 1px, transparent 1px), linear-gradient(to bottom, rgba(2,6,23,0.30) 1px, transparent 1px)',
-            backgroundSize: '56px 56px'
-          }}
-        />
-      </div>
-
-      <div className="relative mx-auto grid min-h-screen max-w-6xl grid-cols-1 items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:px-8">
-        <div className="order-2 hidden lg:order-1 lg:block">
-          <div className="inline-flex items-center gap-3">
-            <img src={logo} className='h-12 w-12' alt={(process.env.REACT_APP_APPNAME || 'UjianQ')} />
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
-              {(process.env.REACT_APP_APPNAME || 'UjianQ')}
-            </h1>
+    <div className='app-shell-bg relative min-h-[100dvh] overflow-hidden bg-background'>
+      <div className='relative mx-auto grid min-h-[100dvh] max-w-6xl grid-cols-1 items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:px-8'>
+        <div className='order-2 hidden lg:order-1 lg:block'>
+          <div className='inline-flex items-center gap-3'>
+            <img src={logo} className='h-12 w-12 rounded-xl' alt={appName} />
+            <h1 className='text-4xl font-extrabold tracking-tight text-foreground'>{appName}</h1>
           </div>
 
           {process.env.REACT_APP_APPDESC && (
-            <p className='mt-4 max-w-xl text-base font-medium leading-relaxed text-slate-600 sm:text-lg'>
-              {process.env.REACT_APP_APPDESC || "Aplikasi Ujian dengan Model Soal AKM"}
+            <p className='mt-4 max-w-xl text-base font-medium leading-relaxed text-muted-foreground'>
+              {process.env.REACT_APP_APPDESC}
             </p>
           )}
 
-          <div className="mt-8 grid gap-3 text-sm text-slate-600 sm:text-base">
-            <div className="flex items-start gap-3">
-              <div className="mt-1 h-2 w-2 rounded-full bg-sky-400" />
-              <div>Dashboard admin yang rapi, cepat, dan mudah dipakai.</div>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="mt-1 h-2 w-2 rounded-full bg-violet-400" />
-              <div>Manajemen soal, peserta, dan jadwal dalam satu tempat.</div>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="mt-1 h-2 w-2 rounded-full bg-emerald-400" />
-              <div>Tampilan modern dengan fokus pada kenyamanan penggunaan.</div>
-            </div>
+          <div className='mt-8 grid gap-3 text-sm text-muted-foreground'>
+            {points.map((point) => (
+              <div key={point} className='flex items-start gap-3'>
+                <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-primary' />
+                <span>{point}</span>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="order-1 lg:order-2">
-          <div className="mx-auto w-full max-w-md">
-            <div className="relative overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-5 shadow-xl shadow-slate-900/10 backdrop-blur-xl sm:p-8">
-              <div className="absolute -top-10 -right-10 h-28 w-28 rounded-full bg-sky-500/10 blur-2xl" />
-              <div className="absolute -bottom-12 -left-12 h-32 w-32 rounded-full bg-violet-500/10 blur-2xl" />
-              <div className="relative">
-                <div className='mb-6 flex items-center gap-3 lg:hidden'>
-                  <img src={logo} className='h-10 w-10' alt={(process.env.REACT_APP_APPNAME || 'UjianQ')} />
-                  <div className='flex flex-col'>
-                    <span className='text-lg font-semibold tracking-tight text-slate-900'>{(process.env.REACT_APP_APPNAME || 'UjianQ')}</span>
-                    <span className='text-xs text-slate-600'>Silakan masuk untuk melanjutkan</span>
-                  </div>
-                </div>
-                <div className="mb-6">
-                  <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Masuk</h2>
-                  <p className="mt-1 text-sm text-slate-600">Gunakan email/ID peserta dan password untuk melanjutkan.</p>
-                </div>
-
-                <form onSubmit={submit} className="flex flex-col gap-4">
-                  {error && <Alert color={`failure`}>{error}</Alert>}
-                  <div>
-                    <div className="mb-2 block">
-                      <Label
-                        htmlFor="username"
-                        className='text-slate-700'
-                        value="Alamat Email/ID Peserta"
-                      />
-                    </div>
-                    <TextInput
-                      id="username"
-                      type="text"
-                      name='username'
-                      value={formData.username}
-                      placeholder="Masukkan alamat email atau ID Peserta"
-                      required={true}
-                      onChange={handleChange}
-                      disabled={loading}
-                    />
-                  </div>
-                  <div>
-                    <div className="mb-2 block">
-                      <Label
-                        htmlFor="password1"
-                        className='text-slate-700'
-                        value="Password"
-                      />
-                    </div>
-                    <PasswordInput
-                      id="password1"
-                      name='password'
-                      placeholder='******************'
-                      value={formData.password}
-                      required={true}
-                      onChange={handleChange}
-                      disabled={loading}
-                      autoComplete='current-password'
-                    />
-                  </div>
-                  <div className="pt-2">
-                    <Button type="submit" disabled={loading} className='w-full flex items-center justify-center font-bold'>
-                      <AiOutlineLogin className='w-5 h-5 mr-1' />
-                      Masuk
-                    </Button>
-                  </div>
-                </form>
+        <div className='order-1 lg:order-2'>
+          <div className='mx-auto w-full max-w-md'>
+            <div className='rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8'>
+              <div className='mb-6 flex items-center gap-3 lg:hidden'>
+                <img src={logo} className='h-10 w-10 rounded-xl' alt={appName} />
+                <span className='text-lg font-bold tracking-tight text-foreground'>{appName}</span>
               </div>
+
+              <div className='mb-6'>
+                <h2 className='text-2xl font-bold tracking-tight text-foreground'>Masuk</h2>
+                <p className='mt-1.5 text-sm text-muted-foreground'>
+                  Gunakan email atau nomor peserta beserta kata sandi untuk melanjutkan.
+                </p>
+              </div>
+
+              <form onSubmit={submit} className='flex flex-col gap-4'>
+                {error && (
+                  <Alert variant='destructive'>
+                    <AlertCircle />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+                <div className='flex flex-col gap-1.5'>
+                  <Label htmlFor='username'>Email atau Nomor Peserta</Label>
+                  <Input
+                    id='username'
+                    type='text'
+                    name='username'
+                    value={formData.username}
+                    placeholder='Masukkan email atau nomor peserta'
+                    required
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                </div>
+                <div className='flex flex-col gap-1.5'>
+                  <Label htmlFor='password1'>Kata Sandi</Label>
+                  <PasswordInput
+                    id='password1'
+                    name='password'
+                    placeholder='Masukkan kata sandi'
+                    value={formData.password}
+                    required
+                    onChange={handleChange}
+                    disabled={loading}
+                    autoComplete='current-password'
+                  />
+                </div>
+                <Button type='submit' size='lg' disabled={loading} className='mt-1 w-full'>
+                  {loading ? <Loader2 className='h-4 w-4 animate-spin' /> : <LogIn className='h-4 w-4' />}
+                  Masuk
+                </Button>
+              </form>
             </div>
           </div>
         </div>
       </div>
     </div>
-  )
+  );
 }

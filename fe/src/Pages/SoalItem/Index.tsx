@@ -1,9 +1,7 @@
 import axios from 'axios';
 import ExcelJS from 'exceljs';
-import { Button, Dropdown, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FcViewDetails } from 'react-icons/fc';
-import { HiCloudDownload, HiCloudUpload, HiPencil, HiTrash } from 'react-icons/hi';
+import { Eye, Loader2, Pencil, Trash2 } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { useParams } from 'react-router-dom';
 import striptags from 'striptags';
@@ -15,10 +13,14 @@ import Form from './Form';
 import View from './View';
 import DaftarSoal from '../Soal/DaftarSoal';
 import { BsFileSpreadsheet, BsFileWord } from 'react-icons/bs';
-import { DropdownItem } from 'flowbite-react/lib/esm/components/Dropdown/DropdownItem';
 import { alphabetRange, excelRichTexttoHtml, extractImageFromExcel, handleDownload, sprintf } from '../../utils/Helpers';
 import md5 from 'md5';
 import SafeHtml from '../../components/SafeHtml';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
+import PageToolbar from '../../components/PageToolbar';
 
 export default function Index() {
   const { katid, soalid } = useParams();
@@ -96,7 +98,7 @@ const uexcel = useRef(null);
       ...s,
       loaded: true,
       disabled: false,
-      error: err.response?.data?.message ?? 'Gagal memproses data'
+      error: 'Terjadi kesalahan. Silakan coba lagi.'
     }));
     setForm((f) => ({ ...f, show: false, data: initForm }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -411,7 +413,6 @@ const uexcel = useRef(null);
     };
   }
 
-
   const importWord = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -544,62 +545,57 @@ const uexcel = useRef(null);
         url={destroy.link} />
 
       <div className="flex flex-col gap-4">
-        <div className="relative z-20 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between overflow-visible">
-            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 items-start sm:items-center">
+        <PageToolbar className="relative z-20"
+          left={<>
               <Button type='button' size={`sm`}
               onClick={() => {
                 const nextNum = (datas?.datas.length ?? 0) + 1;
                 setForm({ data: { ...initForm, num: nextNum }, title: 'Data Baru', show: true });
               }} disabled={status.disabled}>Tambah Data</Button>
-            <Dropdown
-              size={'sm'}
-              color='gray'
-              label={<div className='flex items-center text-green-600'><BsFileSpreadsheet className='w-4 h-4 mr-1' /> Excel</div>}
-            >
-              <DropdownItem icon={HiCloudDownload} onClick={() => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size='sm' variant='outline'><BsFileSpreadsheet className='mr-1 h-4 w-4 text-green-600' />Excel</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align='start'>
+              <DropdownMenuItem onClick={() => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
                 Download Template Excel
-              </DropdownItem>
-              <DropdownItem icon={HiCloudDownload} onClick={() => { if (!status.disabled) downloadExcel(); }}>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { if (!status.disabled) downloadExcel(); }}>
                 Ekspor Excel (.xlsx)
-              </DropdownItem>
-              <DropdownItem icon={HiCloudUpload}
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 onClick={() => {
                   if (status.disabled) return;
                   uexcel.current.click();
                 }}>
                 Impor Excel
-              </DropdownItem>
-            </Dropdown>
-            <Dropdown
-              size={'sm'}
-              color='gray'
-              label={<div className='flex items-center text-blue-600'><BsFileWord className='w-4 h-4 mr-1' /> Word</div>}
-            >
-              <DropdownItem icon={HiCloudDownload} onClick={() => downloadWord(true)}>
+              </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size='sm' variant='outline'><BsFileWord className='mr-1 h-4 w-4 text-blue-600' />Word</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align='start'>
+              <DropdownMenuItem onClick={() => downloadWord(true)}>
                 Download Template Word
-              </DropdownItem>
-              <DropdownItem icon={HiCloudDownload} onClick={() => { if (!status.disabled) downloadWord(false); }}>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { if (!status.disabled) downloadWord(false); }}>
                 Ekspor Word (.docx)
-              </DropdownItem>
-              <DropdownItem icon={HiCloudUpload}
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 onClick={() => {
                   if (status.disabled) return;
                   udoc.current.click();
                 }}>
                 Impor Word (.docx, .doc, .odt)
-              </DropdownItem>
-            </Dropdown>
+              </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <input type="file" ref={uexcel} className='hidden' accept='.xls,.xlsx,.ods' onChange={importExcel} />
             <input type="file" ref={udoc} className='hidden' accept='.doc,.docx,.odt' onChange={importWord} />
-          </div>
-          <div className="w-full lg:w-72 flex gap-2">
-            <Button type='button' size={`sm`} color='purple' onClick={() => {
+          </>}
+          right={<><Button type='button' size='sm' onClick={() => {
               setDaftarSoal({ show: true, data: { soalKategoryId: katid, id: soalid, name: title, desc: '', mapel: null } });
             }}>Lihat Soal</Button>
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
-          </div>
-        </div>
+            <Input type='search' className='w-full sm:w-72' placeholder='Cari data ...' onChange={searchData} /></>}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -613,44 +609,34 @@ const uexcel = useRef(null);
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table hoverable={true} className='w-full'>
-                <Table.Head>
-                  <Table.HeadCell>
-                    No.
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Soal
-                  </Table.HeadCell>
-                  <Table.HeadCell className='whitespace-nowrap'>
-                    Tipe Soal
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Bobot
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    <span className="sr-only">
-                      Edit
-                    </span>
-                  </Table.HeadCell>
-                </Table.Head>
-                <Table.Body className="divide-y">
+              <Table className='w-full'>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>No.</TableHead>
+                    <TableHead>Soal</TableHead>
+                    <TableHead className='whitespace-nowrap'>Tipe Soal</TableHead>
+                    <TableHead>Bobot</TableHead>
+                    <TableHead><span className="sr-only">Edit</span></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {datas?.datas.length > 0 && datas?.datas.map((v) => {
-                    return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                      <Table.Cell>
+                    return <TableRow className="bg-white/60" key={v.id}>
+                      <TableCell>
                         {v.num}
-                      </Table.Cell>
+                      </TableCell>
                       <SafeHtml as="td" html={shortText(striptags(v.text, ['sup', 'sub']), 95, '...')} />
-                      <Table.Cell>
+                      <TableCell>
                         {v.type}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         {v.bobot}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         <div className="flex justify-end gap-1 whitespace-nowrap">
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='info' title='Tampilkan Soal' onClick={async () => {
+                          <Button variant='ghost' size='icon-sm' aria-label='Tampilkan Soal' title='Tampilkan Soal' onClick={async () => {
                             if (status.disabled) return;
                             setStatus((s) => ({ ...s, disabled: true }));
                             setView({ show: true, data: {}, loading: true });
@@ -663,8 +649,8 @@ const uexcel = useRef(null);
                             } finally {
                               setStatus((s) => ({ ...s, disabled: false }));
                             }
-                          }}><FcViewDetails className='w-3 h-3' /></Button>
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
+                          }}><Eye className='w-3 h-3' /></Button>
+                          <Button variant='ghost' size='icon-sm' aria-label='Edit Soal' title='Edit'
                             onClick={async () => {
                               if (status.disabled) return;
                               setStatus((s) => ({ ...s, disabled: true }));
@@ -681,16 +667,16 @@ const uexcel = useRef(null);
                               } finally {
                                 setStatus((s) => ({ ...s, disabled: false }));
                               }
-                            }}><HiPencil className='w-3 h-3' /></Button>
-                          <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
+                            }}><Pencil className='w-3 h-3' /></Button>
+                          <Button variant='ghost' size='icon-sm' aria-label='Hapus Soal' title='Hapus'
                             onClick={() => {
                               setDestroy({ link: `/soal-items/${soalid}/${v.id}`, title: `Soal Nomor ${v.num}`, show: true });
-                            }}><HiTrash className='w-3 h-3' /></Button>
+                            }}><Trash2 className='w-3 h-3' /></Button>
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   })}
-                </Table.Body>
+                </TableBody>
               </Table>
             </InfiniteScroll>
         </TableCard>

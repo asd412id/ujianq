@@ -1,4 +1,3 @@
-import { Button, Table, TextInput } from 'flowbite-react';
 import React, { useEffect, useRef, useState } from 'react'
 import { TbCircleDot } from 'react-icons/tb';
 import Editor from './Editor';
@@ -6,6 +5,9 @@ import { alphabetRange, generateColor } from '../utils/Helpers';
 import Xarrow, { useXarrow } from "react-xarrows";
 import md5 from 'md5';
 import SafeHtml from './SafeHtml';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
 export default function JDInput({ options = [], corrects = [], relations = [], labels = ['', ''], onChange }: any) {
   const [opts, setOpts] = useState(options);
@@ -64,32 +66,32 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
 
   return (
     <div ref={containerRef} className="flex flex-col gap-2">
-      <Table className='!text-base'>
-        <Table.Head>
-          <Table.HeadCell className='w-6/12'>
-            <TextInput value={lbls[0]} onChange={e => {
+      <Table>
+        <TableHeader><TableRow>
+          <TableHead className='w-6/12'>
+            <Input value={lbls[0]} onChange={e => {
               const newLbls = [...lbls];
               newLbls[0] = e.target.value;
               setLbls(newLbls);
               onChange(opts, rlts, crts, newLbls);
             }} placeholder='Label Pernyataan Pilihan Kiri' />
-          </Table.HeadCell>
-          <Table.HeadCell className='w-6/12'>
-            <TextInput value={lbls[1]} onChange={e => {
+          </TableHead>
+          <TableHead className='w-6/12'>
+            <Input value={lbls[1]} onChange={e => {
               const newLbls = [...lbls];
               newLbls[1] = e.target.value;
               setLbls(newLbls);
               onChange(opts, rlts, crts, newLbls);
             }} placeholder='Label Pernyataan Pilihan Kanan' />
-          </Table.HeadCell>
-        </Table.Head>
-        <Table.Body className="divide-y">
-          <Table.Row className="bg-white dark:border-gray-700 dark:bg-gray-800">
-            <Table.Cell className="text-gray-900 dark:text-white md:pr-16 pr-5  items-start align-top">
+          </TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell className="md:pr-16 pr-5 items-start align-top">
               <div className="flex flex-col gap-4">
                 <div className="flex">
                   <div className="flex">
-                    <Button size={`xs`} disabled={opts.length >= 26} onClick={() => {
+                    <Button size='sm' disabled={opts.length >= 26} onClick={() => {
                       if (opts.length >= 26) return;
                       const k = alphabetRange('A', 'Z')[opts.length];
                       const newOpts = [...opts, { key: k, text: null }];
@@ -104,8 +106,8 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   return <div key={i} className='flex flex-col w-full gap-1'>
                     <div className="flex">
                       <div className="flex gap-1">
-                        <Button size={'xs'} color='dark' pill={true} onClick={() => showElement(i, 'A')}>{hideElementA[i]?.hide ? 'Edit' : 'Selesai'}</Button>
-                        <Button size={'xs'} color='failure' pill={true} onClick={() => {
+                        <Button size='sm' variant='secondary' onClick={() => showElement(i, 'A')}>{hideElementA[i]?.hide ? 'Edit' : 'Selesai'}</Button>
+                        <Button size='sm' variant='destructive' onClick={() => {
                           const newOpts = opts.filter((_, idx) => idx !== i).map((v, idx) => ({
                             ...v,
                             key: alphabetRange('A', 'Z')[idx]
@@ -142,12 +144,12 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   </div>
                 })}
               </div>
-            </Table.Cell>
-            <Table.Cell className="text-gray-900 dark:text-white md:pl-16 pl-5  items-start align-top">
+            </TableCell>
+            <TableCell className="md:pl-16 pl-5 items-start align-top">
               <div className="flex flex-col gap-4">
                 <div className="flex justify-end">
                   <div className="flex">
-                    <Button size={`xs`} onClick={() => {
+                    <Button size='sm' onClick={() => {
                       if (rlts.length >= 26) return;
                       const k = alphabetRange('A', 'Z')[rlts.length];
                       const newRlts = [...rlts, { key: k, text: null }];
@@ -160,8 +162,8 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   return <div key={i} className='flex flex-col w-full gap-1'>
                     <div className="flex justify-end">
                       <div className="flex gap-1">
-                        <Button size={'xs'} color='dark' pill={true} onClick={() => showElement(i, 'B')}>{hideElementB[i]?.hide ? 'Edit' : 'Selesai'}</Button>
-                        <Button size={'xs'} color='failure' pill={true} onClick={() => {
+                        <Button size='sm' variant='secondary' onClick={() => showElement(i, 'B')}>{hideElementB[i]?.hide ? 'Edit' : 'Selesai'}</Button>
+                        <Button size='sm' variant='destructive' onClick={() => {
                           const newRlts = rlts.filter((_, idx) => idx !== i);
                           const newCrts: any = {};
                           opts.forEach((v) => { newCrts[v.key] = null; });
@@ -197,9 +199,9 @@ export default function JDInput({ options = [], corrects = [], relations = [], l
                   </div>
                 })}
               </div>
-            </Table.Cell>
-          </Table.Row>
-        </Table.Body>
+            </TableCell>
+          </TableRow>
+        </TableBody>
       </Table>
       {Object.keys(crts).map(k => {
         return crts[k] !== null && <Xarrow key={k + lineIdRef.current} startAnchor='right' endAnchor='left' start={`opt-${k}`} end={`rel-${crts[k]}`} headShape='arrow1' headSize={3} showTail={true} tailShape='circle' tailSize={2} color={generateColor(`${md5('7' + k)}`)} />

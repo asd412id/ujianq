@@ -1,7 +1,6 @@
 import axios from 'axios';
-import { Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { HiOfficeBuilding, HiPencil, HiTrash } from 'react-icons/hi';
+import { Building2, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 import InfiniteScroll from 'react-infinite-scroll-component';
@@ -10,6 +9,10 @@ import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import Form from './Form';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import PageToolbar from '../../components/PageToolbar';
 
 export default function Index() {
   const userData = useRecoilValue(userDataAtom);
@@ -44,7 +47,7 @@ export default function Index() {
 
   const [form, setForm] = useState({
     show: false,
-    title: 'Edit User',
+    title: 'Ubah Pengguna',
     data: initForm
   });
 
@@ -154,10 +157,10 @@ export default function Index() {
 
   return (
     <Auth
-      title='Superadmin: User Sekolah'
+      title='Superadmin: Pengguna Sekolah'
       success={status.success}
       error={status.error}
-      breadcrumb={[{ label: 'Superadmin: Sekolah', to: '/superadmin/sekolah' }, { label: 'User Sekolah' }]}
+      breadcrumb={[{ label: 'Superadmin: Sekolah', to: '/superadmin/sekolah' }, { label: 'Pengguna Sekolah' }]}
     >
       <Form
         open={form.show}
@@ -177,33 +180,26 @@ export default function Index() {
       />
 
       <div className='flex flex-col gap-4'>
-        <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-          <div className='text-sm font-semibold text-slate-600'>
-            {userData?.role === 'SUPERADMIN' ? 'Daftar semua user operator/penilai lintas sekolah.' : 'Daftar user.'}
-          </div>
-          <div className='flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end'>
+        <PageToolbar
+          left={<div className='text-sm font-semibold text-slate-600'>{userData?.role === 'SUPERADMIN' ? 'Daftar semua user operator/penilai lintas sekolah.' : 'Daftar user.'}</div>}
+          right={<div className='flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end'>
             <Button
               type='button'
               size='sm'
               onClick={() => {
                 form.data = { ...initForm };
-                form.title = 'Tambah User';
+                form.title = 'Tambah Pengguna';
                 form.show = true;
                 setForm({ ...form });
               }}
             >
-              Tambah User
+              Tambah Pengguna
             </Button>
             <div className='w-full sm:w-72'>
-              <TextInput
-                type='search'
-                placeholder='Cari nama/email/sekolah/role ...'
-                size='sm'
-                onChange={searchData}
-              />
+              <Input type='search' placeholder='Cari nama/email/sekolah/role ...' onChange={searchData} />
             </div>
-          </div>
-        </div>
+          </div>}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -217,43 +213,43 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-5 w-5 animate-spin' /></div>}
           >
-            <Table hoverable={true} className='w-full'>
-              <Table.Head>
-                <Table.HeadCell>No.</Table.HeadCell>
-                <Table.HeadCell>Nama</Table.HeadCell>
-                <Table.HeadCell>Email</Table.HeadCell>
-                <Table.HeadCell>Role</Table.HeadCell>
-                <Table.HeadCell>Sekolah</Table.HeadCell>
-                <Table.HeadCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                <TableHead>No.</TableHead>
+                <TableHead>Nama</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Peran</TableHead>
+                <TableHead>Sekolah</TableHead>
+                <TableHead>
                   <span className='sr-only'>Aksi</span>
-                </Table.HeadCell>
-              </Table.Head>
-              <Table.Body className='divide-y'>
+                </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
                   const sekolah = v?.sekolah;
                   const hasSekolah = Boolean(sekolah?.id);
                   const rowNo = (Number(datas?.currentPage) || 0) * (Number(filters.size) || 20) + i + 1;
                   return (
-                    <Table.Row className='bg-white/60 dark:border-gray-700 dark:bg-gray-800' key={v.id || i}>
-                      <Table.Cell>{rowNo}.</Table.Cell>
-                      <Table.Cell className='whitespace-nowrap font-medium text-slate-800'>
+                    <TableRow key={v.id || i}>
+                      <TableCell>{rowNo}.</TableCell>
+                      <TableCell className='whitespace-nowrap font-medium text-slate-800'>
                         {v.name}
-                      </Table.Cell>
-                      <Table.Cell className='text-slate-600'>{v.email}</Table.Cell>
-                      <Table.Cell className='whitespace-nowrap text-slate-600'>{v.role}</Table.Cell>
-                      <Table.Cell className='whitespace-nowrap text-slate-600'>
+                      </TableCell>
+                      <TableCell className='text-slate-600'>{v.email}</TableCell>
+                      <TableCell className='whitespace-nowrap text-slate-600'>{v.role}</TableCell>
+                      <TableCell className='whitespace-nowrap text-slate-600'>
                         {sekolah?.name || '-'}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>
                         <div className='flex justify-end gap-1 whitespace-nowrap'>
                           <Button
-                            className='py-1 px-0'
-                            pill={true}
-                            size='xs'
-                            color='warning'
-                            title='Edit / Assign'
+                            variant='ghost'
+                            size='icon-sm'
+                            aria-label={`Edit ${v.name}`}
                             onClick={() => {
                               form.data = {
                                 ...initForm,
@@ -266,19 +262,17 @@ export default function Index() {
                                 password: '',
                                 confirm_password: ''
                               };
-                              form.title = `Edit User: ${v.name}`;
+                              form.title = `Ubah Pengguna: ${v.name}`;
                               form.show = true;
                               setForm({ ...form });
                             }}
                           >
-                            <HiPencil className='w-3 h-3' />
+                            <Pencil className='h-4 w-4' />
                           </Button>
                           <Button
-                            className='py-1 px-0'
-                            pill={true}
-                            size='xs'
-                            color='failure'
-                            title='Hapus'
+                            variant='ghost'
+                            size='icon-sm'
+                            aria-label={`Hapus ${v.name}`}
                             onClick={() => {
                               destroy.link = `/superadmin/users/${v.id}`;
                               destroy.title = v.name;
@@ -286,24 +280,24 @@ export default function Index() {
                               setDestroy({ ...destroy });
                             }}
                           >
-                            <HiTrash className='w-3 h-3' />
+                            <Trash2 className='h-4 w-4' />
                           </Button>
                           <Button
-                            size='xs'
-                            color='info'
+                            size='sm'
+                            variant='outline'
                             disabled={!hasSekolah}
                             onClick={() => enterSekolah(sekolah)}
                             title={hasSekolah ? 'Masuk mode kelola untuk sekolah ini' : 'User ini tidak terikat sekolah'}
                           >
-                            <HiOfficeBuilding className='w-3 h-3 mr-1' />
+                            <Building2 className='w-4 h-4 mr-1' />
                             Kelola Sekolah
                           </Button>
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </Table.Body>
+              </TableBody>
             </Table>
           </InfiniteScroll>
         </TableCard>

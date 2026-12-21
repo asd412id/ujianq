@@ -1,5 +1,10 @@
-import { Alert, Badge, Button, Modal, Spinner, Table } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Loader2 } from 'lucide-react';
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import html2pdf from 'html2pdf.js';
@@ -135,14 +140,14 @@ const JdBlock = ({ s, process, print, lineId }: any) => {
   const containerRef = useRef(null);
   return (
     <div ref={containerRef} className='relative'>
-      <Table className={'w-full ' + (!(process || print) ? '!break-inside-avoid' : '')}>
-        <Table.Head>
-          <Table.HeadCell className='text-center'>{s.labels[0]}</Table.HeadCell>
-          <Table.HeadCell className='text-center'>{s.labels[1]}</Table.HeadCell>
-        </Table.Head>
-        <Table.Body>
-          <Table.Row>
-            <Table.Cell className='align-top w-6/12'>
+      <Table>
+        <TableHeader><TableRow>
+          <TableHead className='text-center'>{s.labels[0]}</TableHead>
+          <TableHead className='text-center'>{s.labels[1]}</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell className='align-top w-6/12'>
               <div className='flex flex-col gap-5'>
                 {s.options.map(v => {
                   return <div key={v.key} className="flex justify-center gap-2 items-center">
@@ -153,8 +158,8 @@ const JdBlock = ({ s, process, print, lineId }: any) => {
                   </div>
                 })}
               </div>
-            </Table.Cell>
-            <Table.Cell className='align-top w-6/12'>
+            </TableCell>
+            <TableCell className='align-top w-6/12'>
               <div className='flex flex-col gap-5'>
                 {s.relations.map(v => {
                   return <div key={v.key} className="flex justify-center gap-2 items-center">
@@ -165,9 +170,9 @@ const JdBlock = ({ s, process, print, lineId }: any) => {
                   </div>
                 })}
               </div>
-            </Table.Cell>
-          </Table.Row>
-        </Table.Body>
+            </TableCell>
+          </TableRow>
+        </TableBody>
       </Table>
       {process && <JdPdfOverlay containerRef={containerRef} s={s} />}
       <Xwrapper>
@@ -209,7 +214,7 @@ export default function DaftarSoal({ data, open, onClose }: any) {
       const res = await axios.get(`/soals/${data.soalKategoryId}/${data.id}`);
       setSoal(res.data);
     } catch (error) {
-      setError(error?.response?.data?.message ?? error?.message);
+      setError('Terjadi kesalahan. Silakan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -293,32 +298,25 @@ export default function DaftarSoal({ data, open, onClose }: any) {
   }
 
   return (
-    <Modal
-      show={show}
-      size={'5xl'}
-      position='top-center'
-      dismissible={true}
-      onClose={onClose}
-    >
-      <Modal.Header className='px-3 py-2'>
-        Soal {data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')}
-      </Modal.Header>
-      <Modal.Body>
+    <Dialog open={show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-6xl max-h-[90vh]'>
+        <DialogHeader><DialogTitle>Soal {data?.name + (data?.desc ? ' (' + data?.desc + ')' : '')}</DialogTitle></DialogHeader>
+        <DialogBody>
         {error && (
           <div className="mb-3">
-            <Alert color={'failure'}>{error}</Alert>
+            <Alert variant='destructive'><AlertDescription>{error}</AlertDescription></Alert>
           </div>
         )}
         {loading && (
           <div className="flex justify-center py-10">
-            <Spinner size="xl" />
+            <Loader2 className='h-6 w-6 animate-spin' />
           </div>
         )}
         {!loading && (
           <div className="flex flex-col gap-5 !w-full">
             <div className="flex justify-center gap-2 items-center">
-              <Button size='sm' onClick={() => downloadPdf()} disabled={process || loading} className='flex items-center' color={'gray'}><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
-              <Button size='sm' onClick={() => printData()} disabled={process || loading} className='flex items-center' color={'gray'}><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
+               <Button size='sm' variant='outline' onClick={() => downloadPdf()} disabled={process || loading} className='flex items-center'><BsFilePdf className='w-4 h-4 text-red-600 mr-1' /> Download PDF</Button>
+               <Button size='sm' variant='outline' onClick={() => printData()} disabled={process || loading} className='flex items-center'><BsPrinter className='w-4 h-4 text-purple-600 mr-1' /> Print</Button>
             </div>
           <table ref={pdf} className='!w-full' style={{ lineHeight: '0.95em', position: 'relative' }}>
             <tbody>
@@ -430,7 +428,7 @@ export default function DaftarSoal({ data, open, onClose }: any) {
                                                   </td>
                                                   <td className="p-3 align-top">
                                                     <div className="flex justify-center">
-                                                      <Badge color={isCorrect ? 'success' : 'failure'} className={process && 'pt-0 pb-4'}>
+                                                         <Badge variant={isCorrect ? 'success' : 'destructive'} className={process && 'pt-0 pb-4'}>
                                                         {isCorrect ? 'Benar' : 'Salah'}
                                                       </Badge>
                                                     </div>
@@ -484,10 +482,11 @@ export default function DaftarSoal({ data, open, onClose }: any) {
           </table>
           </div>
         )}
-      </Modal.Body>
-      <Modal.Footer className='px-3 py-2 justify-end'>
-        <Button color='gray' onClick={onClose}>Tutup</Button>
-      </Modal.Footer>
-    </Modal>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild><Button variant='outline' onClick={onClose}>Tutup</Button></DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

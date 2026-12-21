@@ -1,5 +1,9 @@
 import axios from 'axios';
-import { Button, Card, Checkbox, Modal, Radio, Textarea, TextInput } from 'flowbite-react';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Textarea } from '../../components/ui/textarea';
+import { Dialog, DialogBody, DialogContent, DialogTitle } from '../../components/ui/dialog';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import useOnlineStatus from './hooks/useOnlineStatus'
 import useAssetPrefetch from './hooks/useAssetPrefetch'
@@ -314,7 +318,7 @@ export default function Tes() {
         }
       } else {
         setTransitionBlocking({ visible: false, text: '' });
-        setError('Gagal memuat data ujian. Respon server tidak valid.');
+        setError('Gagal memuat data ujian. Silakan coba lagi.');
         setTimeout(() => {
           setError(null);
         }, 3000);
@@ -589,15 +593,15 @@ export default function Tes() {
 
   const timeUpReasonText = useMemo(() => {
     if (!uiOnline) return 'Kamu sedang offline. Jawaban tersimpan di perangkat dan akan dikirim saat online.';
-    if (!uiBackendReachable) return 'Tidak dapat terhubung ke server. Jawaban tersimpan di perangkat dan akan dicoba dikirim lagi.';
+    if (!uiBackendReachable) return 'Koneksi terputus. Jawaban tersimpan di perangkat dan akan dikirim ulang otomatis.';
     if (pendingCount > 0) return `Masih ada ${pendingCount} jawaban belum terkirim. Sedang mencoba mengirim...`;
     return 'Sedang menyelesaikan ujian...';
   }, [pendingCount, uiBackendReachable, uiOnline]);
 
   const uiStatusText = useMemo(() => {
-    if (!uiOnline) return 'Offline';
-    if (!uiBackendReachable) return isSyncing ? 'Mencoba mengirim...' : 'Offline';
-    return isSyncing ? 'Online • Mengirim...' : 'Online';
+    if (!uiOnline) return 'Terputus';
+    if (!uiBackendReachable) return isSyncing ? 'Mencoba mengirim...' : 'Terputus';
+    return isSyncing ? 'Terhubung • Mengirim...' : 'Terhubung';
   }, [isSyncing, uiBackendReachable, uiOnline]);
 
   const unansweredNumbers = useMemo(() => {
@@ -1098,15 +1102,14 @@ export default function Tes() {
     return (
       <AuthPeserta title={'Mengerjakan Soal: ' + (dataUjian ? dataUjian?.jadwal?.name : '...')} error={error}>
 
-        <Modal
-          show={transitionBlocking.visible}
-          size='md'
-          popup={true}
-          onClose={() => {
+        <Dialog
+          open={transitionBlocking.visible}
+          onOpenChange={() => {
           }}
         >
-          <Modal.Header />
-          <Modal.Body>
+          <DialogContent className='max-w-md' hideClose>
+            <DialogTitle className='sr-only'>Memproses</DialogTitle>
+            <DialogBody className='py-6'>
             <div className='text-center'>
               <div className='mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-50 ring-1 ring-slate-200'>
                 <span className='h-6 w-6 animate-spin rounded-full border-[3px] border-slate-700 border-t-transparent' />
@@ -1116,18 +1119,14 @@ export default function Tes() {
                 Tunggu sebentar.
               </div>
             </div>
-          </Modal.Body>
-        </Modal>
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
 
-        <Modal
-          show={assetPrefetchBlocking}
-          size='md'
-          popup={true}
-          onClose={() => {
-          }}
-        >
-          <Modal.Header />
-          <Modal.Body>
+        <Dialog open={assetPrefetchBlocking} onOpenChange={() => {}}>
+          <DialogContent className='max-w-md' hideClose>
+            <DialogTitle className='sr-only'>Menyiapkan Soal</DialogTitle>
+            <DialogBody className='py-6'>
             <div className='text-center'>
               <div className='mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 ring-1 ring-sky-200'>
                 <span className='h-6 w-6 animate-spin rounded-full border-[3px] border-sky-600 border-t-transparent' />
@@ -1147,21 +1146,21 @@ export default function Tes() {
                 Tunggu sebentar, soal sedang dipersiapkan.
               </div>
             </div>
-          </Modal.Body>
-        </Modal>
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
 
         {!assetPrefetchBlocking && (
           <>
-            <Modal
-              show={timeUpDialog}
-              size='md'
-              popup={true}
-              onClose={() => {
-                setTimeUpDialog(true);
+            <Dialog
+              open={timeUpDialog}
+              onOpenChange={(v) => {
+                if (!v) setTimeUpDialog(true);
               }}
             >
-              <Modal.Header />
-              <Modal.Body>
+              <DialogContent className='max-w-md' hideClose>
+                <DialogTitle className='sr-only'>Waktu Ujian Habis</DialogTitle>
+                <DialogBody className='py-6'>
                 <div className='text-center'>
                   <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-amber-600 dark:text-amber-200' />
                   <h3 className='mb-2 text-lg font-semibold text-slate-900'>Waktu Ujian Habis</h3>
@@ -1173,7 +1172,7 @@ export default function Tes() {
                   </div>
                   <div className='flex flex-col justify-center gap-2 sm:flex-row'>
                     <Button
-                      color='gray'
+                      variant='outline'
                       onClick={() => {
                         manualSync();
                       }}
@@ -1182,7 +1181,7 @@ export default function Tes() {
                       Kirim Jawaban
                     </Button>
                     <Button
-                      color='success'
+                      variant='success'
                       onClick={async () => {
                         setTransitionBlocking({ visible: true, text: 'Menyelesaikan Ujian...' });
                         const ok = await finalizeUjian();
@@ -1196,8 +1195,9 @@ export default function Tes() {
                     </Button>
                   </div>
                 </div>
-              </Modal.Body>
-            </Modal>
+                </DialogBody>
+              </DialogContent>
+            </Dialog>
 
             <TestConfirmationModal
               open={openDialog}
@@ -1217,7 +1217,7 @@ export default function Tes() {
               <h5 className="text-lg font-semibold text-center" style={{ lineHeight: '1em' }}>Selesaikan ujian sekarang?</h5>
               {(!isOnline || !isBackendReachable) && (
                 <div className='mt-3 mb-2 rounded-lg bg-rose-50 p-3 text-center text-sm font-semibold text-rose-700 ring-1 ring-rose-200'>
-                  {!isOnline ? 'Kamu sedang offline.' : 'Tidak dapat terhubung ke server.'} Jawaban akan disimpan lokal dan ujian akan diselesaikan otomatis saat koneksi pulih.
+                  {!isOnline ? 'Kamu sedang offline.' : 'Koneksi terputus.'} Jawaban akan disimpan lokal dan ujian akan diselesaikan otomatis saat koneksi pulih.
                 </div>
               )}
               {(!isOnline || !isBackendReachable) ? (
@@ -1237,16 +1237,15 @@ export default function Tes() {
               )}
             </TestConfirmationModal>
 
-            <Modal
-              show={leaveGuard.open}
-              size='md'
-              popup={true}
-              onClose={() => {
-                setLeaveGuard((p) => ({ ...p, open: false }));
+            <Dialog
+              open={leaveGuard.open}
+              onOpenChange={(v) => {
+                if (!v) setLeaveGuard((p) => ({ ...p, open: false }));
               }}
             >
-              <Modal.Header />
-              <Modal.Body>
+              <DialogContent className='max-w-md'>
+                <DialogTitle className='sr-only'>Peringatan Kunci Halaman</DialogTitle>
+                <DialogBody className='py-6'>
                 <div className='text-center'>
                   <HiOutlineExclamationCircle className='mx-auto mb-4 h-14 w-14 text-rose-600 dark:text-rose-200' />
                   <h3 className='mb-2 text-lg font-semibold text-slate-900'>Peringatan Kunci Halaman</h3>
@@ -1258,7 +1257,7 @@ export default function Tes() {
                   </div>
                   <div className='flex justify-center gap-2'>
                     <Button
-                      color='gray'
+                      variant='outline'
                       onClick={() => {
                         clearLeaveGuard();
                       }}
@@ -1266,7 +1265,7 @@ export default function Tes() {
                       Tetap di Halaman
                     </Button>
                     <Button
-                      color='failure'
+                      variant='destructive'
                       onClick={() => {
                         forceStopNow();
                       }}
@@ -1275,8 +1274,9 @@ export default function Tes() {
                     </Button>
                   </div>
                 </div>
-              </Modal.Body>
-            </Modal>
+                </DialogBody>
+              </DialogContent>
+            </Dialog>
 
             <div className="flex w-full flex-col gap-3">
               <div className='rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm shadow-slate-900/5 backdrop-blur'>
@@ -1293,7 +1293,7 @@ export default function Tes() {
                     </div>
                     <div className='flex items-center gap-2 rounded-xl bg-white/60 px-3 py-2 ring-1 ring-slate-200 sm:justify-end overflow-x-auto'>
                       <span className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap ${!uiOnline ? 'bg-rose-50 text-rose-700 ring-rose-200' : (!uiBackendReachable ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200')}`}>
-                        {uiStatusText}{pendingCount > 0 ? ` • Pending ${pendingCount}` : ''}
+                        {uiStatusText}{pendingCount > 0 ? ` • Belum terkirim ${pendingCount}` : ''}
                       </span>
                       {storageWarning && (
                         <span className='shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 whitespace-nowrap bg-amber-50 text-amber-700 ring-amber-200' title={storageWarning}>
@@ -1306,8 +1306,9 @@ export default function Tes() {
                         </span>
                       )}
                       <Button
-                        color='gray'
-                        className='shrink-0 !h-7 !py-0.5 !px-2 !text-[11px]'
+                        variant='outline'
+                        size='sm'
+                        className='h-7 shrink-0 px-2 text-[11px]'
                         onClick={manualSync}
                         disabled={!isOnline || pendingCount === 0 || isSyncing}
                       >
@@ -1327,14 +1328,14 @@ export default function Tes() {
               </div>
 
           <Card className='ck-content rounded-2xl border border-slate-200/70 bg-white/70 shadow-sm shadow-slate-900/5'>
-            <div className="flex flex-col items-start">
+            <div className="flex flex-col items-start p-4 sm:p-5">
               <div className='inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold italic text-sky-700 ring-1 ring-sky-200'>
                 #SOAL {number + 1}
               </div>
               <div className="mt-4 w-full flex flex-col gap-5">
                 <SafeHtml html={soal.text} />
                 {soal.type === 'IS' ?
-                  <TextInput key={soal.id} disabled={timeUp} placeholder='Masukkan jawaban disini' value={jawaban?.[soal.id]?.jawaban?.answer ?? ''} onChange={(e) => {
+                  <Input key={soal.id} disabled={timeUp} placeholder='Masukkan jawaban disini' value={jawaban?.[soal.id]?.jawaban?.answer ?? ''} onChange={(e) => {
                     if (timeUp) return;
                     const jawab = {};
                     jawab[soal.id] = {
@@ -1367,7 +1368,7 @@ export default function Tes() {
                       <div className="flex flex-col gap-1">
                         {soal.options.map((v, i) => {
                           return <label key={i} className={`flex gap-2 items-start`}>
-                            <Radio name='jawaban' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
+                            <input type='radio' name='jawaban' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                               if (timeUp) return;
                               const jawab = {};
                               const crts = {};
@@ -1392,7 +1393,7 @@ export default function Tes() {
                         <div className="flex flex-col gap-1">
                           {soal.options.map(v => {
                             return <label key={v.key} className={`flex gap-2 items-start`}>
-                              <Checkbox className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
+                              <input type='checkbox' className='mt-1' disabled={timeUp} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                                 if (timeUp) return;
                                 const checked = Boolean(e.target.checked);
                                 setCrts((prev) => ({ ...(prev || {}), [v.key]: checked }));
@@ -1443,7 +1444,7 @@ export default function Tes() {
                                     </td>
                                     <td className='p-2 align-top'>
                                       <div className='flex justify-center'>
-                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
+                                        <input type='radio' name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === true} onChange={e => {
                                           if (timeUp) return;
                                           setJawaban((prev) => {
                                             const prevEntry = prev?.[soal.id];
@@ -1469,7 +1470,7 @@ export default function Tes() {
                                     </td>
                                     <td className='p-2 align-top'>
                                       <div className='flex justify-center'>
-                                        <Radio name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === false} onChange={e => {
+                                        <input type='radio' name={rowName} checked={jawaban[soal.id]?.jawaban?.corrects?.[v.key] === false} onChange={e => {
                                           if (timeUp) return;
                                           setJawaban((prev) => {
                                             const prevEntry = prev?.[soal.id];
@@ -1612,7 +1613,7 @@ export default function Tes() {
                 }
               }}>Berikutnya <MdArrowForward className='w-5 h-5 ml-2' /></Button>
 
-            <Button color={'failure'} className='col-span-2 sm:col-span-1 flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
+            <Button variant='destructive' className='col-span-2 sm:col-span-1 flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
               if (isSyncing) {
                 setError('Sedang mengirim jawaban. Tunggu sebentar.');
                 setTimeout(() => setError(null), 3000);

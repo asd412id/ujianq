@@ -1,8 +1,11 @@
-import { Button, Table, TextInput, ToggleSwitch } from 'flowbite-react';
 import React, { useEffect, useState } from 'react'
 import { alphabetRange } from '../utils/Helpers';
 import Editor from './Editor';
 import SafeHtml from './SafeHtml';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Switch } from './ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
 export default function BSInput({ options = [], corrects = [], labels = ['Pernyataan', 'Benar/Salah'], onChange }: any) {
   const [opts, setOpts] = useState(options);
@@ -28,7 +31,7 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
   return (
     <div className="flex flex-col gap-2">
       <div className="flex">
-        <Button size={`xs`} disabled={opts.length >= 26} onClick={() => {
+        <Button size='sm' disabled={opts.length >= 26} onClick={() => {
           if (opts.length >= 26) return;
           const k = alphabetRange('A', 'Z')[opts.length];
           const newOpts = [...opts, { key: k, text: null }];
@@ -38,30 +41,30 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
           onChange(newOpts, newCrts, lbls);
         }}>Tambah Pilihan</Button>
       </div>
-      <Table className='!text-base'>
-        <Table.Head>
-          <Table.HeadCell>
-            <TextInput value={lbls[0]} onChange={e => {
+      <Table>
+        <TableHeader><TableRow>
+          <TableHead>
+            <Input value={lbls[0]} onChange={e => {
               const newLbls = [...lbls];
               newLbls[0] = e.target.value;
               setLbls(newLbls);
               onChange(opts, crts, newLbls);
             }} placeholder='Label Pernyataan' />
-          </Table.HeadCell>
-          <Table.HeadCell colSpan={2}>
-            <TextInput value={lbls[1]} onChange={e => {
+          </TableHead>
+          <TableHead colSpan={2}>
+            <Input value={lbls[1]} onChange={e => {
               const newLbls = [...lbls];
               newLbls[1] = e.target.value;
               setLbls(newLbls);
               onChange(opts, crts, newLbls);
             }} placeholder='Label Pernyataan Benar/Salah' />
-          </Table.HeadCell>
-        </Table.Head>
-        <Table.Body className="divide-y">
+          </TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
           {opts.map((v, i) => {
-            return <Table.Row key={v.key} className="bg-white dark:border-gray-700 dark:bg-gray-800">
-              <Table.Cell className="text-gray-900 dark:text-white w-6/12">
-                <Button size={'xs'} color='dark' pill={true} className='mb-1' onClick={() => showElement(i)}>{hideElement[i]?.hide ? 'Edit' : 'Selesai'}</Button>
+            return <TableRow key={v.key}>
+              <TableCell className="w-6/12">
+                <Button size='sm' variant='secondary' className='mb-1' onClick={() => showElement(i)}>{hideElement[i]?.hide ? 'Edit' : 'Selesai'}</Button>
                 {(hideElement.length > 0 && hideElement[i]?.hide === true) || hideElement[i] === undefined ?
                   <SafeHtml onDoubleClick={() => showElement(i)} className='p-3 w-full border-2 border-dashed rounded border-gray-300' html={v.text ?? '<p><i>Pilihan belum diisi</i></p>'} />
                   :
@@ -71,19 +74,19 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
                     onChange(newOpts, crts, lbls);
                   }} />
                 }
-              </Table.Cell>
-              <Table.Cell className="text-gray-900 dark:text-white">
+              </TableCell>
+              <TableCell>
                 <div className="flex justify-center">
-                  <ToggleSwitch label={crts[v.key] ? 'Benar' : 'Salah'} checked={crts[v.key]} onChange={e => {
+                  <div className='flex items-center gap-2'><Switch checked={crts[v.key]} onCheckedChange={e => {
                     const newCrts = { ...crts, [v.key]: e };
                     setCrts(newCrts);
                     onChange(opts, newCrts, lbls);
-                  }} />
+                  }} /><span className='text-sm'>{crts[v.key] ? 'Benar' : 'Salah'}</span></div>
                 </div>
-              </Table.Cell>
-              <Table.Cell className="text-gray-900 dark:text-white">
+              </TableCell>
+              <TableCell>
                 <div className="flex justify-center">
-                  <Button size={'xs'} color='failure' pill={true} onClick={() => {
+                  <Button size='sm' variant='destructive' onClick={() => {
                     const newOpts = opts.filter((_, idx) => idx !== i).map((v, idx) => ({
                       ...v,
                       key: alphabetRange('A', 'Z')[idx]
@@ -101,10 +104,10 @@ export default function BSInput({ options = [], corrects = [], labels = ['Pernya
                     onChange(newOpts, newCrts, lbls);
                   }}>Hapus</Button>
                 </div>
-              </Table.Cell>
-            </Table.Row>
+              </TableCell>
+            </TableRow>
           })}
-        </Table.Body>
+        </TableBody>
       </Table>
     </div>
   )

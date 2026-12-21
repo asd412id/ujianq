@@ -1,10 +1,10 @@
 import axios from 'axios';
-import { Spinner } from 'flowbite-react';
 import { useEffect, useState } from 'react';
 import { useRecoilState } from 'recoil';
 import Login from './Pages/Login';
 import { userDataAtom } from './recoil/atom/userAtom';
 import Routes from './Routes/WebRoutes';
+import { Loader2 } from 'lucide-react';
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -53,8 +53,8 @@ function App() {
 
   return (
     <>
-      {loading ? <div className="flex bg-white backdrop-blur-md justify-center items-center fixed inset-0 w-full min-h-screen">
-        <Spinner size={`xl`} />
+      {loading ? <div className="fixed inset-0 flex min-h-screen w-full items-center justify-center bg-background backdrop-blur-md">
+        <Loader2 className='h-10 w-10 animate-spin text-muted-foreground' />
       </div > : userData ? <Routes /> : <Login />}
     </>
   );

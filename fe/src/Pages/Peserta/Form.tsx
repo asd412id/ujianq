@@ -1,11 +1,16 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, Select, TextInput } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import PasswordInput from '../../components/PasswordInput';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { NativeSelect } from '../../components/ui/native-select';
+import FormField from '../../components/FormField';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -41,60 +46,41 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
+      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
     }
   }
   return (
-    <Modal
-      show={status.show}
-      onClose={onClose}
-      size='md'
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
-      <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2'>
-          {status.error && <Alert color={`failure`}>{status.error}</Alert>}
-          <div className="flex flex-col">
-            <Label>Nama</Label>
-            <TextInput name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
-          </div>
-          <div className="flex flex-col">
-            <Label>Username</Label>
-            <TextInput type='text' name='username' value={form?.username} onChange={handleChange} disabled={status.disabled} required />
-          </div>
-          <div className="flex flex-col">
-            <Label>Password</Label>
-            <PasswordInput name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
-          </div>
-          <div className="flex flex-col">
-            <Label>Jenis Kelamin</Label>
-            <Select name='jk' value={form?.jk} onChange={handleChange} disabled={status.disabled}>
-              <option value="L">Laki-Laki</option>
-              <option value="P">Perempuan</option>
-            </Select>
-          </div>
-          <div className="flex flex-col">
-            <Label>Ruang</Label>
-            <TextInput type='text' name='ruang' value={form?.ruang} onChange={handleChange} disabled={status.disabled} />
-          </div>
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button
-            type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button
-            color="gray"
-            type='button'
-            onClick={onClose}
-            disabled={status.disabled}
-          >
-            BATAL
-          </Button>
-        </Modal.Footer>
-      </form>
-    </Modal>
+    <Dialog open={status.show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-lg'>
+        <DialogHeader><DialogTitle>{status.title}</DialogTitle></DialogHeader>
+        <form onSubmit={submit}>
+          <DialogBody className='flex flex-col gap-4'>
+            {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
+            <FormField label='Nama' htmlFor='peserta-name' required>
+              <Input id='peserta-name' name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
+            </FormField>
+            <FormField label='Nomor Peserta' htmlFor='peserta-username' required>
+              <Input id='peserta-username' type='text' name='username' value={form?.username} onChange={handleChange} disabled={status.disabled} required />
+            </FormField>
+            <FormField label='Password' htmlFor='peserta-password' required={form?.id === null}>
+              <PasswordInput name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
+            </FormField>
+            <FormField label='Jenis Kelamin' htmlFor='peserta-jk'>
+              <NativeSelect id='peserta-jk' name='jk' value={form?.jk} onChange={handleChange} disabled={status.disabled}>
+                <option value="L">Laki-Laki</option>
+                <option value="P">Perempuan</option>
+              </NativeSelect>
+            </FormField>
+            <FormField label='Ruang' htmlFor='peserta-ruang'>
+              <Input id='peserta-ruang' type='text' name='ruang' value={form?.ruang} onChange={handleChange} disabled={status.disabled} />
+            </FormField>
+          </DialogBody>
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={onClose} disabled={status.disabled}>Batal</Button>
+            <Button type='submit' disabled={status.disabled}>Simpan</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

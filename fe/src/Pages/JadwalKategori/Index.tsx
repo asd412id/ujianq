@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { Badge, Button, Spinner, Table, TextInput } from 'flowbite-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { HiPencil, HiTrash } from 'react-icons/hi';
 import { MdSchedule } from 'react-icons/md';
@@ -11,6 +10,12 @@ import Auth from '../../layouts/Auth';
 import Form from './Form';
 import { useRecoilValue } from 'recoil';
 import { userDataAtom } from '../../recoil/atom/userAtom';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import PageToolbar from '../../components/PageToolbar';
+import { Loader2 } from 'lucide-react';
 
 export default function Index() {
   const userData = useRecoilValue(userDataAtom);
@@ -158,23 +163,17 @@ export default function Index() {
         url={destroy.link} />
 
       <div className="flex flex-col gap-4">
-        <div className={`flex flex-col gap-3 sm:flex-row sm:items-center ` + (operatorLike ? 'sm:justify-between' : 'sm:justify-end')}>
-          {operatorLike &&
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type='button' size={`sm`}
-                onClick={() => {
-                  form.data = initForm;
-                  form.title = 'Data Baru';
-                  form.show = true;
-                  setForm({ ...form });
-                }}>Tambah Data</Button>
-            </div>
-          }
-          <div className="w-full sm:w-72">
-            <TextInput type='search' placeholder='Cari data ...' size={`sm`} onChange={searchData}
-            />
-          </div>
-        </div>
+        <PageToolbar
+          left={operatorLike ? (
+            <Button type='button' size='sm' onClick={() => {
+              form.data = initForm;
+              form.title = 'Data Baru';
+              form.show = true;
+              setForm({ ...form });
+            }}>Tambah Data</Button>
+          ) : null}
+          right={<div className="w-full sm:w-72"><Input type='search' placeholder='Cari data ...' onChange={searchData} /></div>}
+        />
 
         <TableCard
           loading={!status.loaded}
@@ -188,81 +187,61 @@ export default function Index() {
             hasMore={(Array.isArray(datas?.datas) ? datas.datas.length : 0) < (Number(datas?.totalItems) || 0)}
             scrollableTarget='app-scroll-container'
             className='w-full'
-            loader={<div className='flex justify-center p-3'><Spinner /></div>}
+            loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table hoverable={true} className='w-full'>
-                <Table.Head>
-                  <Table.HeadCell>
-                    No.
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Kategori Jadwal
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Deskripsi
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Kategori Soal
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    Jumlah Jadwal
-                  </Table.HeadCell>
-                  <Table.HeadCell>
-                    <span className="sr-only">
-                      Edit
-                    </span>
-                  </Table.HeadCell>
-                </Table.Head>
-                <Table.Body className="divide-y">
+              <Table className='w-full'>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>No.</TableHead>
+                    <TableHead>Kategori Jadwal</TableHead>
+                    <TableHead>Deskripsi</TableHead>
+                    <TableHead>Kategori Soal</TableHead>
+                    <TableHead>Jumlah Jadwal</TableHead>
+                    <TableHead><span className="sr-only">Aksi</span></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                    return <Table.Row className="bg-white/60 dark:border-gray-700 dark:bg-gray-800" key={v.id}>
-                      <Table.Cell>
-                        {i + 1}.
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className='font-medium text-slate-800'>{v.name}</span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className='text-slate-600'>{v.desc}</span>
-                      </Table.Cell>
-                      <Table.Cell>
+                    return <TableRow key={v.id}>
+                      <TableCell>{i + 1}.</TableCell>
+                      <TableCell><span className='font-medium text-slate-800'>{v.name}</span></TableCell>
+                      <TableCell><span className='text-slate-600'>{v.desc}</span></TableCell>
+                      <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {v.soal_kategories.map(v => {
-                            return <div key={v.id} className="flex"><Badge color={'purple'}>{formatSoalKategoriLabel(v)}</Badge></div>
+                            return <div key={v.id} className="flex"><Badge variant='secondary'>{formatSoalKategoriLabel(v)}</Badge></div>
                           })}
                         </div>
-                      </Table.Cell>
-                      <Table.Cell>
-                        {v.jadwals.length}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </TableCell>
+                      <TableCell>{v.jadwals.length}</TableCell>
+                      <TableCell>
                         <div className="flex justify-end gap-1 whitespace-nowrap">
-                          <Link to={`/jadwal/${v.id}`}>
-                            <Button className='py-1 px-0' pill={true} size={`xs`} color='info' title='Daftar Jadwal'><MdSchedule className='w-3 h-3' /></Button>
-                          </Link>
+                          <Button asChild variant='ghost' size='icon-sm' aria-label='Daftar Jadwal' title='Daftar Jadwal'>
+                            <Link to={`/jadwal/${v.id}`}><MdSchedule className='h-4 w-4' /></Link>
+                          </Button>
                           {operatorLike &&
                             <>
-                              <Button className='py-1 px-0' pill={true} size={`xs`} color='warning' title='Edit'
+                              <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
                                 onClick={() => {
                                   form.data = { ...initForm, ...v };
                                   form.show = true;
                                   form.title = `Ubah Data ${v.name}`;
                                   setForm({ ...form });
-                                }}><HiPencil className='w-3 h-3' /></Button>
-                              <Button className='py-1 px-0' pill={true} size={`xs`} color='failure' title='Hapus'
+                                }}><HiPencil className='h-4 w-4' /></Button>
+                              <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
                                 onClick={() => {
                                   destroy.link = `/jadwal-kategories/${v.id}`;
                                   destroy.title = v.name;
                                   destroy.show = true;
                                   setDestroy({ ...destroy });
-                                }}><HiTrash className='w-3 h-3' /></Button>
+                                }}><HiTrash className='h-4 w-4 text-destructive' /></Button>
                             </>
                           }
                         </div>
-                      </Table.Cell>
-                    </Table.Row>
+                      </TableCell>
+                    </TableRow>
                   })}
-                </Table.Body>
+                </TableBody>
               </Table>
             </InfiniteScroll>
         </TableCard>

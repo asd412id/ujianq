@@ -1,7 +1,11 @@
 import axios from 'axios';
-import { Alert, Button, Label, Modal, TextInput } from 'flowbite-react'
 import React, { useEffect, useState } from 'react'
 import { useRecoilValue } from 'recoil';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import FormField from '../../components/FormField';
+import { Input } from '../../components/ui/input';
 import { userDataAtom } from '../../recoil/atom/userAtom';
 import SearchSelect from '../../components/SearchSelect';
 
@@ -12,7 +16,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
   const [mapels, setMapels] = useState([]);
   const [penilais, setPenilais] = useState([]);
   const [fetchError, setFetchError] = useState(null);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -27,7 +31,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
         const res = await axios.get(`/mapels?search=&page=0&size=1000`);
         setMapels(res.data.datas);
       } catch (error) {
-        setFetchError(error?.response?.data?.message ?? error?.message);
+        setFetchError('Terjadi kesalahan. Silakan coba lagi.');
       }
     }
     getMapels();
@@ -38,7 +42,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
         const res = await axios.get(`/penilais?search=&page=0&size=1000`);
         setPenilais(res.data.datas);
       } catch (error) {
-        setFetchError(error?.response?.data?.message ?? error?.message);
+        setFetchError('Terjadi kesalahan. Silakan coba lagi.');
       }
     }
     if (operatorLike) {
@@ -75,62 +79,44 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
+      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
     }
   }
   return (
-    <Modal
-      show={status.show}
-      onClose={onClose}
-      size='md'
-    >
-      <Modal.Header className='px-3 py-2'>
-        {status.title}
-      </Modal.Header>
-      <form onSubmit={submit}>
-        <Modal.Body className='flex flex-col gap-2'>
-          {fetchError && <Alert color={'failure'}>{fetchError}</Alert>}
-          {status.error && <Alert color={`failure`}>{status.error}</Alert>}
-          <div className="flex flex-col">
-            <Label>Mata Pelajaran</Label>
-            <SearchSelect value={form?.mapelId ? { id: form?.mapelId, name: mapels.filter(v => v.id === form?.mapelId).map(v => v.name) } : null} labelText='name' options={mapels} labelValue='id' placeholder='Pilih Mata Pelajaran' onChange={e => {
-              form.mapelId = e.id;
-              setForm({ ...form });
-            }} />
-          </div>
-          <div className="flex flex-col">
-            <Label>Nama Soal</Label>
-            <TextInput name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
-          </div>
-          <div className="flex flex-col">
-            <Label>Deskripsi</Label>
-            <TextInput name='desc' value={form?.desc} onChange={handleChange} disabled={status.disabled} />
-          </div>
-          {operatorLike &&
-            <div className="flex flex-col">
-              <Label htmlFor='ruangs'>Penilai</Label>
-              <SearchSelect value={form?.userId ? { id: form?.userId, name: penilais.filter(v => v.id === form?.userId).map(v => v.name) } : null} labelText='name' options={penilais} labelValue='id' placeholder='Pilih Penilai' onChange={e => {
-                form.userId = e.id;
+    <Dialog open={status.show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
+      <DialogContent className='max-w-lg'>
+        <DialogHeader><DialogTitle>{status.title}</DialogTitle></DialogHeader>
+        <form onSubmit={submit}>
+          <DialogBody className='flex flex-col gap-3'>
+            {fetchError && <Alert variant='destructive'><AlertDescription>{fetchError}</AlertDescription></Alert>}
+            {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
+            <FormField label='Mata Pelajaran' htmlFor='mapelId'>
+              <SearchSelect value={form?.mapelId ? { id: form?.mapelId, name: mapels.filter(v => v.id === form?.mapelId).map(v => v.name) } : null} labelText='name' options={mapels} labelValue='id' placeholder='Pilih Mata Pelajaran' onChange={e => {
+                form.mapelId = e.id;
                 setForm({ ...form });
               }} />
-            </div>
-          }
-        </Modal.Body>
-        <Modal.Footer className='flex justify-end px-3 py-2'>
-          <Button
-            type='submit' disabled={status.disabled}>
-            SIMPAN
-          </Button>
-          <Button
-            color="gray"
-            type='button'
-            onClick={onClose}
-            disabled={status.disabled}
-          >
-            BATAL
-          </Button>
-        </Modal.Footer>
-      </form>
-    </Modal>
+            </FormField>
+            <FormField label='Nama Soal' htmlFor='name' required>
+              <Input id='name' name='name' value={form?.name} onChange={handleChange} disabled={status.disabled} required />
+            </FormField>
+            <FormField label='Deskripsi' htmlFor='desc'>
+              <Input id='desc' name='desc' value={form?.desc} onChange={handleChange} disabled={status.disabled} />
+            </FormField>
+            {operatorLike &&
+              <FormField label='Penilai' htmlFor='penilai'>
+                <SearchSelect value={form?.userId ? { id: form?.userId, name: penilais.filter(v => v.id === form?.userId).map(v => v.name) } : null} labelText='name' options={penilais} labelValue='id' placeholder='Pilih Penilai' onChange={e => {
+                  form.userId = e.id;
+                  setForm({ ...form });
+                }} />
+              </FormField>
+            }
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild><Button type='button' variant='outline' onClick={onClose} disabled={status.disabled}>Batal</Button></DialogClose>
+            <Button type='submit' disabled={status.disabled}>Simpan</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
