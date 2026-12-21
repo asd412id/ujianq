@@ -232,7 +232,7 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 		sekolahID := currentSekolahID(r)
 		var totalBobot float64
 		var jadwalID string
-		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE(pl.total_bobot,0), pl."jadwalId"::text
+		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT SUM(pt.bobot) FROM peserta_tests pt WHERE pt."pesertaLoginId"=pl.id),0), pl."jadwalId"::text
 			FROM peserta_logins pl
 			JOIN pesertas p ON p.id=pl."pesertaId"
 			WHERE pl.id=$1::uuid AND p."sekolahId"=$2::uuid`, loginID, sekolahID).Scan(&totalBobot, &jadwalID)

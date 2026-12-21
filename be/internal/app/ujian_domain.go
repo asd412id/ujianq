@@ -539,6 +539,7 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 	defer tx.Rollback(ctx)
 
 	var loginID string
+	var loginStart time.Time
 	err = tx.QueryRow(ctx, `
 		INSERT INTO peserta_logins(
 			id, start, "end", current_number, checked,
@@ -548,8 +549,8 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 			gen_random_uuid(), now(), NULL, 0, false,
 			now(), now(), $1::uuid, $2::uuid
 		)
-		RETURNING id::text
-	`, jadwalID, pesertaID).Scan(&loginID)
+		RETURNING id::text, start
+	`, jadwalID, pesertaID).Scan(&loginID, &loginStart)
 	if err != nil {
 		return nil, &HTTPError{Status: 406, Message: "Anda telah mengikuti ujian ini!"}
 	}
@@ -630,7 +631,6 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 		WHERE id = $1::uuid
 	`, pesertaID).Scan(&pesertaName, &pesertaUsername, &pesertaRuang)
 
-	jadwalStart, _ := jadwal["start"].(time.Time)
 	jadwalEnd, _ := jadwal["end"].(time.Time)
 	duration, _ := jadwal["duration"].(int)
 	jadwalName, _ := jadwal["name"].(string)
@@ -640,7 +640,7 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 		loginID,
 		pesertaID,
 		jadwalID,
-		jadwalStart,
+		loginStart,
 		duration,
 		totalBobot,
 		true,
@@ -656,14 +656,14 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 
 	return map[string]any{
 		"id":              loginID,
-		"start":           jadwalStart,
+		"start":           loginStart,
 		"end":             nil,
 		"current_number":  0,
 		"total_bobot":     totalBobot,
 		"partial_scoring": true,
 		"jadwal": map[string]any{
 			"name":        jadwalName,
-			"start":       jadwalStart,
+			"start":       loginStart,
 			"end":         jadwalEnd,
 			"duration":    duration,
 			"show_score":  examShowScore(jadwal),

@@ -308,7 +308,14 @@ func superadminUsersListHandler(a *App) http.HandlerFunc {
 
 func superadminUserSaveHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Name, Email, Role, SekolahID, Password, ConfirmPassword string }
+		var in struct {
+			Name            string `json:"name"`
+			Email           string `json:"email"`
+			Role            string `json:"role"`
+			SekolahID       string `json:"sekolahId"`
+			Password        string `json:"password"`
+			ConfirmPassword string `json:"confirm_password"`
+		}
 		if err := a.readJSON(r, &in); err != nil {
 			writeErr(w, err)
 			return

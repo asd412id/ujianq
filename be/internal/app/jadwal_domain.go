@@ -517,10 +517,10 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 			ELSE CASE pt.type
 				WHEN 'IS' THEN jsonb_typeof(pt.jawaban::jsonb -> 'answer') = 'string' AND (pt.jawaban::jsonb ->> 'answer') <> ''
 				WHEN 'U' THEN jsonb_typeof(pt.jawaban::jsonb -> 'answer') = 'string' AND (pt.jawaban::jsonb ->> 'answer') <> ''
-				WHEN 'PG' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE e.value = 'true'::jsonb)
-				WHEN 'PGK' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE e.value = 'true'::jsonb)
-				WHEN 'BS' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE jsonb_typeof(e.value) = 'boolean')
-				WHEN 'JD' THEN EXISTS (SELECT 1 FROM jsonb_each(pt.jawaban::jsonb) e WHERE jsonb_typeof(e.value) = 'string' AND (e.value #>> '{}') <> '')
+				WHEN 'PG' THEN EXISTS (SELECT 1 FROM jsonb_each(COALESCE(pt.jawaban::jsonb -> 'corrects', pt.jawaban::jsonb)) e WHERE e.value = 'true'::jsonb)
+				WHEN 'PGK' THEN EXISTS (SELECT 1 FROM jsonb_each(COALESCE(pt.jawaban::jsonb -> 'corrects', pt.jawaban::jsonb)) e WHERE e.value = 'true'::jsonb)
+				WHEN 'BS' THEN EXISTS (SELECT 1 FROM jsonb_each(COALESCE(pt.jawaban::jsonb -> 'corrects', pt.jawaban::jsonb)) e WHERE jsonb_typeof(e.value) = 'boolean')
+				WHEN 'JD' THEN EXISTS (SELECT 1 FROM jsonb_each(COALESCE(pt.jawaban::jsonb -> 'corrects', pt.jawaban::jsonb)) e WHERE jsonb_typeof(e.value) = 'string' AND (e.value #>> '{}') <> '')
 				ELSE false
 			END
 		END
