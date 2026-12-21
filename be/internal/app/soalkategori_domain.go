@@ -134,12 +134,15 @@ func soalkatDeleteHandler(a *App) http.HandlerFunc {
 			writeError(w, 500, "Data gagal dihapus")
 			return
 		}
+		var removed int64
 		for _, dir := range dirs {
-			_ = os.RemoveAll(dir)
+			size := dirSize(dir)
+			if err := os.RemoveAll(dir); err == nil {
+				removed += size
+			}
 		}
-		if _, err := a.Storage.SyncSekolah(r.Context(), sid); err != nil {
-			writeError(w, 500, "Data gagal dihapus")
-			return
+		if removed > 0 {
+			_ = a.Storage.ApplySekolahDelta(r.Context(), sid, -removed)
 		}
 		writeError(w, 202, "Data berhasil dihapus")
 	}

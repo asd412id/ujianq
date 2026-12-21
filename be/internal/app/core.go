@@ -83,7 +83,7 @@ func (a *App) BuildHandler() http.Handler {
 	}
 	if a.Cfg.AppAssetsPath != "" {
 		assetsRoot := filepath.Join(a.Cfg.AppAssetsPath, "assets")
-		mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir(assetsRoot))))
+		mux.Handle("/assets/", assetFileHandler(assetsRoot))
 	}
 	var h http.Handler = mux
 	h = corsMiddleware(a.Cfg, h)

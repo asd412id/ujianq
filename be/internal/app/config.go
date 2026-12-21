@@ -54,6 +54,9 @@ type Config struct {
 	ExamCleanupGrace     time.Duration
 	ExamFlushDebounce    time.Duration
 	ExamFlushConcurrency int
+
+	AssetGCInterval time.Duration
+	AssetGCGrace    time.Duration
 }
 
 func env(key, fallback string) string {
@@ -98,6 +101,8 @@ func LoadConfig() (*Config, error) {
 	cleanupMS := atoi("EXAM_CLEANUP_INTERVAL_MS", 120000)
 	graceSec := atoi("EXAM_CLEANUP_GRACE_SECONDS", 300)
 	flushMS := atoi("EXAM_FLUSH_DEBOUNCE_MS", 3000)
+	gcIntervalMS := atoi("ASSET_GC_INTERVAL_MS", defaultAssetGCIntervalMS)
+	gcGraceMS := atoi("ASSET_GC_GRACE_MS", defaultAssetGCGraceMS)
 
 	uploadMax := int64(atoi("UPLOAD_MAX_BYTES", 10*1024*1024))
 	cookieSecure, _ := strconv.ParseBool(env("COOKIE_SECURE", "false"))
@@ -121,6 +126,7 @@ func LoadConfig() (*Config, error) {
 		AllowPublicRegister: allowRegister, LoginRateWindow: time.Duration(windowMS) * time.Millisecond, LoginRateMax: atoi("LOGIN_RATE_MAX", 5),
 		ExamCleanupInterval: time.Duration(cleanupMS) * time.Millisecond, ExamCleanupGrace: time.Duration(graceSec) * time.Second,
 		ExamFlushDebounce: time.Duration(flushMS) * time.Millisecond, ExamFlushConcurrency: atoi("EXAM_FLUSH_CONCURRENCY", 5),
+		AssetGCInterval: time.Duration(gcIntervalMS) * time.Millisecond, AssetGCGrace: time.Duration(gcGraceMS) * time.Millisecond,
 	}
 	if cfg.AppPort <= 0 {
 		cfg.AppPort = 8000

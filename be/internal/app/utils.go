@@ -185,6 +185,16 @@ func (s *Storage) SyncSekolah(ctx context.Context, sekolahID string) (int64, err
 	_, e = s.DB.Exec(ctx, `UPDATE sekolahs SET "storageUsedBytes"=$1,"updatedAt"=now() WHERE id=$2`, used, sekolahID)
 	return used, e
 }
+
+// ApplySekolahDelta menyesuaikan pemakaian storage sekolah secara atomik
+// berdasarkan selisih byte, tanpa memindai ulang seluruh direktori sekolah.
+func (s *Storage) ApplySekolahDelta(ctx context.Context, sekolahID string, delta int64) error {
+	if delta == 0 || strings.TrimSpace(sekolahID) == "" {
+		return nil
+	}
+	_, err := s.DB.Exec(ctx, `UPDATE sekolahs SET "storageUsedBytes"=GREATEST(COALESCE("storageUsedBytes",0)+$1,0),"updatedAt"=now() WHERE id=$2::uuid`, delta, sekolahID)
+	return err
+}
 func dirSize(p string) int64 {
 	var n int64
 	entries, e := os.ReadDir(p)

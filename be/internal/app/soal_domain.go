@@ -208,12 +208,11 @@ func soalDeleteHandler(a *App) http.HandlerFunc {
 			assetsBase, _ := filepath.Abs(filepath.Join(a.Cfg.AppAssetsPath, "assets"))
 			target, _ := filepath.Abs(filepath.Join(assetsBase, id))
 			if a.Storage.IsWithin(assetsBase, target) {
-				_ = os.RemoveAll(target)
+				removed := dirSize(target)
+				if err := os.RemoveAll(target); err == nil && removed > 0 {
+					_ = a.Storage.ApplySekolahDelta(r.Context(), sekolahID, -removed)
+				}
 			}
-		}
-		if _, err := a.Storage.SyncSekolah(r.Context(), sekolahID); err != nil {
-			writeError(w, 500, "Data gagal dihapus")
-			return
 		}
 		writeError(w, 202, "Data berhasil dihapus")
 	}

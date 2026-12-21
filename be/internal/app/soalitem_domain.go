@@ -371,7 +371,7 @@ func soalitemApplyDelta(a *App, r *http.Request, d int64) {
 	if d == 0 {
 		return
 	}
-	_, _ = a.DB.Exec(r.Context(), `UPDATE sekolahs SET "storageUsedBytes"=GREATEST(COALESCE("storageUsedBytes",0)+$1,0),"updatedAt"=now() WHERE id=$2::uuid`, d, currentSekolahID(r))
+	_ = a.Storage.ApplySekolahDelta(r.Context(), currentSekolahID(r), d)
 }
 
 func soalitemSaveHandler(a *App) http.HandlerFunc {
