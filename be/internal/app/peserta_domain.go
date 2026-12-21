@@ -309,6 +309,7 @@ func pesertaResetHandler(a *App) http.HandlerFunc {
 		a.DB.Exec(r.Context(), `UPDATE pesertas SET token=NULL,"updatedAt"=now() WHERE id=$1`, r.PathValue("id"))
 		a.cacheDel(r.Context(), "auth:peserta:"+r.PathValue("id"))
 		a.cacheSet(r.Context(), "auth:peserta:token:"+r.PathValue("id"), "__REVOKED__", 300)
+		a.publishExamEvent(r.Context(), examEvent{Type: "peserta.reset", PesertaID: r.PathValue("id")})
 		writeError(w, 202, "Data login "+name+" berhasil direset")
 	}
 }
@@ -333,6 +334,7 @@ func pesertaResetAllHandler(a *App) http.HandlerFunc {
 			a.cacheDel(r.Context(), "auth:peserta:"+id)
 			a.cacheSet(r.Context(), "auth:peserta:token:"+id, "__REVOKED__", 300)
 		}
+		a.publishExamEvent(r.Context(), examEvent{Type: "peserta.resetall"})
 		writeError(w, 202, "Semua data login berhasil direset")
 	}
 }

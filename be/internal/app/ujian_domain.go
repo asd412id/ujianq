@@ -935,7 +935,13 @@ func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return a.examClearDirtyTestIDsIfUnchanged(ctx, loginID, rawTests)
+	if err := a.examClearDirtyTestIDsIfUnchanged(ctx, loginID, rawTests); err != nil {
+		return err
+	}
+	if len(testIDs) > 0 && session != nil && session.JadwalID != "" {
+		a.publishExamEvent(ctx, examEvent{Type: "exam.flush", JadwalID: session.JadwalID, LoginID: loginID, PesertaID: session.PesertaID, Ruang: examStringPointer(session.Ruang)})
+	}
+	return nil
 }
 
 func (a *App) ujianSaveDB(ctx context.Context, data map[string]json.RawMessage, loginID, pesertaID string, allowClosed, requireAnsweredAt bool, examEnd time.Time) error {
@@ -1248,6 +1254,7 @@ func (a *App) examTesMiddleware(next http.HandlerFunc) http.HandlerFunc {
 						WHERE id = $1::uuid AND "pesertaId" = $2::uuid AND "end" IS NULL
 					`, loginID, user.ID)
 					a.examMarkEnded(r.Context(), loginID, user.ID, session.JadwalID, examStringPointer(session.Ruang))
+					a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: session.JadwalID, LoginID: loginID, PesertaID: user.ID, Ruang: examStringPointer(session.Ruang)})
 					writeError(w, 406, "Ujian telah selesai")
 					return
 				}
@@ -1269,7 +1276,7 @@ func (a *App) examTesMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		query := `
-			SELECT pl.id::text, pl.start, pl."end", j.duration
+			SELECT pl.id::text, pl.start, pl."end", j.duration, pl."jadwalId"::text
 			FROM peserta_logins pl
 			JOIN jadwals j ON j.id = pl."jadwalId"
 			WHERE pl.id = $1::uuid AND pl."pesertaId" = $2::uuid
@@ -1283,7 +1290,8 @@ func (a *App) examTesMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		var start time.Time
 		var end *time.Time
 		var duration int16
-		if err := a.DB.QueryRow(r.Context(), query, loginID, user.ID).Scan(&id, &start, &end, &duration); err != nil {
+		var jadwalID string
+		if err := a.DB.QueryRow(r.Context(), query, loginID, user.ID).Scan(&id, &start, &end, &duration, &jadwalID); err != nil {
 			writeError(w, 406, "Ujian telah selesai")
 			return
 		}
@@ -1306,6 +1314,7 @@ func (a *App) examTesMiddleware(next http.HandlerFunc) http.HandlerFunc {
 				SET "end" = now(), "updatedAt" = now()
 				WHERE id = $1::uuid AND "pesertaId" = $2::uuid AND "end" IS NULL
 			`, loginID, user.ID)
+			a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: jadwalID, LoginID: loginID, PesertaID: user.ID})
 			writeError(w, 406, "Ujian telah selesai")
 			return
 		}
@@ -1378,6 +1387,7 @@ func init() {
 				writeError(w, httpErr.Status, httpErr.Message)
 				return
 			}
+			a.publishExamEvent(r.Context(), examEvent{Type: "exam.start", JadwalID: body.ID, PesertaID: user.ID})
 			writeJSON(w, 200, result)
 		})))
 
@@ -1401,6 +1411,7 @@ func init() {
 							return
 						}
 						a.examMarkEnded(r.Context(), loginContext.ID, user.ID, session.JadwalID, examStringPointer(session.Ruang))
+						a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: session.JadwalID, LoginID: loginContext.ID, PesertaID: user.ID, Ruang: examStringPointer(session.Ruang)})
 						writeError(w, 202, "Data disimpan, ujian ditutup otomatis (waktu habis)")
 						return
 					}
@@ -1432,11 +1443,15 @@ func init() {
 			}
 
 			user := currentUser(r)
+			jadwalID := loginContext.JadwalID
+			ruang := ""
 			if a.isRedisReady() {
 				session := a.examGetSession(r.Context(), loginContext.ID)
 				if session != nil {
 					_ = a.ujianFlushExam(r.Context(), loginContext.ID)
 					a.examMarkEnded(r.Context(), loginContext.ID, user.ID, session.JadwalID, examStringPointer(session.Ruang))
+					jadwalID = session.JadwalID
+					ruang = examStringPointer(session.Ruang)
 				}
 			}
 			_, _ = a.DB.Exec(r.Context(), `
@@ -1444,6 +1459,9 @@ func init() {
 				SET "end" = now(), "updatedAt" = now()
 				WHERE id = $1::uuid AND "pesertaId" = $2::uuid AND "end" IS NULL
 			`, loginContext.ID, user.ID)
+			if jadwalID != "" {
+				a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: jadwalID, LoginID: loginContext.ID, PesertaID: user.ID, Ruang: ruang})
+			}
 			writeError(w, 202, "Ujian berhasil dihentikan")
 		}
 

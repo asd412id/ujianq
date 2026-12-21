@@ -629,6 +629,7 @@ func (a *App) jadwalStop(ctx context.Context, loginID, jadwalID, sekolahID strin
 		ruang = *session.Ruang
 	}
 	a.examMarkEnded(ctx, loginID, pesertaID, jadwalID, ruang)
+	a.publishExamEvent(ctx, examEvent{Type: "exam.stop", JadwalID: jadwalID, LoginID: loginID, PesertaID: pesertaID, Ruang: ruang})
 	return 202, "Ujian berhasil dihentikan", nil
 }
 
@@ -658,6 +659,7 @@ func (a *App) jadwalReset(ctx context.Context, loginID, jadwalID, sekolahID stri
 	}
 	a.examCleanup(ctx, loginID, pesertaID)
 	a.examRemoveMonitorEntry(ctx, jadwalID, ruang, pesertaID)
+	a.publishExamEvent(ctx, examEvent{Type: "exam.reset", JadwalID: jadwalID, LoginID: loginID, PesertaID: pesertaID, Ruang: ruang})
 	return 202, "Ujian berhasil direset", nil
 }
 
@@ -689,6 +691,7 @@ func (a *App) jadwalResetLogin(ctx context.Context, jadwalID, sekolahID string) 
 		a.cacheDel(ctx, "auth:peserta:"+pesertaID)
 		a.cacheSet(ctx, "auth:peserta:token:"+pesertaID, "__REVOKED__", 300)
 	}
+	a.publishExamEvent(ctx, examEvent{Type: "jadwal.resetlogin", JadwalID: jadwalID})
 	return 202, "Data login berhasil direset", nil
 }
 
@@ -771,6 +774,8 @@ func init() {
 			}
 			writeJSON(w, 200, ruangs)
 		}))
+
+		mux.HandleFunc("GET /api/v1/jadwals/{jid}/{id}/events", role(jadwalEventsHandler(a)))
 
 		mux.HandleFunc("GET /api/v1/jadwals/{jid}/{id}/ruangs/{ruang}", role(func(w http.ResponseWriter, r *http.Request) {
 			u := currentUser(r)

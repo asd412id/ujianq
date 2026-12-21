@@ -231,10 +231,11 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 		loginID := r.PathValue("loginId")
 		sekolahID := currentSekolahID(r)
 		var totalBobot float64
-		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE(pl.total_bobot,0)
+		var jadwalID string
+		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE(pl.total_bobot,0), pl."jadwalId"::text
 			FROM peserta_logins pl
 			JOIN pesertas p ON p.id=pl."pesertaId"
-			WHERE pl.id=$1::uuid AND p."sekolahId"=$2::uuid`, loginID, sekolahID).Scan(&totalBobot)
+			WHERE pl.id=$1::uuid AND p."sekolahId"=$2::uuid`, loginID, sekolahID).Scan(&totalBobot, &jadwalID)
 		if err != nil {
 			if err == pgx.ErrNoRows {
 				writeError(w, 404, "Data tidak ditemukan")
@@ -305,6 +306,7 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 			writeError(w, 500, "Tidak dapat memuat data")
 			return
 		}
+		a.publishExamEvent(r.Context(), examEvent{Type: "nilai.update", JadwalID: jadwalID, LoginID: loginID})
 		writeJSON(w, 200, map[string]string{"message": "Nilai berhasil diupdate"})
 	}
 }

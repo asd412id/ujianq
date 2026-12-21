@@ -42,6 +42,11 @@ type App struct {
 	Redis      *redis.Client
 	Storage    *Storage
 	redisReady bool
+
+	eventHubOnce     sync.Once
+	eventHub         *examEventHub
+	eventRelayMu     sync.Mutex
+	eventRelayCancel context.CancelFunc
 }
 
 func New(ctx context.Context, cfg *Config) (*App, error) {
@@ -55,6 +60,7 @@ func New(ctx context.Context, cfg *Config) (*App, error) {
 	}
 	a := &App{Cfg: cfg, DB: db, Storage: &Storage{DB: db, AssetsPath: cfg.AppAssetsPath}}
 	a.connectRedis(ctx)
+	a.startExamEventRelay()
 	if err := a.seedSuperadmin(ctx); err != nil {
 		log.Printf("[DB init] %v", err)
 		if cfg.AppEnv == "production" {
@@ -164,6 +170,7 @@ func (a *App) RunWorker(ctx context.Context) error {
 
 func (a *App) Close(ctx context.Context) error {
 	var err error
+	a.stopExamEventRelay()
 	if a.Redis != nil {
 		err = a.CloseRedis(ctx)
 	}

@@ -79,6 +79,7 @@ func (a *App) ujianCloseAbandoned(ctx context.Context) {
 		for _, loginID := range ids {
 			if session := a.examGetSession(ctx, loginID); session != nil {
 				a.examMarkEnded(ctx, loginID, session.PesertaID, session.JadwalID, examStringPointer(session.Ruang))
+				a.publishExamEvent(ctx, examEvent{Type: "exam.stop", JadwalID: session.JadwalID, LoginID: loginID, PesertaID: session.PesertaID, Ruang: examStringPointer(session.Ruang)})
 			}
 		}
 		log.Printf("[ExamScheduler] Auto-closed %d abandoned exam(s)", n.RowsAffected())
