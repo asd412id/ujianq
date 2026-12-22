@@ -50,3 +50,121 @@ describe('SearchSelect remote search', () => {
     expect(screen.queryByText('Hasil A')).toBeNull();
   });
 });
+
+describe('SearchSelect dropdown', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('merender dropdown di dalam dialog, bukan di body yang ter-scroll, lalu memulihkan overflow', async () => {
+    render(
+      <div role='dialog'>
+        <div style={{ overflowY: 'auto' }}>
+          <SearchSelect
+            options={[{ id: '1', text: 'Opsi A' }, { id: '2', text: 'Opsi B' }]}
+            value={null}
+            onChange={() => {}}
+          />
+        </div>
+      </div>
+    );
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(screen.getByRole('button'));
+
+    const listbox = await screen.findByRole('listbox');
+    expect(listbox.closest('[role="dialog"]')).toBe(dialog);
+    expect(dialog.style.overflow).toBe('visible');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(dialog.style.overflow).toBe('');
+  });
+
+  it('memilih satu opsi lalu menutup dropdown', async () => {
+    const onChange = jest.fn();
+    render(
+      <SearchSelect
+        options={[{ id: '1', text: 'Opsi A' }, { id: '2', text: 'Opsi B' }]}
+        value={null}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(await screen.findByText('Opsi B'));
+
+    expect(onChange).toHaveBeenCalledWith({ id: '2', text: 'Opsi B' });
+    expect(screen.getByRole('button')).toHaveTextContent('Opsi B');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('memfilter opsi lokal dan memilih satu-satunya hasil dengan Enter', async () => {
+    const onChange = jest.fn();
+    render(
+      <SearchSelect
+        options={[{ id: '1', text: 'Opsi A' }, { id: '2', text: 'Opsi B' }]}
+        value={null}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+    const input = await screen.findByRole('textbox');
+
+    fireEvent.change(input, { target: { value: 'B' } });
+    expect(screen.queryByText('Opsi A')).toBeNull();
+    expect(screen.getByText('Opsi B')).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onChange).toHaveBeenCalledWith({ id: '2', text: 'Opsi B' });
+  });
+
+  it('mode multiple memilih beberapa opsi tanpa menutup dropdown', async () => {
+    const onChange = jest.fn();
+    render(
+      <SearchSelect
+        multiple
+        options={[{ id: '1', text: 'Opsi A' }, { id: '2', text: 'Opsi B' }]}
+        value={[]}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(await screen.findByText('Opsi A'));
+    expect(onChange).toHaveBeenLastCalledWith([{ id: '1', text: 'Opsi A' }]);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Opsi B'));
+    expect(onChange).toHaveBeenLastCalledWith([
+      { id: '1', text: 'Opsi A' },
+      { id: '2', text: 'Opsi B' },
+    ]);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('menutup dropdown saat klik di luar tanpa menutup dialog', async () => {
+    const onChange = jest.fn();
+    render(
+      <div role='dialog'>
+        <SearchSelect
+          options={[{ id: '1', text: 'Opsi A' }]}
+          value={null}
+          onChange={onChange}
+        />
+        <button type='button'>Tombol lain</button>
+      </div>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Pilih data|Opsi A/ }));
+    await screen.findByRole('listbox');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tombol lain' }));
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
