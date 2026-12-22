@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -84,6 +85,14 @@ func (a *App) BuildHandler() http.Handler {
 	if a.Cfg.AppAssetsPath != "" {
 		assetsRoot := filepath.Join(a.Cfg.AppAssetsPath, "assets")
 		mux.Handle("/assets/", assetFileHandler(assetsRoot))
+	}
+	if a.Cfg.AppFEPath != "" {
+		if st, err := os.Stat(a.Cfg.AppFEPath); err == nil && st.IsDir() {
+			mux.Handle("/", spaFileHandler(a.Cfg.AppFEPath))
+			log.Printf("[App] Serving frontend from %s", a.Cfg.AppFEPath)
+		} else {
+			log.Printf("[App] Frontend path %q not found, static frontend disabled", a.Cfg.AppFEPath)
+		}
 	}
 	var h http.Handler = mux
 	h = corsMiddleware(a.Cfg, h)

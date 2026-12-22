@@ -1,0 +1,29 @@
+UjianQ 2.0.0
+Platform Ujian Online Modern dan Mudah
+========================================
+
+Dibuat oleh: asd412id a.k.a ASDAR BIN SYAM
+Copyright (C) 2026 asd412id a.k.a ASDAR BIN SYAM
+
+
+PERKENALAN
+-----------
+UjianQ adalah aplikasi ujian online yang terdiri dari:
+  - Backend API berbasis Go (net/http, pgx)
+  - Halaman admin berbasis React yang dilayani langsung oleh backend
+  - Database PostgreSQL
+  - Cache Redis
+  - Worker latar belakang untuk proses ujian dan backup
+
+Installer ini memasang UjianQ untuk pengguna Windows saat ini, tanpa
+memerlukan hak Administrator:
+  - Program : %LOCALAPPDATA%\Programs\UjianQ
+  - Data    : %LOCALAPPDATA%\UjianQ
+
+Setelah instalasi, UjianQ langsung berjalan dan ikon UjianQ muncul di
+system tray. Halaman admin dapat dibuka di:
+  http://localhost:8123/
+
+Akun superadmin awal:
+  Email    : superadmin@ujianq.local
+  Password : Admin123!

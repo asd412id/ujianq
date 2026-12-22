@@ -26,6 +26,10 @@ fe/build/
 
 frontend/
 
+# Distribution artifacts & generated Windows resources
+/dist/
+*.syso
+
 # Optional caches
 **/.cache/
 **/.eslintcache

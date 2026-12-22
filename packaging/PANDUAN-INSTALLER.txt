@@ -1,0 +1,120 @@
+UjianQ @VERSION@ - Panduan Instalasi (Windows Installer)
+=========================================================
+
+UjianQ adalah aplikasi ujian online. Halaman admin dibuka di browser:
+
+    http://localhost:8123/
+
+Akun superadmin awal:
+    Email    : superadmin@ujianq.local
+    Password : Admin123!
+    (Mohon ganti password setelah login pertama.)
+
+
+CARA INSTAL
+-------------
+1. Jalankan UjianQ-Setup-@VERSION@.exe.
+2. Instalasi berjalan sebagai pengguna biasa - TIDAK memerlukan Administrator.
+   Program terpasang di:
+       %LocalAppData%\Programs\UjianQ
+3. Setelah instalasi, UjianQ langsung berjalan dan ikon UjianQ muncul di
+   system tray (pojok kanan bawah) serta shortcut di Start Menu dan Desktop.
+4. Buka halaman admin dengan:
+   - klik dua kali ikon tray UjianQ, atau
+   - klik kanan ikon tray > "Buka Halaman Admin", atau
+   - shortcut "Buka Halaman Admin" di Start Menu > UjianQ, atau
+   - buka browser ke http://localhost:8123/
+
+Komponen yang berjalan (sebagai proses milik pengguna, dikelola tray):
+    - PostgreSQL        : database (port default internal 5432, otomatis bila terpakai)
+    - Redis             : cache (port default internal 6379)
+    - UjianQ Server     : API + halaman admin (port default 8123)
+    - UjianQ Worker     : worker latar belakang
+
+
+IKON TRAY UJIANQ
+------------------
+Klik kanan ikon tray untuk menu:
+    - Status server       : "● Server Berjalan (port 8123)" atau
+                              "○ Server Berhenti (port 8123)"
+    - Buka Halaman Admin  : membuka aplikasi di browser
+    - Mulai / Hentikan    : satu item bergantian sesuai kondisi server
+    - Restart Server      : menghentikan lalu memulai ulang
+    - Set Port...         : mengubah port aplikasi (default 8123)
+    - Status Layanan      : informasi detail semua komponen
+    - Keluar               : MENGHENTIKAN server (database, Redis, worker,
+                              server) lalu menutup ikon tray
+
+Warna ikon tray:
+    - Berwarna   : server berjalan
+    - Abu-abu    : server berhenti
+
+Ikon tray otomatis berjalan saat logon bila opsi "Jalankan ikon tray UjianQ
+saat pengguna logon" dicentang saat instalasi (disimpan di HKCU Run).
+Mode installer ini juga menerima perintah dari menu Start > UjianQ:
+    Mulai Layanan UjianQ / Hentikan Layanan UjianQ / Restart Layanan UjianQ /
+    Set Port UjianQ / Status Layanan UjianQ.
+
+
+LOKASI DATA
+------------
+    %LocalAppData%\UjianQ
+        - config\.env        (konfigurasi & secret, mohon dicadangkan)
+        - config\ujianq.json (pengaturan port & mode)
+        - config\redis.conf  (konfigurasi Redis)
+        - pgdata\            (database PostgreSQL)
+        - uploads\           (berkas gambar soal, kop sekolah)
+        - logs\              (server.log, worker.log, redis.log, postgres.log)
+        - run\               (file PID proses yang berjalan)
+
+Data TIDAK terhapus saat upgrade installer. Saat uninstall, data hanya dihapus
+bila opsi "Hapus database dan data UjianQ saat uninstall" dicentang.
+
+
+AKSES DARI KOMPUTER LAIN (JARINGAN SEKOLAH)
+---------------------------------------------
+Server mendengarkan di semua interface jaringan komputer ini. Izinkan koneksi
+masuk TCP port 8123 (atau port yang dipilih lewat Set Port) di Windows
+Firewall, lalu buka dari komputer lain:
+    http://<IP-komputer-server>:8123/
+
+Cek IP komputer server dengan: ipconfig
+
+
+KONTROL LEWAT COMMAND LINE
+----------------------------
+Buka Command Prompt lalu masuk ke %LocalAppData%\Programs\UjianQ:
+
+    ujianq-cli.exe status
+    ujianq-cli.exe start
+    ujianq-cli.exe stop
+    ujianq-cli.exe restart
+    ujianq-cli.exe set-port 8123
+    ujianq-cli.exe open
+    ujianq-cli.exe setup --app-dir "%LocalAppData%\Programs\UjianQ" --data-dir "%LocalAppData%\UjianQ" --port 8123 --mode portable
+    ujianq-cli.exe version
+
+
+BACKUP DATA
+-------------
+- Backup data dapat dilakukan dari aplikasi (menu backup sekolah).
+- Binary PostgreSQL tersedia di folder pgsql\bin (psql, pg_dump, pg_restore).
+  Kredensial database ada di %LocalAppData%\UjianQ\config\.env.
+- Jangan menghapus folder data saat UjianQ masih berjalan.
+
+
+UNINSTALL
+----------
+1. Klik kanan ikon tray > Keluar (server berhenti), atau Start Menu > Uninstall UjianQ.
+2. Uninstall dapat juga lewat Windows > Settings > Apps > UjianQ.
+3. Data di %LocalAppData%\UjianQ tetap ada kecuali opsi hapus data dicentang
+   saat instalasi.
+
+
+MODE WINDOWS SERVICE (OPSIONAL - PERLU ADMINISTRATOR)
+-------------------------------------------------------
+Instalasi standar berjalan sebagai proses pengguna. Bila ingin UjianQ tetap
+berjalan walau pengguna logout, administrator dapat memasangnya sebagai
+Windows Service:
+    ujianq-cli.exe setup --app-dir "<folder>" --data-dir "%ProgramData%\UjianQ" --port 8123 --mode service --service
+Service: UjianQPostgres, UjianQRedis, UjianQServer, UjianQWorker.

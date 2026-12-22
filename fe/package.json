@@ -1,6 +1,6 @@
 {
   "name": "aplikasiujianakm",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "dependencies": {
     "@ckeditor/ckeditor5-react": "^5.0.3",

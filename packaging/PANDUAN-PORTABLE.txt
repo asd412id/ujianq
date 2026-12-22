@@ -1,0 +1,122 @@
+UjianQ @VERSION@ - Panduan Versi Portable
+===========================================
+
+UjianQ adalah aplikasi ujian online. Halaman admin dibuka di browser:
+
+    http://localhost:8123/
+
+Akun superadmin awal:
+    Email    : superadmin@ujianq.local
+    Password : Admin123!
+    (Mohon ganti password setelah login pertama.)
+
+
+CARA MENJALANKAN
+------------------
+Versi portable dapat dijalankan dari folder mana pun dan tidak wajib di
+%LocalAppData%\Programs. Folder dapat disimpan di drive mana saja,
+termasuk flashdisk / harddisk eksternal.
+
+1. Ekstrak seluruh isi ZIP ke satu folder, misalnya:
+       D:\UjianQ
+   atau
+       E:\UjianQ Portable
+   (jangan jalankan langsung dari dalam ZIP)
+2. Klik dua kali UjianQ.exe.
+   - Saat pertama kali dijalankan, konfigurasi dan database dibuat otomatis
+     (perlu beberapa detik), lalu layanan langsung berjalan.
+   - Ikon UjianQ muncul di system tray (pojok kanan bawah).
+3. Buka halaman admin:
+   - klik dua kali ikon tray UjianQ, atau
+   - klik kanan ikon tray > "Buka Halaman Admin", atau
+   - buka browser ke http://localhost:8123/
+
+Catatan penting:
+- JANGAN jalankan UjianQ.exe/ujianq-cli.exe dengan klik kanan > "Run as
+  administrator". PostgreSQL menolak berjalan dengan hak Administrator.
+- Jangan memindahkan folder saat UjianQ sedang berjalan. Hentikan dulu lewat
+  tray > "Keluar" atau ujianq-cli.exe stop.
+- Portable dapat dipindahkan ke folder lain atau perangkat eksternal lain;
+  path disinkronkan otomatis saat server dimulai, termasuk bila huruf drive
+  berubah (misal E: menjadi F:).
+- Untuk mencabut perangkat eksternal: klik kanan ikon tray > "Keluar" atau
+  jalankan ujianq-cli.exe stop terlebih dahulu agar database berhenti bersih.
+
+Komponen yang berjalan (sebagai proses milik pengguna):
+    - PostgreSQL        : database (port default internal 5432, otomatis bila terpakai)
+    - Redis             : cache (port default internal 6379)
+    - UjianQ Server     : API + halaman admin (port default 8123)
+    - UjianQ Worker     : worker latar belakang
+
+
+IKON TRAY UJIANQ
+------------------
+Klik kanan ikon tray untuk menu:
+    - Status server       : "● Server Berjalan (port 8123)" atau
+                              "○ Server Berhenti (port 8123)"
+    - Buka Halaman Admin  : membuka aplikasi di browser
+    - Mulai / Hentikan    : satu item bergantian sesuai kondisi server
+    - Restart Server      : menghentikan lalu memulai ulang
+    - Set Port...         : mengubah port aplikasi (default 8123)
+    - Status Layanan      : informasi detail semua komponen
+    - Keluar               : MENGHENTIKAN server (database, Redis, worker,
+                              server) lalu menutup ikon tray
+
+Warna ikon tray:
+    - Berwarna   : server berjalan
+    - Abu-abu    : server berhenti
+
+
+LOKASI DATA
+------------
+Semua data tersimpan di dalam folder tempat UjianQ diekstrak:
+
+    <folder UjianQ>\data
+        - config\.env        (konfigurasi & secret, mohon dicadangkan)
+        - config\ujianq.json (pengaturan port & mode)
+        - config\redis.conf  (konfigurasi Redis)
+        - pgdata\            (database PostgreSQL)
+        - uploads\           (berkas gambar soal, kop sekolah)
+        - logs\              (server.log, worker.log, redis.log, postgres.log)
+        - run\               (file PID proses yang berjalan)
+
+Untuk memakai data yang sama di folder lain, salin seluruh folder (termasuk
+folder data) saat UjianQ sudah berhenti. Untuk menghapus aplikasi: hentikan
+UjianQ terlebih dahulu, lalu hapus foldernya.
+
+
+AKSES DARI KOMPUTER LAIN (JARINGAN SEKOLAH)
+---------------------------------------------
+Server mendengarkan di semua interface jaringan komputer ini. Izinkan koneksi
+masuk TCP port 8123 (atau port yang dipilih lewat Set Port) di Windows
+Firewall, lalu buka dari komputer lain:
+    http://<IP-komputer-server>:8123/
+
+Cek IP komputer server dengan: ipconfig
+
+
+KONTROL LEWAT COMMAND LINE
+----------------------------
+Buka Command Prompt di folder UjianQ:
+
+    ujianq-cli.exe status
+    ujianq-cli.exe start
+    ujianq-cli.exe stop
+    ujianq-cli.exe restart
+    ujianq-cli.exe set-port 8123
+    ujianq-cli.exe open
+    ujianq-cli.exe version
+
+File penanda `portable.mode` di folder UjianQ menandai paket ini sebagai
+portable sehingga data selalu disimpan di <folder UjianQ>\data, di mana pun
+folder tersebut berada.
+
+
+BACKUP DATA
+-------------
+- Backup data dapat dilakukan dari aplikasi (menu backup sekolah).
+- Backup seluruh instalasi: hentikan UjianQ, lalu salin seluruh folder UjianQ
+  (termasuk folder data).
+- Binary PostgreSQL tersedia di folder pgsql\bin (psql, pg_dump, pg_restore).
+  Kredensial database ada di <folder UjianQ>\data\config\.env.
+- Jangan menghapus folder data saat UjianQ masih berjalan.

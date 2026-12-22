@@ -1,0 +1,4 @@
+# UjianQ - image frontend prebuilt (hasil build CRA ada di folder built/fe-build)
+FROM nginx:1.27-alpine
+
+COPY built/fe-build/ /app/fe/build/

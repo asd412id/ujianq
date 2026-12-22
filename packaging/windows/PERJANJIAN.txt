@@ -1,0 +1,23 @@
+UjianQ 2.0.0 - Perjanjian Penggunaan
+======================================
+
+Dibuat oleh: asd412id a.k.a ASDAR BIN SYAM
+Copyright (C) 2026 asd412id a.k.a ASDAR BIN SYAM
+
+PERJANJIAN PENGGUNAAN
+-----------------------
+1. UjianQ dibuat dan dikembangkan oleh asd412id a.k.a ASDAR BIN SYAM.
+2. UjianQ boleh digunakan untuk keperluan penyelenggaraan ujian dan
+   pembelajaran pada instansi, sekolah, maupun penggunaan pribadi.
+3. Seluruh data (database, berkas unggahan, dan konfigurasi) disimpan di
+   komputer pengguna pada folder %LOCALAPPDATA%\UjianQ. Pengguna bertanggung
+   jawab untuk menjaga dan mencadangkan data tersebut.
+4. Perangkat lunak ini disediakan "sebagaimana adanya" (as is), tanpa jaminan
+   apa pun, baik tersurat maupun tersirat. Pembuat tidak bertanggung jawab atas
+   kehilangan data atau kerusakan yang timbul akibat penggunaan perangkat lunak
+   ini.
+5. Instalasi tidak menghapus data di %LOCALAPPDATA%\UjianQ saat uninstall,
+   kecuali opsi hapus data dipilih.
+6. Dengan memilih "I accept the agreement" (Saya setuju) dan melanjutkan
+   instalasi, pengguna menyatakan telah membaca, memahami, dan menyetujui
+   perjanjian ini.

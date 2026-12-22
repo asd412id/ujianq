@@ -16,6 +16,9 @@ type Config struct {
 	AppEnv        string
 	AppOrigins    []string
 	AppAssetsPath string
+	// AppFEPath adalah direktori hasil build frontend yang dilayani langsung
+	// oleh server (opsional; kosong = backend hanya melayani API).
+	AppFEPath string
 
 	DBHost         string
 	DBPort         int
@@ -111,7 +114,8 @@ func LoadConfig() (*Config, error) {
 	cfg := &Config{
 		AppPort: atoi("APP_PORT", 8000), AppEnv: appEnv,
 		AppOrigins: splitCSV(env("APP_ORIGINS", "")), AppAssetsPath: env("APP_ASSETS_PATH", ""),
-		DBHost: env("DB_HOST", "localhost"), DBPort: atoi("DB_PORT", 5432),
+		AppFEPath: env("APP_FE_PATH", ""),
+		DBHost:    env("DB_HOST", "localhost"), DBPort: atoi("DB_PORT", 5432),
 		DBDatabase: env("DB_DATABASE", "ujianq"), DBUsername: env("DB_USERNAME", "postgres"),
 		DBPassword: env("DB_PASSWORD", ""), DBSSLMode: env("DB_SSLMODE", "disable"),
 		DBPoolMax: atoi("DB_POOL_MAX", 10), DBPoolMin: atoi("DB_POOL_MIN", 0),
