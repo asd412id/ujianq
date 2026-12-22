@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
@@ -48,7 +49,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     } catch (error) {
       setStatus((s) => ({
         ...s,
-        error: error?.response?.data?.message || 'Terjadi kesalahan. Silakan coba lagi.',
+        error: apiErrorMessage(error),
         disabled: false
       }));
     }
@@ -67,13 +68,13 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <Input id='penilai-email' type='email' name='email' value={form?.email} onChange={handleChange} disabled={status.disabled} required />
             </FormField>
             <FormField label='Password' htmlFor='penilai-password' required={form?.id === null}>
-              <PasswordInput name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
+              <PasswordInput id='penilai-password' name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
             </FormField>
             <FormField label='Ulang Password' htmlFor='penilai-confirm-password' required={form?.id === null}>
-              <PasswordInput name='confirm_password' value={form?.confirm_password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
+              <PasswordInput id='penilai-confirm-password' name='confirm_password' value={form?.confirm_password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
             </FormField>
             <FormField label='Mata Pelajaran' htmlFor='penilai-mapels' required>
-              <SearchSelect multiple value={form.mapels} placeholder='Pilih Mata Pelajaran' onChange={e => setForm((prev) => ({ ...prev, mapels: e }))} url='/search/mapel' />
+              <SearchSelect id='penilai-mapels' multiple value={form.mapels} placeholder='Pilih Mata Pelajaran' onChange={e => setForm((prev) => ({ ...prev, mapels: e }))} url='/search/mapel' />
             </FormField>
           </DialogBody>
           <DialogFooter>

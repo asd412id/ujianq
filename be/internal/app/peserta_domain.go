@@ -104,7 +104,7 @@ func pesertaStoreHandler(a *App) http.HandlerFunc {
 			jk = *body.JK
 		}
 		var other string
-		q := `SELECT id::text FROM pesertas WHERE username=$1 AND "sekolahId"=$2 AND ($3='' OR id<>$3::uuid)`
+		q := `SELECT id::text FROM pesertas WHERE username=$1 AND "sekolahId"=$2 AND ($3='' OR id<>NULLIF($3,'')::uuid)`
 		err := a.DB.QueryRow(r.Context(), q, username, currentSekolahID(r), r.PathValue("id")).Scan(&other)
 		if err == nil {
 			writeError(w, 406, `Username "`+username+`" sudah digunakan`)
@@ -306,7 +306,10 @@ func pesertaResetHandler(a *App) http.HandlerFunc {
 			writeError(w, 404, "Data peserta tidak ditemukan")
 			return
 		}
-		a.DB.Exec(r.Context(), `UPDATE pesertas SET token=NULL,"updatedAt"=now() WHERE id=$1`, r.PathValue("id"))
+		if _, err := a.DB.Exec(r.Context(), `UPDATE pesertas SET token=NULL,"updatedAt"=now() WHERE id=$1 AND "sekolahId"=$2`, r.PathValue("id"), currentSekolahID(r)); err != nil {
+			writeError(w, 500, "Gagal mereset data")
+			return
+		}
 		a.cacheDel(r.Context(), "auth:peserta:"+r.PathValue("id"))
 		a.cacheSet(r.Context(), "auth:peserta:token:"+r.PathValue("id"), "__REVOKED__", 300)
 		a.publishExamEvent(r.Context(), examEvent{Type: "peserta.reset", PesertaID: r.PathValue("id")})

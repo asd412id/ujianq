@@ -7,9 +7,10 @@ import TableCard from '../../components/TableCard';
 import PageToolbar from '../../components/PageToolbar';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const [datas, setDatas] = useState(null);
@@ -20,6 +21,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
     search: '',
@@ -43,7 +46,12 @@ export default function Index() {
   });
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/mapels?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -65,10 +73,15 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: 'Terjadi kesalahan. Silakan coba lagi.'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size]);
 
@@ -78,7 +91,7 @@ export default function Index() {
   }, [filters.page, filters.search, reloadTick, getDatas]);
 
   const errorResponse = (err) => {
-    setStatus((s) => ({ ...s, error: 'Terjadi kesalahan. Silakan coba lagi.' }));
+    setStatus((s) => ({ ...s, error: apiErrorMessage(err) }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
     setTimeout(() => {
@@ -171,41 +184,54 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-            <Table className='w-full'>
-              <TableHeader><TableRow>
-                <TableHead>No.</TableHead>
-                <TableHead>Mata Pelajaran</TableHead>
-                <TableHead>Deskripsi</TableHead>
-                <TableHead><span className="sr-only">Edit</span></TableHead>
-              </TableRow></TableHeader>
-              <TableBody>
-                {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  return <TableRow key={v.id}>
-                    <TableCell>{i + 1}.</TableCell>
-                    <TableCell className="whitespace-nowrap font-medium">{v.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{v.desc}</TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1 whitespace-nowrap">
-                        <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
-                          onClick={() => {
-                            form.data = { ...initForm, ...v };
-                            form.show = true;
-                            form.title = `Ubah Data ${v.name}`;
-                            setForm({ ...form });
-                          }}><Pencil /></Button>
-                        <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
-                          onClick={() => {
-                            destroy.link = `/mapels/${v.id}`;
-                            destroy.title = v.name;
-                            destroy.show = true;
-                            setDestroy({ ...destroy });
-                          }}><Trash2 /></Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={Array.isArray(datas?.datas) ? datas.datas : []}
+              rowKey={(v) => v.id}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'name',
+                  header: 'Mata Pelajaran',
+                  cardTitle: true,
+                  cellClassName: 'whitespace-nowrap font-medium',
+                  cell: (v) => v.name,
+                },
+                {
+                  key: 'desc',
+                  header: 'Deskripsi',
+                  cellClassName: 'text-muted-foreground',
+                  cell: (v) => v.desc,
+                },
+                {
+                  key: 'actions',
+                  header: <span className='sr-only'>Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className='flex justify-end gap-1'>
+                      <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
+                        onClick={() => {
+                          form.data = { ...initForm, ...v };
+                          form.show = true;
+                          form.title = `Ubah Data ${v.name}`;
+                          setForm({ ...form });
+                        }}><Pencil /></Button>
+                      <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
+                        onClick={() => {
+                          destroy.link = `/mapels/${v.id}`;
+                          destroy.title = v.name;
+                          destroy.show = true;
+                          setDestroy({ ...destroy });
+                        }}><Trash2 /></Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </InfiniteScroll>
         </TableCard>
       </div>

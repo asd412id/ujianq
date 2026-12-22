@@ -8,17 +8,17 @@ import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
-import { useRecoilValue } from 'recoil';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import PageToolbar from '../../components/PageToolbar';
 import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [status, setStatus] = useState({
@@ -27,6 +27,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
     search: '',
@@ -51,7 +53,12 @@ export default function Index() {
   });
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/jadwal-kategories?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -73,10 +80,15 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size]);
 
@@ -88,7 +100,7 @@ export default function Index() {
   const operatorLike = userData.role === 'OPERATOR' || (userData.role === 'SUPERADMIN' && Boolean(localStorage.getItem('activeSekolahId')));
 
   const errorResponse = (err) => {
-    setStatus((s) => ({ ...s, error: err.response?.data?.message ?? 'Gagal memproses data' }));
+    setStatus((s) => ({ ...s, error: apiErrorMessage(err, 'Gagal memproses data') }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
     setTimeout(() => {
@@ -189,60 +201,76 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table className='w-full'>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>No.</TableHead>
-                    <TableHead>Kategori Jadwal</TableHead>
-                    <TableHead>Deskripsi</TableHead>
-                    <TableHead>Kategori Soal</TableHead>
-                    <TableHead>Jumlah Jadwal</TableHead>
-                    <TableHead><span className="sr-only">Aksi</span></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                    return <TableRow key={v.id}>
-                      <TableCell>{i + 1}.</TableCell>
-                      <TableCell><span className='font-medium text-slate-800'>{v.name}</span></TableCell>
-                      <TableCell><span className='text-slate-600'>{v.desc}</span></TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {v.soal_kategories.map(v => {
-                            return <div key={v.id} className="flex"><Badge variant='secondary'>{formatSoalKategoriLabel(v)}</Badge></div>
-                          })}
-                        </div>
-                      </TableCell>
-                      <TableCell>{v.jadwals.length}</TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1 whitespace-nowrap">
-                          <Button asChild variant='ghost' size='icon-sm' aria-label='Daftar Jadwal' title='Daftar Jadwal'>
-                            <Link to={`/jadwal/${v.id}`}><MdSchedule className='h-4 w-4' /></Link>
-                          </Button>
-                          {operatorLike &&
-                            <>
-                              <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
-                                onClick={() => {
-                                  form.data = { ...initForm, ...v };
-                                  form.show = true;
-                                  form.title = `Ubah Data ${v.name}`;
-                                  setForm({ ...form });
-                                }}><HiPencil className='h-4 w-4' /></Button>
-                              <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
-                                onClick={() => {
-                                  destroy.link = `/jadwal-kategories/${v.id}`;
-                                  destroy.title = v.name;
-                                  destroy.show = true;
-                                  setDestroy({ ...destroy });
-                                }}><HiTrash className='h-4 w-4 text-destructive' /></Button>
-                            </>
-                          }
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  })}
-                </TableBody>
-              </Table>
+              <DataTable
+                rows={Array.isArray(datas?.datas) ? datas.datas : []}
+                rowKey={(v) => v.id}
+                columns={[
+                  {
+                    key: 'no',
+                    header: 'No.',
+                    cardIndex: true,
+                    cell: (_v, i) => `${i + 1}.`,
+                  },
+                  {
+                    key: 'name',
+                    header: 'Kategori Jadwal',
+                    cardTitle: true,
+                    cell: (v) => <span className='font-medium text-slate-800'>{v.name}</span>,
+                  },
+                  {
+                    key: 'desc',
+                    header: 'Deskripsi',
+                    cell: (v) => <span className='text-slate-600'>{v.desc}</span>,
+                  },
+                  {
+                    key: 'soal_kategories',
+                    header: 'Kategori Soal',
+                    cardBlock: true,
+                    cell: (v) => (
+                      <div className='flex flex-wrap gap-1'>
+                        {v.soal_kategories.map((sk) => (
+                          <div key={sk.id} className='flex'><Badge variant='secondary'>{formatSoalKategoriLabel(sk)}</Badge></div>
+                        ))}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'jadwals',
+                    header: 'Jumlah Jadwal',
+                    cell: (v) => v.jadwals.length,
+                  },
+                  {
+                    key: 'actions',
+                    header: <span className='sr-only'>Aksi</span>,
+                    cardAction: true,
+                    cell: (v) => (
+                      <div className='flex justify-end gap-1'>
+                        <Button asChild variant='ghost' size='icon-sm' aria-label='Daftar Jadwal' title='Daftar Jadwal'>
+                          <Link to={`/jadwal/${v.id}`}><MdSchedule className='h-4 w-4' /></Link>
+                        </Button>
+                        {operatorLike &&
+                          <>
+                            <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
+                              onClick={() => {
+                                form.data = { ...initForm, ...v };
+                                form.show = true;
+                                form.title = `Ubah Data ${v.name}`;
+                                setForm({ ...form });
+                              }}><HiPencil className='h-4 w-4' /></Button>
+                            <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
+                              onClick={() => {
+                                destroy.link = `/jadwal-kategories/${v.id}`;
+                                destroy.title = v.name;
+                                destroy.show = true;
+                                setDestroy({ ...destroy });
+                              }}><HiTrash className='h-4 w-4 text-destructive' /></Button>
+                          </>
+                        }
+                      </div>
+                    ),
+                  },
+                ]}
+              />
             </InfiniteScroll>
         </TableCard>
       </div>

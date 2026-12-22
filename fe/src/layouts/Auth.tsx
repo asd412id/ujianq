@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect } from 'react'
-import { useRecoilValue } from 'recoil';
 import { useNavigate } from 'react-router-dom';
-import { userDataAtom } from '../recoil/atom/userAtom';
+import { useAppStore } from '../store/appStore';
 import BaseAuthLayout from './BaseAuthLayout';
 
 export default function Auth({ title, children, success = null, error = null, breadcrumb = null }: any) {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const navigate = useNavigate();
 
   useEffect(() => {

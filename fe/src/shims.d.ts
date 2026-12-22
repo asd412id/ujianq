@@ -1,7 +1,6 @@
 // Third-party libraries whose shipped types do not match this codebase's
 // loosely-typed legacy usage. Declaring them as `any` keeps the migration
 // incremental without blocking the build; tighten per module when touched.
-declare module 'flowbite-react';
 declare module 'react-icons/*';
 declare module 'html2pdf.js';
 declare module 'dateformat';

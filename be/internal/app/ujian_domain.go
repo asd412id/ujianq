@@ -236,6 +236,60 @@ func examScoreAnswer(testType string, bobot, totalBobot float64, partialScoring 
 	return -1, nil
 }
 
+func examCorrectsMap(jawaban any) map[string]any {
+	value, ok := jawaban.(map[string]any)
+	if !ok || value == nil {
+		return nil
+	}
+	if raw, exists := value["corrects"]; exists {
+		corrects, _ := raw.(map[string]any)
+		return corrects
+	}
+	return value
+}
+
+// examJawabanDikerja mirrors the monitor SQL predicate: an answer only counts as
+// worked when it contains a real selection, not an empty normalized shell.
+func examJawabanDikerja(test map[string]any) bool {
+	if test == nil || test["jawaban"] == nil {
+		return false
+	}
+	testType, _ := test["type"].(string)
+	jawaban, ok := test["jawaban"].(map[string]any)
+	if !ok || jawaban == nil {
+		return false
+	}
+	if testType == "IS" || testType == "U" {
+		answer, _ := jawaban["answer"].(string)
+		return answer != ""
+	}
+	corrects := examCorrectsMap(jawaban)
+	if corrects == nil {
+		return false
+	}
+	switch testType {
+	case "PG", "PGK":
+		for _, value := range corrects {
+			if selected, ok := value.(bool); ok && selected {
+				return true
+			}
+		}
+	case "BS":
+		for _, value := range corrects {
+			if _, ok := value.(bool); ok {
+				return true
+			}
+		}
+	case "JD":
+		for _, value := range corrects {
+			if mapped, ok := value.(string); ok && mapped != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func examAcceptedAnsweredAt(payload []byte, examEnd time.Time, requireAnsweredAt bool) bool {
 	var value map[string]any
 	if err := json.Unmarshal(payload, &value); err != nil {
@@ -601,10 +655,6 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 		optionsValue := examParseJSONText([]byte(item.options))
 		relationsValue := examParseJSONText([]byte(item.relations))
 		labelsValue := examParseJSONText([]byte(item.labels))
-		var answerValue any
-		if item.answer != "" {
-			answerValue = item.answer
-		}
 		totalBobot += item.bobot
 		redisTests = append(redisTests, examRedisTest{
 			ID: item.id, Num: item.num, Type: item.testType, Corrects: item.corrects,
@@ -614,7 +664,7 @@ func (a *App) ujianCreateAndGet(ctx context.Context, jadwalID, pesertaID string)
 		pesertaTests = append(pesertaTests, map[string]any{
 			"id": item.id, "type": item.testType, "num": item.num, "text": item.text,
 			"options": optionsValue, "labels": labelsValue, "relations": relationsValue,
-			"jawaban": nil, "answer": answerValue,
+			"jawaban": nil,
 		})
 	}
 	if len(redisTests) == 0 {
@@ -778,10 +828,10 @@ func (a *App) ujianGetSelesai(ctx context.Context, pesertaID string, page, size 
 	}, nil
 }
 
-func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessage, loginID, pesertaID string, session *examRedisSession) {
+func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessage, loginID, pesertaID string, session *examRedisSession) bool {
 	allTests := a.examGetTests(ctx, loginID)
 	if allTests == nil {
-		return
+		return false
 	}
 
 	maxNumber := -1
@@ -835,7 +885,9 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 		}
 	}
 	if len(updates) > 0 {
-		a.examSaveAnswers(ctx, loginID, updates)
+		if !a.examSaveAnswers(ctx, loginID, updates) {
+			return false
+		}
 	}
 
 	if maxNumber >= 0 {
@@ -848,7 +900,7 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 		if nilai, ok := test["nilai"].(float64); ok {
 			totalNilai += nilai
 		}
-		if test["jawaban"] != nil {
+		if examJawabanDikerja(test) {
 			dikerja++
 		}
 	}
@@ -860,6 +912,7 @@ func (a *App) ujianSaveRedis(ctx context.Context, data map[string]json.RawMessag
 			"currentNumber": maxNumber,
 		})
 	}
+	return true
 }
 
 func (a *App) ujianFlushExam(ctx context.Context, loginID string) error {
@@ -1403,18 +1456,19 @@ func init() {
 			examEnd := loginContext.Start.Add(time.Duration(loginContext.Duration) * time.Minute)
 			if loginContext.FromRedis {
 				session := a.examGetSession(r.Context(), loginContext.ID)
-				if session != nil {
-					a.ujianSaveRedis(r.Context(), data, loginContext.ID, user.ID, session)
-					if loginContext.AutoClose {
-						if err := a.ujianFlushExam(r.Context(), loginContext.ID); err != nil {
-							writeError(w, 500, "Gagal menyimpan data ujian ke database. Silakan coba lagi.")
-							return
-						}
-						a.examMarkEnded(r.Context(), loginContext.ID, user.ID, session.JadwalID, examStringPointer(session.Ruang))
-						a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: session.JadwalID, LoginID: loginContext.ID, PesertaID: user.ID, Ruang: examStringPointer(session.Ruang)})
-						writeError(w, 202, "Data disimpan, ujian ditutup otomatis (waktu habis)")
+				if session == nil || !a.ujianSaveRedis(r.Context(), data, loginContext.ID, user.ID, session) {
+					writeError(w, 500, "Gagal menyimpan jawaban")
+					return
+				}
+				if loginContext.AutoClose {
+					if err := a.ujianFlushExam(r.Context(), loginContext.ID); err != nil {
+						writeError(w, 500, "Gagal menyimpan data ujian ke database. Silakan coba lagi.")
 						return
 					}
+					a.examMarkEnded(r.Context(), loginContext.ID, user.ID, session.JadwalID, examStringPointer(session.Ruang))
+					a.publishExamEvent(r.Context(), examEvent{Type: "exam.stop", JadwalID: session.JadwalID, LoginID: loginContext.ID, PesertaID: user.ID, Ruang: examStringPointer(session.Ruang)})
+					writeError(w, 202, "Data disimpan, ujian ditutup otomatis (waktu habis)")
+					return
 				}
 			} else {
 				if err := a.ujianSaveDB(r.Context(), data, loginContext.ID, user.ID, false, false, examEnd); err != nil {
@@ -1487,7 +1541,10 @@ func init() {
 							return
 						}
 					}
-					a.ujianSaveRedis(r.Context(), data, loginContext.ID, user.ID, session)
+					if !a.ujianSaveRedis(r.Context(), data, loginContext.ID, user.ID, session) {
+						writeError(w, 500, "Gagal menyimpan jawaban")
+						return
+					}
 					if err := a.ujianFlushExam(r.Context(), loginContext.ID); err != nil {
 						writeError(w, 500, "Gagal menyimpan jawaban")
 						return

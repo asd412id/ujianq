@@ -1,11 +1,10 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { DataUjian } from '../../recoil/atom/DataUjian';
-import { ServerTimeOffset } from '../../recoil/atom/ServerTimeOffset';
+import { useAppStore } from '../../store/appStore';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogBody, DialogTitle } from '../../components/ui/dialog';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function TestConfirmationModal({
   open = false,
@@ -24,8 +23,8 @@ export default function TestConfirmationModal({
   const [show, setShow] = useState(open);
   const [id, setId] = useState(jid)
   const [disabled, setDisabled] = useState(false);
-  const [, setDataUjian] = useRecoilState(DataUjian);
-  const setServerTimeOffset = useSetRecoilState(ServerTimeOffset);
+  const setDataUjian = useAppStore((state) => state.setDataUjian);
+  const setServerTimeOffset = useAppStore((state) => state.setServerTimeOffset);
 
   const isBlocked = blockIfUnanswered > 0;
 
@@ -51,7 +50,7 @@ export default function TestConfirmationModal({
       onSubmit?.();
       onClose?.();
     } catch (error) {
-      onError(error?.response?.data?.message ? error.response.data.message : 'Tidak dapat melanjutkan ujian');
+      onError(apiErrorMessage(error, 'Tidak dapat melanjutkan ujian'));
       onClose?.();
     }
   }

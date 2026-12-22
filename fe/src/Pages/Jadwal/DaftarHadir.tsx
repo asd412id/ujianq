@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useRecoilValue } from 'recoil';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import html2pdf from 'html2pdf.js';
 
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
@@ -13,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '..
 export default function DaftarHadir({ jadwal, open, onClose }: any) {
   const [show, setShow] = useState(false);
   const [data, setData] = useState(null);
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [process, setProcess] = useState(false);
   const [ruangs, setRuangs] = useState([]);
   const [ruang, setRuang] = useState('');

@@ -18,7 +18,8 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Monitor() {
   const { jid, id } = useParams();
@@ -55,7 +56,7 @@ export default function Monitor() {
       const res = await axios.get(`/jadwals/${jid}/${id}`);
       setTitle(res.data.name);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data');
+      errorResponse(error);
     }
   }, [id, jid]);
 
@@ -70,7 +71,7 @@ export default function Monitor() {
         setLoading(false);
       }
     } catch (error) {
-      errorResponse('Tidak dapat memuat data');
+      errorResponse(error);
       hasInitialLoadedRef.current = true;
       setLoading(false);
     }
@@ -99,7 +100,7 @@ export default function Monitor() {
         rerunNeededRef.current = true;
       }
     } catch (error) {
-      errorResponse('Tidak dapat memuat data');
+      errorResponse(error);
     } finally {
       hasInitialLoadedRef.current = true;
       setLoading(false);
@@ -177,8 +178,8 @@ export default function Monitor() {
     }
   }, []);
 
-  const errorResponse = (message) => {
-    setError(message);
+  const errorResponse = (err) => {
+    setError(apiErrorMessage(err, 'Tidak dapat memuat data'));
     setTimeout(() => {
       setError(null);
     }, 3000);
@@ -218,9 +219,7 @@ export default function Monitor() {
       <MonitorConfirm
         open={confirm.show}
         url={confirm.url}
-        onError={(e) => {
-          errorResponse(e?.response?.data?.message ?? 'Terjadi kesalahan');
-        }}
+        onError={errorResponse}
         onClose={() => {
           setConfirm(prev => ({ ...prev, show: false }));
         }}
@@ -247,14 +246,6 @@ export default function Monitor() {
           }
           <div className="flex flex-wrap gap-2 items-center">
             <Input type='search' className='h-9 w-full min-w-48 sm:w-64' placeholder='Cari data ...' value={search} onChange={handleSearch} />
-            <Badge
-              variant={realtimeConnected ? 'success' : 'warning'}
-              title={realtimeConnected ? 'Data diperbarui otomatis saat ada perubahan' : 'Koneksi langsung tidak tersedia, data diperbarui tiap 5 detik'}
-              role='status'
-              aria-live='polite'
-            >
-              {realtimeConnected ? 'Pembaruan otomatis' : 'Pembaruan tiap 5 detik'}
-            </Badge>
           </div>
         </div>
         <TableCard
@@ -264,147 +255,141 @@ export default function Monitor() {
           emptyDescription='Ubah ruang/kelas atau pencarian untuk melihat peserta.'
         >
           <div className="no-v-scroll">
-            <Table className='w-full'>
-              <TableHeader>
-                <TableRow>
-                <TableHead>
-                  No.
-                </TableHead>
-                <TableHead>
-                  Nomor Peserta
-                </TableHead>
-                <TableHead>
-                  Nama
-                </TableHead>
-                <TableHead>
-                  Waktu
-                </TableHead>
-                <TableHead>
-                  Soal
-                </TableHead>
-                <TableHead>
-                  Nilai
-                </TableHead>
-                <TableHead>
-                  <span className="sr-only">
-                    Aksi
-                  </span>
-                </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pesertas?.map((v, i) => {
-                  return <TableRow key={v.id}>
-                    <TableCell className="whitespace-nowrap font-medium text-gray-900">
-                      {i + 1}.
-                    </TableCell>
-                    <TableCell>
-                      {v.username}
-                    </TableCell>
-                    <TableCell>
-                      {v.name}
-                    </TableCell>
-                    <TableCell>
-                      {v?.peserta_logins?.length ?
-                        (() => {
-                          const login = v?.peserta_logins?.[0];
-                          const start = login?.start;
-                          const end = login?.end;
-                          const durationMin = v?.jadwals?.[0]?.duration;
-                          const endMs = (start && durationMin) ? (new Date(start).getTime() + (Number(durationMin) * 60 * 1000)) : null;
-                          return (
-                            <div className="flex gap-1 flex-wrap items-center">
-                              {start && <Badge className='whitespace-nowrap' variant='success'>Mulai {dateFormat(start, 'dd-mmm-yyyy HH:MM')}</Badge>}
-                              {end ? (
-                                <Badge className='whitespace-nowrap' variant='secondary'>Selesai {dateFormat(end, 'dd-mmm-yyyy HH:MM')}</Badge>
-                              ) : (
-                                endMs && (
-                                  <div className="text-emerald-700 font-semibold">
-                                    <Timer key={v.id} endMs={endMs} />
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          );
-                        })()
-                        : <div className='flex'><Badge className='whitespace-nowrap' variant='secondary'>Standby</Badge></div>}
-                    </TableCell>
-                    <TableCell>
-{v?.peserta_logins?.length > 0 &&
-                        (() => {
-                          const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
-                          const dikerja = Number(stats?.dikerja) || 0;
-                          const total = Number(stats?.total_soal) || 0;
-                          const done = total > 0 ? Math.min(dikerja, total) : dikerja;
-                          const isComplete = total > 0 && done >= total;
-                          return (
-                            <div className="flex gap-1 flex-wrap">
-                              <Badge variant={isComplete ? 'success' : 'warning'}>
-                                {done}/{total}
-                              </Badge>
-                            </div>
-                          );
-                        })()
-                      }
-                    </TableCell>
-                    <TableCell>
-                      {(() => { const tv = v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai; return tv != null ? parseFloat(tv).toFixed(2) : '0.00'; })()}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end whitespace-nowrap">
-                        {(v?.peserta_logins?.length > 0 || v.token) &&
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant='ghost' size='icon-sm' aria-label='Aksi peserta'><HiCog className='h-4 w-4' /></Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align='end'>
-                             {v.token &&
-                              <DropdownMenuItem onClick={() => {
-                                setConfirm(prev => ({
-                                  ...prev,
-                                  text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`,
-                                  url: `/pesertas/${v.id}/reset`,
-                                  show: true
-                                }));
-                              }}>
-                                <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
-                              </DropdownMenuItem>
-                            }
-                            {v?.peserta_logins?.length > 0 &&
-                              <>
-                                {v?.peserta_logins?.[0]?.end === null &&
-                                  <DropdownMenuItem onClick={() => {
-                                    setConfirm(prev => ({
-                                      ...prev,
-                                      text: `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`,
-                                      url: `/jadwals/${jid}/${id}/stop/${v?.peserta_logins?.[0]?.id}`,
-                                      show: true
-                                    }));
-                                  }}>
-                                    <BsStopCircle className='mr-2 h-4 w-4' />Hentikan Ujian
-                                  </DropdownMenuItem>
-                                }
+            <DataTable
+              rows={Array.isArray(pesertas) ? pesertas : []}
+              rowKey={(v) => v.id}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cellClassName: 'whitespace-nowrap font-medium text-gray-900',
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'username',
+                  header: 'Nomor Peserta',
+                  cell: (v) => v.username,
+                },
+                {
+                  key: 'name',
+                  header: 'Nama',
+                  cardTitle: true,
+                  cell: (v) => v.name,
+                },
+                {
+                  key: 'waktu',
+                  header: 'Waktu',
+                  cardBlock: true,
+                  cell: (v) => v?.peserta_logins?.length ?
+                    (() => {
+                      const login = v?.peserta_logins?.[0];
+                      const start = login?.start;
+                      const end = login?.end;
+                      const durationMin = v?.jadwals?.[0]?.duration;
+                      const endMs = (start && durationMin) ? (new Date(start).getTime() + (Number(durationMin) * 60 * 1000)) : null;
+                      return (
+                        <div className="flex gap-1 flex-wrap items-center">
+                          {start && <Badge className='whitespace-nowrap' variant='success'>Mulai {dateFormat(start, 'dd-mmm-yyyy HH:MM')}</Badge>}
+                          {end ? (
+                            <Badge className='whitespace-nowrap' variant='secondary'>Selesai {dateFormat(end, 'dd-mmm-yyyy HH:MM')}</Badge>
+                          ) : (
+                            endMs && (
+                              <div className="text-emerald-700 font-semibold">
+                                <Timer key={v.id} endMs={endMs} />
+                              </div>
+                            )
+                          )}
+                        </div>
+                      );
+                    })()
+                    : <div className='flex'><Badge className='whitespace-nowrap' variant='secondary'>Standby</Badge></div>,
+                },
+                {
+                  key: 'soal',
+                  header: 'Soal',
+                  cell: (v) => v?.peserta_logins?.length > 0 &&
+                    (() => {
+                      const stats = v?.peserta_logins?.[0]?.peserta_tests?.[0] || {};
+                      const dikerja = Number(stats?.dikerja) || 0;
+                      const total = Number(stats?.total_soal) || 0;
+                      const done = total > 0 ? Math.min(dikerja, total) : dikerja;
+                      const isComplete = total > 0 && done >= total;
+                      return (
+                        <div className="flex gap-1 flex-wrap">
+                          <Badge variant={isComplete ? 'success' : 'warning'}>
+                            {done}/{total}
+                          </Badge>
+                        </div>
+                      );
+                    })(),
+                },
+                {
+                  key: 'nilai',
+                  header: 'Nilai',
+                  cell: (v) => {
+                    const tv = v?.peserta_logins?.[0]?.peserta_tests?.[0]?.total_nilai;
+                    return tv != null ? parseFloat(tv).toFixed(2) : '0.00';
+                  },
+                },
+                {
+                  key: 'actions',
+                  header: <span className="sr-only">Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className="flex justify-end">
+                      {(v?.peserta_logins?.length > 0 || v.token) &&
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant='ghost' size='icon-sm' aria-label='Aksi peserta'><HiCog className='h-4 w-4' /></Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end'>
+                           {v.token &&
+                            <DropdownMenuItem onClick={() => {
+                              setConfirm(prev => ({
+                                ...prev,
+                                text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`,
+                                url: `/pesertas/${v.id}/reset`,
+                                show: true
+                              }));
+                            }}>
+                              <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
+                            </DropdownMenuItem>
+                          }
+                          {v?.peserta_logins?.length > 0 &&
+                            <>
+                              {v?.peserta_logins?.[0]?.end === null &&
                                 <DropdownMenuItem onClick={() => {
                                   setConfirm(prev => ({
                                     ...prev,
-                                    text: `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`,
-                                    url: `/jadwals/${jid}/${id}/reset/${v?.peserta_logins?.[0]?.id}`,
+                                    text: `Yakin ingin menghentikan ujian<br/><b>${escapeHtml(v.name)}</b>?`,
+                                    url: `/jadwals/${jid}/${id}/stop/${v?.peserta_logins?.[0]?.id}`,
                                     show: true
                                   }));
                                 }}>
-                                  <BiReset className='mr-2 h-4 w-4' />Reset Ujian
+                                  <BsStopCircle className='mr-2 h-4 w-4' />Hentikan Ujian
                                 </DropdownMenuItem>
-                              </>
-                            }
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        }
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                })}
-              </TableBody>
-            </Table>
+                              }
+                              <DropdownMenuItem onClick={() => {
+                                setConfirm(prev => ({
+                                  ...prev,
+                                  text: `Yakin ingin mereset ujian<br/><b>${escapeHtml(v.name)}</b>?<br/>Ujian yang telah dikerjakan pada jadwal ini akan dihapus!`,
+                                  url: `/jadwals/${jid}/${id}/reset/${v?.peserta_logins?.[0]?.id}`,
+                                  show: true
+                                }));
+                              }}>
+                                <BiReset className='mr-2 h-4 w-4' />Reset Ujian
+                              </DropdownMenuItem>
+                            </>
+                          }
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      }
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </div>
         </TableCard>
       </div>

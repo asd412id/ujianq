@@ -191,6 +191,22 @@ func nilaiParseTextJSON(raw string) any {
 	return raw
 }
 
+func nilaiNormalizeInput(input, bobot, totalBobot float64) float64 {
+	if math.IsNaN(input) || math.IsInf(input, 0) {
+		input = 0
+	}
+	if totalBobot > 0 {
+		maxNilai := bobot / totalBobot * 100
+		if input > maxNilai {
+			input = maxNilai
+		}
+	}
+	if input < 0 {
+		input = 0
+	}
+	return input
+}
+
 func nilaiSetHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]json.RawMessage
@@ -231,11 +247,11 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 		loginID := r.PathValue("loginId")
 		sekolahID := currentSekolahID(r)
 		var totalBobot float64
-		var jadwalID string
-		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT SUM(pt.bobot) FROM peserta_tests pt WHERE pt."pesertaLoginId"=pl.id),0), pl."jadwalId"::text
+		var jadwalID, pesertaID, ruang string
+		err := a.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT SUM(pt.bobot) FROM peserta_tests pt WHERE pt."pesertaLoginId"=pl.id),0), pl."jadwalId"::text, p.id::text, COALESCE(p.ruang,'')
 			FROM peserta_logins pl
 			JOIN pesertas p ON p.id=pl."pesertaId"
-			WHERE pl.id=$1::uuid AND p."sekolahId"=$2::uuid`, loginID, sekolahID).Scan(&totalBobot, &jadwalID)
+			WHERE pl.id=$1::uuid AND p."sekolahId"=$2::uuid`, loginID, sekolahID).Scan(&totalBobot, &jadwalID, &pesertaID, &ruang)
 		if err != nil {
 			if err == pgx.ErrNoRows {
 				writeError(w, 404, "Data tidak ditemukan")
@@ -276,22 +292,13 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 			if err := rows.Scan(&testID, &bobot); err != nil {
 				continue
 			}
-			input := filtered[testID]
-			if math.IsNaN(input) || math.IsInf(input, 0) {
-				input = 0
-			}
-			if totalBobot > 0 {
-				maxNilai := bobot / totalBobot * 100
-				if input > maxNilai {
-					input = maxNilai
-				}
-			}
-			if input < 0 {
-				input = 0
-			}
-			updates[testID] = input
+			updates[testID] = nilaiNormalizeInput(filtered[testID], bobot, totalBobot)
 		}
 		rows.Close()
+		if len(updates) == 0 {
+			writeJSON(w, 200, map[string]string{"message": "Tidak ada perubahan nilai"})
+			return
+		}
 		for testID, nilai := range updates {
 			if _, err := tx.Exec(r.Context(), `UPDATE peserta_tests SET nilai=$1,"updatedAt"=now() WHERE id=$2::text::integer`, nilai, testID); err != nil {
 				writeError(w, 500, "Tidak dapat memuat data")
@@ -302,10 +309,16 @@ func nilaiSetHandler(a *App) http.HandlerFunc {
 			writeError(w, 500, "Tidak dapat memuat data")
 			return
 		}
+		var totalNilai float64
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(SUM(pt.nilai),0) FROM peserta_tests pt WHERE pt."pesertaLoginId"=$1::uuid`, loginID).Scan(&totalNilai); err != nil {
+			writeError(w, 500, "Tidak dapat memuat data")
+			return
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			writeError(w, 500, "Tidak dapat memuat data")
 			return
 		}
+		a.examSyncMonitorTotalNilai(r.Context(), jadwalID, ruang, pesertaID, totalNilai)
 		a.publishExamEvent(r.Context(), examEvent{Type: "nilai.update", JadwalID: jadwalID, LoginID: loginID})
 		writeJSON(w, 200, map[string]string{"message": "Nilai berhasil diupdate"})
 	}

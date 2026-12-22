@@ -135,10 +135,10 @@ func jadwalGetPenilaiIDs(req jadwalStoreRequest) []string {
 	return jadwalUniqueIDs(values)
 }
 
-func (a *App) jadwalList(ctx context.Context, jadwalKategoryID, search, userID, role string, page, limit, offset int) (map[string]any, error) {
+func (a *App) jadwalList(ctx context.Context, jadwalKategoryID, search, userID, role, sekolahID string, page, limit, offset int) (map[string]any, error) {
 	operator := role == "OPERATOR" || role == "SUPERADMIN"
-	where := `WHERE j."jadwalKategoryId"=$1::uuid`
-	args := []any{jadwalKategoryID}
+	where := `WHERE j."jadwalKategoryId"=$1::uuid AND k."sekolahId"=$2::uuid`
+	args := []any{jadwalKategoryID, sekolahID}
 	if !operator {
 		args = append(args, userID)
 		where += fmt.Sprintf(` AND EXISTS(SELECT 1 FROM user_jadwal uj WHERE uj."jadwalId"=j.id AND uj."userId"=$%d::uuid)`, len(args))
@@ -181,7 +181,7 @@ func (a *App) jadwalList(ctx context.Context, jadwalKategoryID, search, userID, 
 
 	if len(datas) == 0 {
 		countArgs := args[:len(args)-2]
-		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM jadwals j `+where, countArgs...).Scan(&total); err != nil {
+		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM jadwals j JOIN jadwal_kategories k ON k.id=j."jadwalKategoryId" `+where, countArgs...).Scan(&total); err != nil {
 			return nil, err
 		}
 	}
@@ -399,6 +399,35 @@ func (a *App) jadwalSave(ctx context.Context, id, categoryID, sekolahID string, 
 		return 406, "Data soal atau ruang tidak valid", nil
 	}
 
+	for _, soalID := range soalIDs {
+		if !uuidPattern.MatchString(soalID) {
+			return 406, "Data soal tidak valid", nil
+		}
+	}
+	var ownedSoal int64
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM soals s JOIN soal_kategories k ON k.id=s."soalKategoryId" WHERE s.id=ANY($1::uuid[]) AND k."sekolahId"=$2::uuid`, soalIDs, sekolahID).Scan(&ownedSoal); err != nil {
+		return 500, "", err
+	}
+	if ownedSoal != int64(len(soalIDs)) {
+		return 406, "Data soal tidak valid", nil
+	}
+	if u.Role == "OPERATOR" || u.Role == "SUPERADMIN" {
+		for _, penilaiID := range penilaiIDs {
+			if !uuidPattern.MatchString(penilaiID) {
+				return 406, "Penilai yang dipilih tidak valid", nil
+			}
+		}
+		if len(penilaiIDs) > 0 {
+			var ownedPenilai int64
+			if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM users WHERE id=ANY($1::uuid[]) AND role='PENILAI' AND "sekolahId"=$2::uuid`, penilaiIDs, sekolahID).Scan(&ownedPenilai); err != nil {
+				return 500, "", err
+			}
+			if ownedPenilai != int64(len(penilaiIDs)) {
+				return 406, "Penilai yang dipilih tidak valid", nil
+			}
+		}
+	}
+
 	count, err := a.jadwalCountSoalItems(ctx, soalIDs)
 	if err != nil {
 		return 500, "", err
@@ -509,7 +538,7 @@ func (a *App) jadwalRuangs(ctx context.Context, jadwalID, sekolahID string) ([]s
 }
 
 func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekolahID string) ([]map[string]any, error) {
-	query := `SELECT p.id::text,p.username,p.name,p.ruang,j.duration,pl.id::text,pl.start,pl."end",pl.current_number,pl.checked,COUNT(pt.id),COALESCE(ROUND(SUM(pt.nilai)::numeric,2),0)::float8,
+	query := `SELECT p.id::text,p.username,p.name,p.ruang,p.token,j.duration,pl.id::text,pl.start,pl."end",pl.current_number,pl.checked,COUNT(pt.id),COALESCE(ROUND(SUM(pt.nilai)::numeric,2),0)::float8,
 	COUNT(pt.id) FILTER (WHERE CASE
 		WHEN pt.jawaban IS NULL THEN false
 		WHEN pg_input_is_valid(pt.jawaban, 'jsonb') THEN CASE
@@ -532,7 +561,7 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 		p := len(args)
 		query += fmt.Sprintf(` AND (p.username ILIKE $%d OR p.name ILIKE $%d)`, p, p)
 	}
-	query += ` GROUP BY p.id,p.username,p.name,p.ruang,j.duration,pl.id,pl.start,pl."end",pl.current_number,pl.checked ORDER BY p.username ASC,p.name ASC`
+	query += ` GROUP BY p.id,p.username,p.name,p.ruang,p.token,j.duration,pl.id,pl.start,pl."end",pl.current_number,pl.checked ORDER BY p.username ASC,p.name ASC`
 
 	rows, err := a.DB.Query(ctx, query, args...)
 	if err != nil {
@@ -542,6 +571,7 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 	datas := []map[string]any{}
 	for rows.Next() {
 		var id, username, name, participantRuang string
+		var pesertaToken *string
 		var duration int16
 		var loginID *string
 		var start, end *time.Time
@@ -549,7 +579,7 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 		var checked *bool
 		var totalSoal, dikerja int64
 		var totalNilai float64
-		if err := rows.Scan(&id, &username, &name, &participantRuang, &duration, &loginID, &start, &end, &currentNumber, &checked, &totalSoal, &totalNilai, &dikerja); err != nil {
+		if err := rows.Scan(&id, &username, &name, &participantRuang, &pesertaToken, &duration, &loginID, &start, &end, &currentNumber, &checked, &totalSoal, &totalNilai, &dikerja); err != nil {
 			continue
 		}
 
@@ -557,7 +587,7 @@ func (a *App) jadwalMonitor(ctx context.Context, jadwalID, ruang, search, sekola
 		if loginID != nil {
 			pesertaLogins = append(pesertaLogins, map[string]any{"id": *loginID, "start": start, "end": end, "current_number": jadwalInt16Ptr(currentNumber), "checked": jadwalBoolPtr(checked), "peserta_tests": []map[string]any{{"total_soal": totalSoal, "dikerja": dikerja, "total_nilai": totalNilai}}})
 		}
-		datas = append(datas, map[string]any{"id": id, "username": username, "name": name, "ruang": participantRuang, "jadwals": []map[string]any{{"duration": duration}}, "peserta_logins": pesertaLogins})
+		datas = append(datas, map[string]any{"id": id, "username": username, "name": name, "ruang": participantRuang, "token": pesertaToken, "jadwals": []map[string]any{{"duration": duration}}, "peserta_logins": pesertaLogins})
 	}
 
 	if search == "" && a.isRedisReady() {
@@ -707,7 +737,7 @@ func init() {
 			}
 			page, size := parsePagination(r)
 			limit, offset := getPagination(page, size)
-			data, err := a.jadwalList(r.Context(), r.PathValue("jid"), r.URL.Query().Get("search"), u.ID, u.Role, page, limit, offset)
+			data, err := a.jadwalList(r.Context(), r.PathValue("jid"), r.URL.Query().Get("search"), u.ID, u.Role, *u.SekolahID, page, limit, offset)
 			if err != nil {
 				writeError(w, 500, "Tidak dapat mengambil data")
 				return

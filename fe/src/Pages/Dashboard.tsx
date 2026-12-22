@@ -1,12 +1,12 @@
 import axios from 'axios';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, CalendarDays, GraduationCap, HardDrive, Library, Users } from 'lucide-react';
-import { useRecoilValue } from 'recoil';
 import Auth from '../layouts/Auth';
-import { userDataAtom } from '../recoil/atom/userAtom';
+import { useAppStore } from '../store/appStore';
 import { formatBytes, splitBytes } from '../utils/Helpers';
 import { Card } from '../components/ui/card';
 import { Skeleton } from '../components/ui/skeleton';
+import { apiErrorMessage } from '../lib/apiError';
 
 function StatCard({ label, value, icon: Icon, loading: cardLoading = false }: any) {
   return (
@@ -29,7 +29,7 @@ function StatCard({ label, value, icon: Icon, loading: cardLoading = false }: an
 }
 
 export default function Dashboard() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({
@@ -66,7 +66,7 @@ export default function Dashboard() {
       const res = await axios.get('/sekolah/status');
       setStatus(res.data);
     } catch (error) {
-      setError(error.response?.data.message ?? 'Tidak dapat memuat status');
+      setError(apiErrorMessage(error, 'Tidak dapat memuat status'));
       setTimeout(() => {
         setError(null);
       }, 3000);

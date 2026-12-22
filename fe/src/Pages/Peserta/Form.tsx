@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFoo
 import { Input } from '../../components/ui/input';
 import { NativeSelect } from '../../components/ui/native-select';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
@@ -46,7 +47,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
+      setStatus(prev => ({ ...prev, error: apiErrorMessage(error), disabled: false }));
     }
   }
   return (
@@ -63,7 +64,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <Input id='peserta-username' type='text' name='username' value={form?.username} onChange={handleChange} disabled={status.disabled} required />
             </FormField>
             <FormField label='Password' htmlFor='peserta-password' required={form?.id === null}>
-              <PasswordInput name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
+              <PasswordInput id='peserta-password' name='password' value={form?.password} onChange={handleChange} disabled={status.disabled} required={form?.id === null} autoComplete='new-password' />
             </FormField>
             <FormField label='Jenis Kelamin' htmlFor='peserta-jk'>
               <NativeSelect id='peserta-jk' name='jk' value={form?.jk} onChange={handleChange} disabled={status.disabled}>

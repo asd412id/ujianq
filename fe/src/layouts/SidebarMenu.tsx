@@ -1,10 +1,7 @@
 import React from 'react';
 import { BookOpen, Building2, CalendarDays, GraduationCap, LayoutDashboard, Library, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useRecoilValue } from 'recoil';
-import { userDataAtom } from '../recoil/atom/userAtom';
-import { expandSidebar } from '../recoil/atom/navigation';
-import { DataUjian } from '../recoil/atom/DataUjian';
+import { useAppStore } from '../store/appStore';
 import SoalNumber from '../components/SoalNumber';
 import { cn } from '../lib/utils';
 
@@ -31,9 +28,9 @@ function SectionLabel({ children }: any) {
 }
 
 export default function SidebarMenu() {
-  const userData = useRecoilValue(userDataAtom);
-  const sidebarToggle = useRecoilValue(expandSidebar);
-  const dataUjian = useRecoilValue(DataUjian);
+  const userData = useAppStore((state) => state.userData);
+  const sidebarToggle = useAppStore((state) => state.expandSidebar);
+  const dataUjian = useAppStore((state) => state.dataUjian);
   const location = useLocation();
   const activeSekolahId = localStorage.getItem('activeSekolahId');
   const activeSekolahName = localStorage.getItem('activeSekolahName');

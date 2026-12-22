@@ -3,21 +3,21 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Eye, ListChecks, Loader2, Pencil, Trash2 } from 'lucide-react';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import { Link, useParams } from 'react-router-dom';
-import { useRecoilValue } from 'recoil';
 import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import DaftarSoal from './DaftarSoal';
 import Form from './Form';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import PageToolbar from '../../components/PageToolbar';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const { katid } = useParams();
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [title, setTitle] = useState('...');
@@ -27,6 +27,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
     search: '',
@@ -60,7 +62,7 @@ export default function Index() {
     setStatus((s) => ({
       ...s,
       loaded: true,
-      error: err?.response?.data?.message ?? err
+      error: apiErrorMessage(err)
     }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -74,12 +76,17 @@ export default function Index() {
       const res = await axios.get(`/soal-kategories/${katid}`);
       setTitle(res.data.name);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
+      errorResponse(error);
     }
   }, [errorResponse, katid]);
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/soals/${katid}?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -101,10 +108,15 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size, katid]);
 
@@ -217,80 +229,75 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-            <Table>
-              <TableHeader><TableRow>
-                <TableHead>
-                  No.
-                </TableHead>
-                <TableHead>
-                  Soal
-                </TableHead>
-                <TableHead>
-                  Deskripsi
-                </TableHead>
-                <TableHead>
-                  Mata Pelajaran
-                </TableHead>
-                <TableHead>
-                  Jumlah Soal
-                </TableHead>
-                <TableHead>
-                  <span className="sr-only">
-                    Edit
-                  </span>
-                </TableHead>
-              </TableRow></TableHeader>
-              <TableBody>
-                {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  return <TableRow key={v.id}>
-                    <TableCell className="whitespace-nowrap">
-                      {i + 1}.
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <span className='font-medium text-slate-800'>{v.name}</span>
-                    </TableCell>
-                    <TableCell>
-                      <span className='text-slate-600'>{v.desc}</span>
-                    </TableCell>
-                    <TableCell>
-                      {v.mapel?.name}
-                    </TableCell>
-                    <TableCell>
-                      {v.soal_count}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1 whitespace-nowrap">
-                        <Link to={`/soal/${katid}/${v.id}`}>
-                          <Button variant='ghost' size='icon-sm' aria-label='Daftar Soal' title='Daftar Soal'><ListChecks className='h-4 w-4' /></Button>
-                        </Link>
-                        <Button variant='ghost' size='icon-sm' aria-label='Detail Soal' title='Detail Soal'
-                          onClick={() => {
-                            setDaftarSoal({ show: true, data: { ...v, soalKategoryId: katid } });
-                          }}><Eye className='h-4 w-4' /></Button>
-                        {operatorLike &&
-                          <>
-                            <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
-                              onClick={() => {
-                                form.data = { ...initForm, ...v };
-                                form.show = true;
-                                form.title = `Ubah Data ${v.name}`;
-                                setForm({ ...form });
-                              }}><Pencil className='h-4 w-4' /></Button>
-                            <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
-                              onClick={() => {
-                                destroy.link = `/soals/${katid}/${v.id}`;
-                                destroy.title = v.name;
-                                destroy.show = true;
-                                setDestroy({ ...destroy });
-                              }}><Trash2 className='h-4 w-4 text-destructive' /></Button>
-                          </>
-                        }
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={Array.isArray(datas?.datas) ? datas.datas : []}
+              rowKey={(v) => v.id}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cellClassName: 'whitespace-nowrap',
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'name',
+                  header: 'Soal',
+                  cardTitle: true,
+                  cellClassName: 'whitespace-nowrap',
+                  cell: (v) => <span className='font-medium text-slate-800'>{v.name}</span>,
+                },
+                {
+                  key: 'desc',
+                  header: 'Deskripsi',
+                  cell: (v) => <span className='text-slate-600'>{v.desc}</span>,
+                },
+                {
+                  key: 'mapel',
+                  header: 'Mata Pelajaran',
+                  cell: (v) => v.mapel?.name,
+                },
+                {
+                  key: 'soal_count',
+                  header: 'Jumlah Soal',
+                  cell: (v) => v.soal_count,
+                },
+                {
+                  key: 'actions',
+                  header: <span className='sr-only'>Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className='flex justify-end gap-1'>
+                      <Link to={`/soal/${katid}/${v.id}`}>
+                        <Button variant='ghost' size='icon-sm' aria-label='Daftar Soal' title='Daftar Soal'><ListChecks className='h-4 w-4' /></Button>
+                      </Link>
+                      <Button variant='ghost' size='icon-sm' aria-label='Detail Soal' title='Detail Soal'
+                        onClick={() => {
+                          setDaftarSoal({ show: true, data: { ...v, soalKategoryId: katid } });
+                        }}><Eye className='h-4 w-4' /></Button>
+                      {operatorLike &&
+                        <>
+                          <Button variant='ghost' size='icon-sm' aria-label='Edit' title='Edit'
+                            onClick={() => {
+                              form.data = { ...initForm, ...v };
+                              form.show = true;
+                              form.title = `Ubah Data ${v.name}`;
+                              setForm({ ...form });
+                            }}><Pencil className='h-4 w-4' /></Button>
+                          <Button variant='ghost' size='icon-sm' aria-label='Hapus' title='Hapus'
+                            onClick={() => {
+                              destroy.link = `/soals/${katid}/${v.id}`;
+                              destroy.title = v.name;
+                              destroy.show = true;
+                              setDestroy({ ...destroy });
+                            }}><Trash2 className='h-4 w-4 text-destructive' /></Button>
+                        </>
+                      }
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </InfiniteScroll>
         </TableCard>
       </div>

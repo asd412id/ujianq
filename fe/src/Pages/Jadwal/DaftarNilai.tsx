@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useRecoilValue } from 'recoil';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import html2pdf from 'html2pdf.js';
 
 import excel from 'exceljs';
@@ -12,12 +11,13 @@ import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function DaftarNilai({ jadwal, open, onClose }: any) {
   const [show, setShow] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [process, setProcess] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [ruangs, setRuangs] = useState([]);
@@ -53,7 +53,7 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
       const res = await axios.get(`/nilais/${jadwal?.id}/${encodeURIComponent(ruang)}`);
       setDatas(res.data);
     } catch (error) {
-      setError(error?.response?.data?.message ?? error?.message);
+      setError(apiErrorMessage(error));
     } finally {
       setFetching(false);
     }
@@ -166,7 +166,7 @@ export default function DaftarNilai({ jadwal, open, onClose }: any) {
             </div>
           )}
           <div className={"flex flex-col gap-5 " + ((fetching || process) ? 'pointer-events-none select-none opacity-60' : '')}>
-          {error && <Alert variant='destructive'><AlertDescription>Terjadi kesalahan. Silakan coba lagi.</AlertDescription></Alert>}
+          {error && <Alert variant='destructive'><AlertDescription>{error}</AlertDescription></Alert>}
           <div className="flex justify-center gap-2 items-center">
             <div className="w-48">
               <SearchSelect value={ruang ? { id: ruang, text: ruang } : null} options={ruangs.map(v => { return { id: v, text: v } })} placeholder='Pilih Ruang' onChange={e => {

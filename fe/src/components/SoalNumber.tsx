@@ -1,23 +1,19 @@
 import { Button } from './ui/button';
 import React, { useCallback, useMemo, useState } from 'react'
-import { useRecoilState, useRecoilValue } from 'recoil';
+import { useAppStore } from '../store/appStore';
 import TestConfirmationModal from '../Pages/Ujian/TestConfirmationModal';
-import { DataUjian } from '../recoil/atom/DataUjian'
-import { Jawaban } from '../recoil/atom/Jawaban';
-import { NomorSoal } from '../recoil/atom/nomorSoal';
-import { StopUjian } from '../recoil/atom/StopUjian';
-import { ServerTimeOffset } from '../recoil/atom/ServerTimeOffset';
 import Timer from './Timer';
 import { HiOutlineExclamationCircle } from 'react-icons/hi';
 
 export default function SoalNumber() {
-  const dataUjian = useRecoilValue(DataUjian);
-  const serverTimeOffset = useRecoilValue(ServerTimeOffset);
+  const dataUjian = useAppStore((state) => state.dataUjian);
+  const serverTimeOffset = useAppStore((state) => state.serverTimeOffset);
   const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
-  const [number, setNumber] = useRecoilState(NomorSoal);
-  const jawaban = useRecoilValue(Jawaban);
+  const number = useAppStore((state) => state.nomorSoal);
+  const setNumber = useAppStore((state) => state.setNomorSoal);
+  const jawaban = useAppStore((state) => state.jawaban);
   const [openDialog, setOpenDialog] = useState(false)
-  const [, setStopUjian] = useRecoilState(StopUjian);
+  const setStopUjian = useAppStore((state) => state.setStopUjian);
 
   const isAnswered = useCallback((test) => {
     if (!test?.id) return false;

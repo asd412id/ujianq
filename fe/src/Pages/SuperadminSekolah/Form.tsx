@@ -6,10 +6,11 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Sekolah Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -62,7 +63,7 @@ export default function Form({ open = false, data = {}, title = 'Sekolah Baru', 
 
       onSubmit(res);
     } catch (error) {
-      status.error = error.response?.data?.message ?? 'Gagal menyimpan data';
+      status.error = apiErrorMessage(error, 'Gagal menyimpan data');
       status.disabled = false;
       setStatus({ ...status });
     }
@@ -85,7 +86,6 @@ export default function Form({ open = false, data = {}, title = 'Sekolah Baru', 
           <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
             <FormField label='Kapasitas penyimpanan (MB)' htmlFor='maxStorageMb' hint='0 = tidak dibatasi'>
               <Input id='maxStorageMb' name='maxStorageMb' type='number' value={form?.maxStorageMb ?? 0} onChange={handleChange} disabled={status.disabled} min={0} />
-              <div className='text-xs text-slate-500 mt-1'>0 = tidak dibatasi</div>
             </FormField>
           </div>
 
@@ -100,7 +100,7 @@ export default function Form({ open = false, data = {}, title = 'Sekolah Baru', 
                   <Input id='operatorEmail' name='operatorEmail' type='email' value={form?.operatorEmail ?? ''} onChange={handleChange} disabled={status.disabled} />
                 </FormField>
                 <FormField label='Password Operator' htmlFor='operatorPassword' className='sm:col-span-2'>
-                  <PasswordInput name='operatorPassword' value={form?.operatorPassword ?? ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' />
+                  <PasswordInput id='operatorPassword' name='operatorPassword' value={form?.operatorPassword ?? ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' />
                 </FormField>
               </div>
             </div>

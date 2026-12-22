@@ -63,55 +63,77 @@ func (a *App) jadwalkatList(ctx context.Context, sekolahID, search string, page,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	datas := []map[string]any{}
+	type jadwalkatRow struct {
+		id, name         string
+		desc, sekolah    *string
+		created, updated time.Time
+	}
+	list := make([]jadwalkatRow, 0)
 	for rows.Next() {
-		var id, name string
-		var desc, sekolah *string
-		var created, updated time.Time
-		if err := rows.Scan(&id, &name, &desc, &created, &updated, &sekolah); err != nil {
-			continue
+		var x jadwalkatRow
+		if err := rows.Scan(&x.id, &x.name, &x.desc, &x.created, &x.updated, &x.sekolah); err != nil {
+			rows.Close()
+			return nil, err
 		}
-
-		jadwalRows, err := a.DB.Query(ctx, `SELECT id::text FROM jadwals WHERE "jadwalKategoryId"=$1::uuid`, id)
-		jadwals := []map[string]any{}
-		if err == nil {
-			defer jadwalRows.Close()
-			for jadwalRows.Next() {
-				var jadwalID string
-				if jadwalRows.Scan(&jadwalID) == nil {
-					jadwals = append(jadwals, map[string]any{"id": jadwalID})
-				}
-			}
-		}
-
-		skRows, err := a.DB.Query(ctx, `SELECT sk.id::text,CASE WHEN sk."desc" IS NULL OR sk."desc"='' THEN sk.name ELSE sk.name || ' (' || sk."desc" || ')' END FROM jadwalkategori_soalkategori jks JOIN soal_kategories sk ON sk.id=jks."soalKategoryId" WHERE jks."jadwalKategoryId"=$1::uuid`, id)
-		soalKategories := []map[string]any{}
-		if err == nil {
-			defer skRows.Close()
-			for skRows.Next() {
-				var skID, skName string
-				if skRows.Scan(&skID, &skName) == nil {
-					soalKategories = append(soalKategories, map[string]any{"id": skID, "name": skName})
-				}
-			}
-		}
-
-		item := map[string]any{"id": id, "name": name, "desc": jadwalkatText(desc), "jadwals": jadwals, "soal_kategories": soalKategories}
-		if !created.IsZero() {
-			item["createdAt"] = created
-		}
-		if !updated.IsZero() {
-			item["updatedAt"] = updated
-		}
-		if sekolah != nil {
-			item["sekolahId"] = *sekolah
-		}
-		datas = append(datas, item)
+		list = append(list, x)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return nil, err
+	}
+	rows.Close()
+
+	jadwalsByKat := map[string][]map[string]any{}
+	soalsByKat := map[string][]map[string]any{}
+	if len(list) > 0 {
+		ids := make([]string, 0, len(list))
+		for _, x := range list {
+			ids = append(ids, x.id)
+		}
+		jr, err := a.DB.Query(ctx, `SELECT "jadwalKategoryId"::text,id::text FROM jadwals WHERE "jadwalKategoryId"=ANY($1::uuid[])`, ids)
+		if err == nil {
+			for jr.Next() {
+				var katID, jadwalID string
+				if jr.Scan(&katID, &jadwalID) == nil {
+					jadwalsByKat[katID] = append(jadwalsByKat[katID], map[string]any{"id": jadwalID})
+				}
+			}
+			jr.Close()
+		}
+		sr, err := a.DB.Query(ctx, `SELECT jks."jadwalKategoryId"::text,sk.id::text,CASE WHEN sk."desc" IS NULL OR sk."desc"='' THEN sk.name ELSE sk.name || ' (' || sk."desc" || ')' END FROM jadwalkategori_soalkategori jks JOIN soal_kategories sk ON sk.id=jks."soalKategoryId" WHERE jks."jadwalKategoryId"=ANY($1::uuid[])`, ids)
+		if err == nil {
+			for sr.Next() {
+				var katID, skID, skName string
+				if sr.Scan(&katID, &skID, &skName) == nil {
+					soalsByKat[katID] = append(soalsByKat[katID], map[string]any{"id": skID, "name": skName})
+				}
+			}
+			sr.Close()
+		}
+	}
+
+	datas := make([]map[string]any, 0, len(list))
+	for _, x := range list {
+		jadwals := jadwalsByKat[x.id]
+		if jadwals == nil {
+			jadwals = []map[string]any{}
+		}
+		soalKategories := soalsByKat[x.id]
+		if soalKategories == nil {
+			soalKategories = []map[string]any{}
+		}
+		item := map[string]any{"id": x.id, "name": x.name, "desc": jadwalkatText(x.desc), "jadwals": jadwals, "soal_kategories": soalKategories}
+		if !x.created.IsZero() {
+			item["createdAt"] = x.created
+		}
+		if !x.updated.IsZero() {
+			item["updatedAt"] = x.updated
+		}
+		if x.sekolah != nil {
+			item["sekolahId"] = *x.sekolah
+		}
+		datas = append(datas, item)
 	}
 	totalPages := int((total + int64(limit) - 1) / int64(limit))
 	return map[string]any{"totalItems": total, "datas": datas, "totalPages": totalPages, "currentPage": page}, nil

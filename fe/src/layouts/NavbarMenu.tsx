@@ -1,14 +1,10 @@
 import axios from 'axios';
 import React, { useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { ChevronDown, LogOut, Menu, Settings, UserRound } from 'lucide-react';
-import { DataUjian } from '../recoil/atom/DataUjian';
-import { ServerTimeOffset } from '../recoil/atom/ServerTimeOffset';
-import { expandSidebar } from '../recoil/atom/navigation';
-import { userDataAtom } from '../recoil/atom/userAtom';
+import { useAppStore } from '../store/appStore';
+import { clearSession } from '../lib/session';
 import Timer from '../components/Timer';
-import { StopUjian } from '../recoil/atom/StopUjian';
 import logo from '../assets/logo512.png';
 import { Button } from '../components/ui/button';
 import {
@@ -21,12 +17,13 @@ import {
 } from '../components/ui/dropdown-menu';
 
 export default function NavbarMenu() {
-  const [userData, setUserData] = useRecoilState(userDataAtom);
-  const [sidebarToggle, setSidebarToggle] = useRecoilState(expandSidebar);
-  const dataUjian = useRecoilValue(DataUjian);
-  const serverTimeOffset = useRecoilValue(ServerTimeOffset);
+  const userData = useAppStore((state) => state.userData);
+  const sidebarToggle = useAppStore((state) => state.expandSidebar);
+  const setSidebarToggle = useAppStore((state) => state.setExpandSidebar);
+  const dataUjian = useAppStore((state) => state.dataUjian);
+  const serverTimeOffset = useAppStore((state) => state.serverTimeOffset);
   const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
-  const setStopUjian = useSetRecoilState(StopUjian);
+  const setStopUjian = useAppStore((state) => state.setStopUjian);
   const navigate = useNavigate();
   const activeSekolahId = localStorage.getItem('activeSekolahId');
   const activeSekolahName = localStorage.getItem('activeSekolahName');
@@ -43,12 +40,11 @@ export default function NavbarMenu() {
     axios
       .post('/logout')
       .then(() => {
-        localStorage.removeItem('userData');
-        setUserData(null);
+        clearSession();
         navigate('/');
       })
       .catch(() => {
-        localStorage.removeItem('userData');
+        clearSession();
         window.location.reload();
       });
   };

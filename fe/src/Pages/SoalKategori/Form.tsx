@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import FormField from '../../components/FormField';
 import { Input } from '../../components/ui/input';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
@@ -46,7 +47,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = 'Terjadi kesalahan. Silakan coba lagi.';
+      status.error = apiErrorMessage(error);
       status.disabled = false;
       setStatus({ ...status });
     }

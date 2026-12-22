@@ -136,7 +136,7 @@ func superadminSchoolGetHandler(a *App) http.HandlerFunc {
 		}
 		var sid, name, optRaw string
 		var maxBytes int64
-		if err := a.DB.QueryRow(r.Context(), `SELECT id::text,name,opt,"maxStorageBytes" FROM sekolahs WHERE id=$1`, id).Scan(&sid, &name, &optRaw, &maxBytes); err != nil {
+		if err := a.DB.QueryRow(r.Context(), `SELECT id::text,name,COALESCE(opt,''),"maxStorageBytes" FROM sekolahs WHERE id=$1`, id).Scan(&sid, &name, &optRaw, &maxBytes); err != nil {
 			writeError(w, 404, "Data sekolah tidak ditemukan")
 			return
 		}
@@ -306,16 +306,18 @@ func superadminUsersListHandler(a *App) http.HandlerFunc {
 	}
 }
 
+type superadminUserInput struct {
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	Role            string `json:"role"`
+	SekolahID       string `json:"sekolahId"`
+	Password        string `json:"password"`
+	ConfirmPassword string `json:"confirm_password"`
+}
+
 func superadminUserSaveHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Name            string `json:"name"`
-			Email           string `json:"email"`
-			Role            string `json:"role"`
-			SekolahID       string `json:"sekolahId"`
-			Password        string `json:"password"`
-			ConfirmPassword string `json:"confirm_password"`
-		}
+		var in superadminUserInput
 		if err := a.readJSON(r, &in); err != nil {
 			writeErr(w, err)
 			return

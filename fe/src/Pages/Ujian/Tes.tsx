@@ -7,23 +7,19 @@ import { Dialog, DialogBody, DialogContent, DialogTitle } from '../../components
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import useOnlineStatus from './hooks/useOnlineStatus'
 import useAssetPrefetch from './hooks/useAssetPrefetch'
-import { useRecoilState } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
+import { useAppStore } from '../../store/appStore';
 import { useNavigate } from 'react-router-dom';
-import { DataUjian } from '../../recoil/atom/DataUjian';
-import { ServerTimeOffset } from '../../recoil/atom/ServerTimeOffset';
-import { NomorSoal } from '../../recoil/atom/nomorSoal';
-import { Jawaban } from '../../recoil/atom/Jawaban';
 import { TbCircleDot } from 'react-icons/tb';
 import Xarrow, { useXarrow } from 'react-xarrows';
 import md5 from 'md5';
 import { generateColor } from '../../utils/Helpers';
 import { MdArrowBack, MdArrowForward, MdDoneAll } from 'react-icons/md';
-import { StopUjian } from '../../recoil/atom/StopUjian';
 import TestConfirmationModal from './TestConfirmationModal';
 import SafeHtml from '../../components/SafeHtml';
+import { apiErrorMessage, isTransientRequestError } from '../../lib/apiError';
+import { clearSession } from '../../lib/session';
 import { HiOutlineExclamationCircle } from 'react-icons/hi';
-import { MonitoringInterval } from '../../recoil/atom/MonitoringInterval';
 import {
   saveJawaban, loadJawaban,
   saveProgress, loadProgress,
@@ -36,16 +32,21 @@ import {
 export default function Tes() {
   const [error, setError] = useState(null);
   const [isLogin, setIsLogin] = useState(false);
-  const [dataUjian, setDataUjian] = useRecoilState(DataUjian);
-  const [number, setNumber] = useRecoilState(NomorSoal);
+  const dataUjian = useAppStore((state) => state.dataUjian);
+  const setDataUjian = useAppStore((state) => state.setDataUjian);
+  const number = useAppStore((state) => state.nomorSoal);
+  const setNumber = useAppStore((state) => state.setNomorSoal);
   const [soal, setSoal] = useState<any>({});
-  const [jawaban, setJawaban] = useRecoilState(Jawaban);
+  const jawaban = useAppStore((state) => state.jawaban);
+  const setJawaban = useAppStore((state) => state.setJawaban);
   const [crts, setCrts] = useState<any>({});
   const navigate = useNavigate();
-  const [stopUjian, setStopUjian] = useRecoilState(StopUjian);
-  const [serverTimeOffset, setServerTimeOffset] = useRecoilState(ServerTimeOffset);
+  const stopUjian = useAppStore((state) => state.stopUjian);
+  const setStopUjian = useAppStore((state) => state.setStopUjian);
+  const serverTimeOffset = useAppStore((state) => state.serverTimeOffset);
+  const setServerTimeOffset = useAppStore((state) => state.setServerTimeOffset);
   const serverNow = useCallback(() => Date.now() + serverTimeOffset, [serverTimeOffset]);
-  const [, setTm] = useRecoilState(MonitoringInterval);
+  const setTm = useAppStore((state) => state.setMonitoringInterval);
   const [ready, setReady] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
   const { isOnline, isBackendReachable, uiOnline, uiBackendReachable, setIsBackendReachable } = useOnlineStatus();
@@ -70,6 +71,23 @@ export default function Tes() {
   const autoSyncTimeoutRef = useRef(null);
   const isFinalizingRef = useRef(false);
   const [pendingFinish, setPendingFinish] = useState(false);
+  const errorTimerRef = useRef(null);
+  const pendingFinishRetryRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const notifyError = useCallback((message, duration = 3000) => {
+    if (errorTimerRef.current) {
+      clearTimeout(errorTimerRef.current);
+      errorTimerRef.current = null;
+    }
+    setError(message);
+    if (duration > 0) {
+      errorTimerRef.current = setTimeout(() => {
+        errorTimerRef.current = null;
+        setError(null);
+      }, duration);
+    }
+  }, []);
 
   const stableStringify = useCallback((value) => {
     const t = typeof value;
@@ -107,6 +125,7 @@ export default function Tes() {
   const hydrateFromOfflineCache = useCallback(async () => {
     try {
       const cached = await loadExamSnapshot();
+      if (!mountedRef.current) return false;
       if (!cached || !cached?.id) return false;
 
       if (cached.server_time) {
@@ -132,6 +151,7 @@ export default function Tes() {
 
       try {
         const cachedJawab = await loadJawaban(String(cached.id));
+        if (!mountedRef.current) return false;
         if (cachedJawab && typeof cachedJawab === 'object') {
           // Only use cached entries that were NOT yet sent to server.
           // Server snapshot is authoritative for already-sent answers.
@@ -150,6 +170,7 @@ export default function Tes() {
       let nextNumber = cached.current_number ?? 0;
       try {
         const cachedProgress = await loadProgress(String(cached.id));
+        if (!mountedRef.current) return false;
         if (cachedProgress && Number.isInteger(cachedProgress.number)) {
           nextNumber = cachedProgress.number;
         }
@@ -163,6 +184,7 @@ export default function Tes() {
       // Check if there's a queued finish from a prior offline session
       try {
         const pf = await loadPendingFinish(String(cached.id));
+        if (!mountedRef.current) return false;
         if (pf) setPendingFinish(true);
       } catch { /* noop */ }
 
@@ -249,6 +271,7 @@ export default function Tes() {
       setJawaban({});
       setTransitionBlocking({ visible: true, text: 'Memuat Ujian...' });
       const res = await axios.get('/ujian');
+      if (!mountedRef.current) return;
       setIsBackendReachable(true);
       const payload = res?.data;
       const isListResponse = payload && typeof payload === 'object' && Array.isArray(payload?.datas);
@@ -277,6 +300,7 @@ export default function Tes() {
         let mergedJawaban = { ...jawab };
         try {
           const cached = await loadJawaban(String(res.data.id));
+          if (!mountedRef.current) return;
           if (cached && typeof cached === 'object') {
             // Only use cached entries that were NOT yet sent to server.
             // Server data is authoritative for sent answers.
@@ -295,6 +319,7 @@ export default function Tes() {
         let nextNumber = payload.current_number;
         try {
           const cachedProgress = await loadProgress(String(payload.id));
+          if (!mountedRef.current) return;
           if (cachedProgress && Number.isInteger(cachedProgress.number)) {
             nextNumber = cachedProgress.number;
           }
@@ -308,6 +333,7 @@ export default function Tes() {
         // Check if there's a queued finish from prior offline session
         try {
           const pf = await loadPendingFinish(String(payload.id));
+          if (!mountedRef.current) return;
           if (pf) setPendingFinish(true);
         } catch { /* noop */ }
 
@@ -318,10 +344,7 @@ export default function Tes() {
         }
       } else {
         setTransitionBlocking({ visible: false, text: '' });
-        setError('Gagal memuat data ujian. Silakan coba lagi.');
-        setTimeout(() => {
-          setError(null);
-        }, 3000);
+        notifyError('Gagal memuat data ujian. Silakan coba lagi.');
         setIsLogin(false);
         setDataUjian(null);
         setJawaban({});
@@ -335,23 +358,19 @@ export default function Tes() {
         navigate('/ujian', { replace: true });
       }
     } catch (error) {
+      if (!mountedRef.current) return;
       setTransitionBlocking({ visible: false, text: '' });
       if (!error?.response) {
         setIsBackendReachable(false);
         const ok = await hydrateFromOfflineCache();
+        if (!mountedRef.current) return;
         if (ok) {
           setTransitionBlocking({ visible: false, text: '' });
-          setError('Kamu sedang offline. Ujian dibuka dari cache.');
-          setTimeout(() => {
-            setError(null);
-          }, 3000);
+          notifyError('Kamu sedang offline. Ujian dibuka dari cache.');
           return;
         }
       }
-      setError(error?.response?.data?.message || 'Gagal mengambil data ujian');
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      notifyError(apiErrorMessage(error, 'Gagal mengambil data ujian'));
       setIsLogin(false);
       setDataUjian(null);
       setJawaban({});
@@ -364,7 +383,7 @@ export default function Tes() {
       });
       navigate('/ujian');
     }
-  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, prefetchExamImages, setDataUjian, setIsBackendReachable, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
+  }, [cacheExamSnapshot, hydrateFromOfflineCache, navigate, notifyError, prefetchExamImages, setDataUjian, setIsBackendReachable, setJawaban, setNumber, setServerTimeOffset, setStopUjian, setTm]);
 
   const pollUjianStatus = useCallback(async () => {
     if (!isLogin || !dataUjian?.id) return;
@@ -373,6 +392,10 @@ export default function Tes() {
     let continuePolling = true;
     try {
       const res = await axios.get('/ujian');
+      if (!mountedRef.current) {
+        continuePolling = false;
+        return;
+      }
       setIsBackendReachable(true);
       if (Array.isArray(res.data?.datas)) {
         continuePolling = false;
@@ -404,12 +427,16 @@ export default function Tes() {
         setTimeUpDialog(true);
       }
     } catch (err) {
+      if (!mountedRef.current) {
+        continuePolling = false;
+        return;
+      }
       if (!err?.response) {
         setIsBackendReachable(false);
       }
       if (err?.response?.status === 401) {
         continuePolling = false;
-        window.location.reload();
+        clearSession();
         return;
       }
       if (err?.response?.status === 406) {
@@ -425,7 +452,7 @@ export default function Tes() {
       }
     } finally {
       pollingInFlightRef.current = false;
-      if (continuePolling) {
+      if (continuePolling && mountedRef.current) {
         setTm((prev) => {
           if (prev) clearTimeout(prev);
           return setTimeout(() => {
@@ -486,23 +513,41 @@ export default function Tes() {
       navigate('/ujian');
       return;
     }
+    let stopError: any = null;
     try {
       await axios.post(`/ujian/${id}/force-stop`);
     } catch (e) {
       try {
         await axios.patch(`/ujian/${id}`);
       } catch (e2) {
+        stopError = e2;
       }
-    } finally {
-      clearLocalCache(id);
-      setIsLogin(false);
-      setDataUjian(null);
-      setJawaban({});
-      setNumber(0);
-      setStopUjian(false);
-      navigate('/ujian');
     }
-  }, [clearLeaveGuard, clearLocalCache, dataUjian?.id, navigate, setDataUjian, setJawaban, setNumber, setStopUjian]);
+    if (stopError) {
+      const status = stopError?.response?.status;
+      if (status === 401) {
+        clearSession();
+        return;
+      }
+      if (isTransientRequestError(stopError)) {
+        if (!stopError?.response) {
+          setIsBackendReachable(false);
+        }
+        await savePendingFinish(String(id)).catch(() => {});
+        setPendingFinish(true);
+        notifyError('Gagal menghentikan ujian. Akan dicoba otomatis saat koneksi pulih.');
+        navigate('/ujian');
+        return;
+      }
+    }
+    clearLocalCache(id);
+    setIsLogin(false);
+    setDataUjian(null);
+    setJawaban({});
+    setNumber(0);
+    setStopUjian(false);
+    navigate('/ujian');
+  }, [clearLeaveGuard, clearLocalCache, dataUjian?.id, navigate, notifyError, setIsBackendReachable, setDataUjian, setJawaban, setNumber, setStopUjian]);
 
   const startLeaveGuard = useCallback((reason) => {
     if (!strictPage || !isLogin || !dataUjian?.id) return;
@@ -657,67 +702,70 @@ export default function Tes() {
     return `${shown.join(', ')}${suffix}`;
   }, [unansweredNumbers]);
 
+  const applySentToFilter = useCallback((filter: Record<string, any>) => {
+    setJawaban((prev) => {
+      const next = { ...(prev || {}) };
+      Object.keys(filter || {}).forEach((k) => {
+        const current = prev?.[k];
+        const sentPayload = filter?.[k];
+        if (!current || !sentPayload) return;
+        if (isSameAnswerEntry(current, sentPayload)) {
+          next[k] = { ...current, sent: true };
+        }
+      });
+      return next;
+    });
+  }, [isSameAnswerEntry, setJawaban]);
+
   const updateAnswer = useCallback(async () => {
-    if (!dataUjian?.id) return;
-    if (!isOnline) return;
-    if (syncInFlightRef.current) return;
+    if (!dataUjian?.id) return false;
+    if (!isOnline) return false;
+    if (syncInFlightRef.current) return false;
     const currentJawaban = jawabanRef.current;
-    if (!currentJawaban || Object.keys(currentJawaban).length === 0) return;
+    if (!currentJawaban || Object.keys(currentJawaban).length === 0) return true;
 
     const unsentEntries: [string, any][] = Object.entries(currentJawaban as Record<string, any>).filter(([i, v]) => v?.sent === false);
     const filter: Record<string, any> = Object.fromEntries(unsentEntries);
-    if (Object.keys(filter).length === 0) return;
+    if (Object.keys(filter).length === 0) return true;
 
     syncInFlightRef.current = true;
     setIsSyncing(true);
     try {
       await axios.put('/ujian/' + dataUjian.id, filter);
       setIsBackendReachable(true);
-      setJawaban((prev) => {
-        const next = { ...(prev || {}) };
-        Object.keys(filter).forEach((k) => {
-          const current = prev?.[k];
-          const sentPayload = filter?.[k];
-          if (!current || !sentPayload) return;
-
-          if (isSameAnswerEntry(current, sentPayload)) {
-            next[k] = { ...current, sent: true };
-          }
-        });
-        return next;
-      });
+      applySentToFilter(filter);
+      return true;
     } catch (error) {
       const status = error?.response?.status;
       if (!error?.response || (typeof status === 'number' && status >= 500)) {
         setIsBackendReachable(false);
       }
       if (status === 401) {
-        window.location.reload();
-        return;
+        clearSession();
+        return false;
       }
       if (status === 406) {
         // Exam was closed (possibly by cron) — try late-submit endpoint
         try {
           await axios.post('/ujian/' + dataUjian.id + '/late-submit', filter);
           setIsBackendReachable(true);
-          setJawaban((prev) => {
-            const next = { ...(prev || {}) };
-            Object.keys(filter).forEach((k) => {
-              const current = prev?.[k];
-              const sentPayload = filter?.[k];
-              if (!current || !sentPayload) return;
-              if (isSameAnswerEntry(current, sentPayload)) {
-                next[k] = { ...current, sent: true };
-              }
-            });
-            return next;
-          });
-          return;
+          applySentToFilter(filter);
+          return true;
         } catch (lateErr) {
-          // Late-submit also failed — give up
-          clearLocalCache(dataUjian?.id);
-          navigate('/ujian');
-          return;
+          if (!isTransientRequestError(lateErr)) {
+            // Late-submit window is closed and cannot be retried; give up.
+            clearLocalCache(dataUjian?.id);
+            setDataUjian(null);
+            setJawaban({});
+            setNumber(0);
+            setStopUjian(false);
+            navigate('/ujian');
+            return false;
+          }
+          // Transient failure: keep cached answers and retry below.
+          if (!lateErr?.response) {
+            setIsBackendReachable(false);
+          }
         }
       }
 
@@ -727,11 +775,12 @@ export default function Tes() {
           updateAnswerRef.current?.();
         }, 3000);
       }
+      return false;
     } finally {
       syncInFlightRef.current = false;
       setIsSyncing(false);
     }
-  }, [clearLocalCache, dataUjian?.id, isOnline, isSameAnswerEntry, navigate, setIsBackendReachable, setJawaban]);
+  }, [applySentToFilter, clearLocalCache, dataUjian?.id, isOnline, navigate, setIsBackendReachable, setDataUjian, setJawaban, setNumber, setStopUjian]);
 
   useEffect(() => {
     jawabanRef.current = jawaban;
@@ -743,10 +792,20 @@ export default function Tes() {
 
   useEffect(() => {
     if (!dataUjian?.id) return;
-    if (ready === null) return;
     if (!jawaban || Object.keys(jawaban).length === 0) return;
     saveJawaban(String(dataUjian.id), jawaban).catch(() => {});
-  }, [jawaban, dataUjian?.id, ready]);
+  }, [jawaban, dataUjian?.id]);
+
+  useEffect(() => {
+    if (!dataUjian?.id) return;
+    const persistLatest = () => {
+      const latest = jawabanRef.current;
+      if (!latest || Object.keys(latest).length === 0) return;
+      saveJawaban(String(dataUjian.id), latest).catch(() => {});
+    };
+    window.addEventListener('pagehide', persistLatest);
+    return () => window.removeEventListener('pagehide', persistLatest);
+  }, [dataUjian?.id]);
 
   useEffect(() => {
     if (!dataUjian?.id) return;
@@ -777,7 +836,9 @@ export default function Tes() {
   }, [isOnline, isBackendReachable, pendingCount, jawaban]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (syncRetryTimeoutRef.current) {
         clearTimeout(syncRetryTimeoutRef.current);
         syncRetryTimeoutRef.current = null;
@@ -785,6 +846,14 @@ export default function Tes() {
       if (autoSyncTimeoutRef.current) {
         clearTimeout(autoSyncTimeoutRef.current);
         autoSyncTimeoutRef.current = null;
+      }
+      if (errorTimerRef.current) {
+        clearTimeout(errorTimerRef.current);
+        errorTimerRef.current = null;
+      }
+      if (pendingFinishRetryRef.current) {
+        clearTimeout(pendingFinishRetryRef.current);
+        pendingFinishRetryRef.current = null;
       }
     };
   }, []);
@@ -806,21 +875,15 @@ export default function Tes() {
 
   const manualSync = useCallback(() => {
     if (!isOnline) {
-      setError('Sedang offline. Jawaban kamu tersimpan di perangkat dan akan dikirim saat online.');
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      notifyError('Sedang offline. Jawaban kamu tersimpan di perangkat dan akan dikirim saat online.');
       return;
     }
     if (isSyncing) {
-      setError('Sedang mengirim jawaban. Tunggu sebentar.');
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      notifyError('Sedang mengirim jawaban. Tunggu sebentar.');
       return;
     }
     updateAnswerRef.current?.();
-  }, [isOnline, isSyncing]);
+  }, [isOnline, isSyncing, notifyError]);
 
   const finalizeUjian = useCallback(async () => {
     const id = dataUjian?.id;
@@ -836,6 +899,9 @@ export default function Tes() {
       clearLocalCache(id);
       clearPendingFinish(String(id)).catch(() => {});
       setPendingFinish(false);
+      setDataUjian(null);
+      setJawaban({});
+      setNumber(0);
       setStopUjian(false);
       setTimeUp(false);
       setTimeUpDialog(false);
@@ -843,21 +909,36 @@ export default function Tes() {
       return true;
     } catch (err) {
       const status = err?.response?.status;
+      if (status === 401) {
+        clearSession();
+        return false;
+      }
       if (status === 406) {
         // Exam already closed by cron — flush remaining answers via late-submit
+        let lateErr: any = null;
         try {
           const unsent = Object.fromEntries(
-            Object.entries((jawaban || {}) as Record<string, any>).filter(([, v]) => v?.sent === false)
+            Object.entries((jawabanRef.current || {}) as Record<string, any>).filter(([, v]) => v?.sent === false)
           );
           if (Object.keys(unsent).length > 0) {
             await axios.post('/ujian/' + id + '/late-submit', unsent);
           }
         } catch (_lateErr) {
-          // Best-effort — answers may be lost if window expired
+          lateErr = _lateErr;
+        }
+        if (lateErr && isTransientRequestError(lateErr)) {
+          // Keep cached answers so the pending finish can retry later.
+          if (!lateErr?.response) {
+            setIsBackendReachable(false);
+          }
+          return false;
         }
         clearLocalCache(id);
         clearPendingFinish(String(id)).catch(() => {});
         setPendingFinish(false);
+        setDataUjian(null);
+        setJawaban({});
+        setNumber(0);
         setStopUjian(false);
         setTimeUp(false);
         setTimeUpDialog(false);
@@ -871,7 +952,7 @@ export default function Tes() {
     } finally {
       isFinalizingRef.current = false;
     }
-  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, jawaban, navigate, pendingCount, setIsBackendReachable, setStopUjian]);
+  }, [clearLocalCache, dataUjian?.id, isBackendReachable, isOnline, navigate, pendingCount, setIsBackendReachable, setDataUjian, setJawaban, setNumber, setStopUjian]);
 
   useEffect(() => {
     if (!isLogin || !endMs) return;
@@ -946,17 +1027,29 @@ export default function Tes() {
       const ok = await finalizeUjian();
       if (!ok) {
         // Retry after 3s if still online
-        setTimeout(() => {
+        if (pendingFinishRetryRef.current) {
+          clearTimeout(pendingFinishRetryRef.current);
+        }
+        pendingFinishRetryRef.current = setTimeout(() => {
+          pendingFinishRetryRef.current = null;
           updateAnswerRef.current?.();
         }, 3000);
       }
     };
     doFinalize();
+    return () => {
+      if (pendingFinishRetryRef.current) {
+        clearTimeout(pendingFinishRetryRef.current);
+        pendingFinishRetryRef.current = null;
+      }
+    };
   }, [pendingFinish, isOnline, isBackendReachable, dataUjian?.id, pendingCount, finalizeUjian]);
 
   useEffect(() => {
     initOfflineStorage().finally(() => {
-      getUjianRef.current?.();
+      if (mountedRef.current) {
+        getUjianRef.current?.();
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1048,13 +1141,22 @@ export default function Tes() {
         try {
           // Flush any pending answers first, then finalize
           if (pendingCount > 0) {
-            await updateAnswer();
+            const synced = await updateAnswer();
+            if (!synced) {
+              notifyError('Gagal mengirim jawaban. Silakan coba lagi.');
+              setStopUjian(false);
+              setTransitionBlocking({ visible: false, text: '' });
+              return;
+            }
           }
           await axios.patch('/ujian/' + dataUjian.id);
           setIsBackendReachable(true);
           clearLocalCache(dataUjian.id);
           clearPendingFinish(String(dataUjian.id)).catch(() => {});
           setPendingFinish(false);
+          setDataUjian(null);
+          setJawaban({});
+          setNumber(0);
           setStopUjian(false);
           setTransitionBlocking({ visible: false, text: '' });
           navigate('/ujian');
@@ -1064,31 +1166,44 @@ export default function Tes() {
             setIsBackendReachable(false);
             savePendingFinish(String(dataUjian?.id)).catch(() => {});
             setPendingFinish(true);
-            setError('Gagal menghentikan ujian (offline). Akan dicoba otomatis saat online.');
+            notifyError('Gagal menghentikan ujian (offline). Akan dicoba otomatis saat online.');
           } else if (errStatus === 406) {
             // Exam already closed (cron) — flush remaining answers via late-submit
+            let lateErr: any = null;
             try {
               const unsent = Object.fromEntries(
-                Object.entries((jawaban || {}) as Record<string, any>).filter(([, v]) => v?.sent === false)
+                Object.entries((jawabanRef.current || {}) as Record<string, any>).filter(([, v]) => v?.sent === false)
               );
               if (Object.keys(unsent).length > 0) {
                 await axios.post('/ujian/' + dataUjian.id + '/late-submit', unsent);
               }
-              clearLocalCache(dataUjian.id);
-              clearPendingFinish(String(dataUjian.id)).catch(() => {});
-              setPendingFinish(false);
+            } catch (_lateErr) {
+              lateErr = _lateErr;
+            }
+            if (lateErr && isTransientRequestError(lateErr)) {
+              // Transient failure: keep cached answers and retry later.
+              if (!lateErr?.response) {
+                setIsBackendReachable(false);
+              }
+              savePendingFinish(String(dataUjian?.id)).catch(() => {});
+              setPendingFinish(true);
+              notifyError('Gagal mengirim jawaban. Akan dicoba otomatis saat koneksi pulih.');
               setStopUjian(false);
               setTransitionBlocking({ visible: false, text: '' });
-              navigate('/ujian');
-              return;
-            } catch (lateErr) {
-              // Late-submit failed too — still navigate away
-              clearLocalCache(dataUjian?.id);
-              navigate('/ujian');
               return;
             }
+            clearLocalCache(dataUjian.id);
+            clearPendingFinish(String(dataUjian.id)).catch(() => {});
+            setPendingFinish(false);
+            setDataUjian(null);
+            setJawaban({});
+            setNumber(0);
+            setStopUjian(false);
+            setTransitionBlocking({ visible: false, text: '' });
+            navigate('/ujian');
+            return;
           } else {
-            setError('Gagal menghentikan ujian: ' + (err?.response?.data?.message || ''));
+            notifyError('Gagal menghentikan ujian: ' + apiErrorMessage(err));
           }
           setStopUjian(false);
           setTransitionBlocking({ visible: false, text: '' });
@@ -1096,7 +1211,7 @@ export default function Tes() {
       };
       doStop();
     }
-  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, jawaban, navigate, pendingCount, serverNow, setIsBackendReachable, setStopUjian, stopUjian, updateAnswer]);
+  }, [clearLocalCache, dataUjian?.id, endMs, isBackendReachable, isOnline, navigate, notifyError, pendingCount, serverNow, setIsBackendReachable, setDataUjian, setJawaban, setNumber, setStopUjian, stopUjian, updateAnswer]);
 
   if (isLogin) {
     return (
@@ -1615,13 +1730,11 @@ export default function Tes() {
 
             <Button variant='destructive' className='col-span-2 sm:col-span-1 flex w-full items-center justify-center rounded-xl shadow-sm shadow-slate-900/10' onClick={() => {
               if (isSyncing) {
-                setError('Sedang mengirim jawaban. Tunggu sebentar.');
-                setTimeout(() => setError(null), 3000);
+                notifyError('Sedang mengirim jawaban. Tunggu sebentar.');
                 return;
               }
               if (pendingCount > 0) {
-                setError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
-                setTimeout(() => setError(null), 3000);
+                notifyError(`Masih ada ${pendingCount} jawaban belum terkirim. Klik "Kirim Jawaban" terlebih dahulu.`);
                 return;
               }
               setOpenDialog(true);

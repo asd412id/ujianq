@@ -1,16 +1,16 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
-import { useRecoilValue } from 'recoil';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import FormField from '../../components/FormField';
 import { Input } from '../../components/ui/input';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import SearchSelect from '../../components/SearchSelect';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
-  const dataUser = useRecoilValue(userDataAtom);
+  const dataUser = useAppStore((state) => state.userData);
   const operatorLike = dataUser?.role === 'OPERATOR' || (dataUser?.role === 'SUPERADMIN' && Boolean(localStorage.getItem('activeSekolahId')));
   const [form, setForm] = useState(data);
   const [mapels, setMapels] = useState([]);
@@ -31,7 +31,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
         const res = await axios.get(`/mapels?search=&page=0&size=1000`);
         setMapels(res.data.datas);
       } catch (error) {
-        setFetchError('Terjadi kesalahan. Silakan coba lagi.');
+        setFetchError(apiErrorMessage(error));
       }
     }
     getMapels();
@@ -42,7 +42,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
         const res = await axios.get(`/penilais?search=&page=0&size=1000`);
         setPenilais(res.data.datas);
       } catch (error) {
-        setFetchError('Terjadi kesalahan. Silakan coba lagi.');
+        setFetchError(apiErrorMessage(error));
       }
     }
     if (operatorLike) {
@@ -79,7 +79,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
+      setStatus(prev => ({ ...prev, error: apiErrorMessage(error), disabled: false }));
     }
   }
   return (
@@ -91,7 +91,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
             {fetchError && <Alert variant='destructive'><AlertDescription>{fetchError}</AlertDescription></Alert>}
             {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
             <FormField label='Mata Pelajaran' htmlFor='mapelId'>
-              <SearchSelect value={form?.mapelId ? { id: form?.mapelId, name: mapels.filter(v => v.id === form?.mapelId).map(v => v.name) } : null} labelText='name' options={mapels} labelValue='id' placeholder='Pilih Mata Pelajaran' onChange={e => {
+              <SearchSelect id='mapelId' value={form?.mapelId ? { id: form?.mapelId, name: mapels.filter(v => v.id === form?.mapelId).map(v => v.name) } : null} labelText='name' options={mapels} labelValue='id' placeholder='Pilih Mata Pelajaran' onChange={e => {
                 form.mapelId = e.id;
                 setForm({ ...form });
               }} />
@@ -104,7 +104,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
             </FormField>
             {operatorLike &&
               <FormField label='Penilai' htmlFor='penilai'>
-                <SearchSelect value={form?.userId ? { id: form?.userId, name: penilais.filter(v => v.id === form?.userId).map(v => v.name) } : null} labelText='name' options={penilais} labelValue='id' placeholder='Pilih Penilai' onChange={e => {
+                <SearchSelect id='penilai' value={form?.userId ? { id: form?.userId, name: penilais.filter(v => v.id === form?.userId).map(v => v.name) } : null} labelText='name' options={penilais} labelValue='id' placeholder='Pilih Penilai' onChange={e => {
                   form.userId = e.id;
                   setForm({ ...form });
                 }} />

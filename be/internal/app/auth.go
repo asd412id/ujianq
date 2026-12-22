@@ -141,6 +141,13 @@ func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 		}
 		id, _ := claims["_id"].(string)
 		typ, _ := claims["_type"].(string)
+		if (typ != "admin" && typ != "peserta") || !uuidPattern.MatchString(id) {
+			if cookieReader(r) != "" {
+				a.clearAuthCookie(w, r)
+			}
+			writeError(w, 401, "Anda tidak memiliki akses")
+			return
+		}
 		if typ == "admin" {
 			raw, ok := a.cacheGet(r.Context(), "jwt:blocklist:"+token)
 			if ok && len(raw) > 0 {
@@ -156,17 +163,26 @@ func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 		cacheKey := `auth:` + typ + `:` + id
 		var u *User
 		if raw, ok := a.cacheGet(r.Context(), cacheKey); ok {
-			_ = json.Unmarshal(raw, &u)
+			var cached *User
+			if json.Unmarshal(raw, &cached) == nil && cached != nil && cached.ID == id {
+				u = cached
+			}
 		}
 		if u == nil {
 			var uID, uName, uEmail, uRole, uSekolahID string
 			var uSekolahPtr *string
 			if typ == "admin" {
-				err = a.DB.QueryRow(r.Context(), `SELECT id::text,name,email,role,COALESCE("sekolahId"::text,'') FROM users WHERE id=$1`, id).Scan(&uID, &uName, &uEmail, &uRole, &uSekolahID)
+				var sID, sName string
+				var sOpt []byte
+				err = a.DB.QueryRow(r.Context(), `SELECT u.id::text,u.name,u.email,u.role,COALESCE(u."sekolahId"::text,''),COALESCE(s.id::text,''),COALESCE(s.name,''),s.opt
+					FROM users u LEFT JOIN sekolahs s ON s.id=u."sekolahId" WHERE u.id=$1`, id).Scan(&uID, &uName, &uEmail, &uRole, &uSekolahID, &sID, &sName, &sOpt)
 				if err == nil && uSekolahID != "" {
 					uSekolahPtr = &uSekolahID
 				}
 				u = &User{ID: uID, Name: uName, Email: uEmail, Role: uRole, SekolahID: uSekolahPtr}
+				if err == nil && sID != "" {
+					u.Sekolah = &Sekolah{ID: sID, Name: sName, Opt: sOpt}
+				}
 			} else {
 				var uUsername, uRuang, uJK string
 				err = a.DB.QueryRow(r.Context(), `SELECT id::text,name,username,COALESCE("sekolahId"::text,''),COALESCE(ruang,''),COALESCE(jk,'') FROM pesertas WHERE id=$1`, id).Scan(&uID, &uName, &uUsername, &uSekolahID, &uRuang, &uJK)

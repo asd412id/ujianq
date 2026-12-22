@@ -17,9 +17,9 @@ import PGInput from '../../components/PGInput';
 import PGKInput from '../../components/PGKInput';
 import BSInput from '../../components/BSInput';
 import JDInput from '../../components/JDInput';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { lID, lInterval } from '../../recoil/atom/LineHelper';
+import { useAppStore } from '../../store/appStore';
 import SafeHtml from '../../components/SafeHtml';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [ftemp, setFtemp] = useState(data);
@@ -29,8 +29,9 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
     disabled: false,
     error: false
   });
-  const [lint, setLint] = useRecoilState(lInterval);
-  const setLineId = useSetRecoilState(lID);
+  const lint = useAppStore((state) => state.lineInterval);
+  const setLint = useAppStore((state) => state.setLineInterval);
+  const setLineId = useAppStore((state) => state.setLineId);
   const [hideElementA, setHideElementA] = useState(true);
   const [hideElementB, setHideElementB] = useState(true);
 
@@ -134,7 +135,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       setLineId(null);
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: 'Terjadi kesalahan. Silakan coba lagi.', disabled: false }));
+      setStatus(prev => ({ ...prev, error: apiErrorMessage(error), disabled: false }));
     }
   }
 
@@ -184,7 +185,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <Input id='num' type='number' name='num' value={ftemp?.num} onChange={handleChange} disabled={status.disabled} required />
             </FormField>
             <FormField label='Tipe Soal' htmlFor='type' required>
-                <NativeSelect name='type' value={ftemp?.type} onChange={handleChange} disabled={status.disabled} required>
+                <NativeSelect id='type' name='type' value={ftemp?.type} onChange={handleChange} disabled={status.disabled} required>
                   <option value="PG">Pilihan Ganda</option>
                   <option value="PGK">Pilihan Ganda Kompleks</option>
                   <option value="IS">Isian Singkat</option>

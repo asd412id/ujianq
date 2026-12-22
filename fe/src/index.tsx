@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import axios from 'axios';
-import { RecoilRoot } from 'recoil';
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
 axios.defaults.withCredentials = true;
@@ -51,9 +50,7 @@ window.addEventListener('unhandledrejection', (event) => {
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   // <React.StrictMode>
-  <RecoilRoot>
-    <App />
-  </RecoilRoot>
+  <App />
   // </React.StrictMode>
 );
 

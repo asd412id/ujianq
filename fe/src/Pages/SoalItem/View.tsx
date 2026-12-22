@@ -9,15 +9,16 @@ import { FaCheck, FaTimes } from 'react-icons/fa';
 import { generateColor } from '../../utils/Helpers';
 import Xarrow, { useXarrow, Xwrapper } from "react-xarrows";
 import md5 from 'md5';
-import { useRecoilState } from 'recoil';
-import { lID, lInterval } from '../../recoil/atom/LineHelper';
+import { useAppStore } from '../../store/appStore';
 import SafeHtml from '../../components/SafeHtml';
 
 export default function View({ open = false, data = {}, loading = false, onClose }: any) {
   const [dta, setDta] = useState(data);
   const [show, setShow] = useState(open);
-  const [lint, setLint] = useRecoilState(lInterval)
-  const [lineId, setLineId] = useRecoilState(lID);
+  const lint = useAppStore((state) => state.lineInterval);
+  const setLint = useAppStore((state) => state.setLineInterval);
+  const lineId = useAppStore((state) => state.lineId);
+  const setLineId = useAppStore((state) => state.setLineId);
   const intervalRef = React.useRef(null);
   const updateXarrow = useXarrow();
 
@@ -113,7 +114,7 @@ export default function View({ open = false, data = {}, loading = false, onClose
                       <div className="flex flex-col gap-1">
                         {(dta.options || []).map(v => {
                           const isCorrect = Boolean(dta.corrects?.[v.key]);
-                          return <div key={v.key} className={`flex gap-2 ${isCorrect ? 'text-green-600' : 'text-red-600'}`}>
+                          return <div key={v.key} className={`flex gap-2 ${isCorrect ? 'text-green-700' : 'text-red-700'}`}>
                             <span className={isCorrect ? 'pt-1' : 'pt-1.5'}>{isCorrect ? <FaCheck className='w-4 h-4' /> : <FaTimes className='w-4 h-4' />}</span>
                             <SafeHtml html={v.text} />
                           </div>

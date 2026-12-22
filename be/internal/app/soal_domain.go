@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -23,6 +24,15 @@ func init() {
 	})
 }
 
+func soalKategoriOwned(ctx context.Context, a *App, katID, sekolahID string) (bool, error) {
+	if !uuidPattern.MatchString(katID) || !uuidPattern.MatchString(sekolahID) {
+		return false, nil
+	}
+	var owned bool
+	err := a.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM soal_kategories WHERE id=$1::uuid AND "sekolahId"=$2::uuid)`, katID, sekolahID).Scan(&owned)
+	return owned, err
+}
+
 func soalListHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		page, size := parsePagination(r)
@@ -30,6 +40,15 @@ func soalListHandler(a *App) http.HandlerFunc {
 		search := strings.TrimSpace(r.URL.Query().Get("search"))
 		katID := r.PathValue("katid")
 		u := currentUser(r)
+		owned, ownedErr := soalKategoriOwned(r.Context(), a, katID, currentSekolahID(r))
+		if ownedErr != nil {
+			writeError(w, 500, "Tidak dapat mengambil data")
+			return
+		}
+		if !owned {
+			writeError(w, 404, "Data tidak ditemukan")
+			return
+		}
 		where := `q."soalKategoryId"=$1::uuid`
 		args := []any{katID}
 		if search != "" {
@@ -165,12 +184,37 @@ func soalSaveHandler(a *App) http.HandlerFunc {
 			return
 		}
 		katID := r.PathValue("katid")
+		sekolahID := currentSekolahID(r)
 		u := currentUser(r)
+		ctx := r.Context()
+		owned, ownedErr := soalKategoriOwned(ctx, a, katID, sekolahID)
+		if ownedErr != nil {
+			writeError(w, 500, "Tidak dapat mengambil data")
+			return
+		}
+		if !owned {
+			writeError(w, 404, "Data tidak ditemukan")
+			return
+		}
+		mapelID := strings.TrimSpace(*in.MapelID)
+		var mapelOwned bool
+		if !uuidPattern.MatchString(mapelID) {
+			writeError(w, 406, "Mata pelajaran yang dipilih tidak valid")
+			return
+		}
+		if err := a.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mapels WHERE id=$1::uuid AND "sekolahId"=$2::uuid)`, mapelID, sekolahID).Scan(&mapelOwned); err != nil {
+			writeError(w, 500, "Tidak dapat mengambil data")
+			return
+		}
+		if !mapelOwned {
+			writeError(w, 406, "Mata pelajaran yang dipilih tidak valid")
+			return
+		}
 		var resolved *string
 		if isOperatorLike(u) {
 			if in.UserID != nil && strings.TrimSpace(*in.UserID) != "" {
 				var school string
-				if err := a.DB.QueryRow(r.Context(), `SELECT "sekolahId"::text FROM users WHERE id=$1::uuid`, *in.UserID).Scan(&school); err != nil || school == "" || school != currentSekolahID(r) {
+				if err := a.DB.QueryRow(ctx, `SELECT "sekolahId"::text FROM users WHERE id=$1::uuid`, *in.UserID).Scan(&school); err != nil || school == "" || school != sekolahID {
 					writeError(w, 406, "User yang dipilih tidak valid")
 					return
 				}
@@ -179,16 +223,20 @@ func soalSaveHandler(a *App) http.HandlerFunc {
 		} else if u != nil {
 			resolved = &u.ID
 		}
-		ctx := r.Context()
 		if id := r.PathValue("id"); id != "" {
-			if _, err := a.DB.Exec(ctx, `UPDATE soals SET name=$1,"desc"=$2,"mapelId"=$3::uuid,"userId"=$4::uuid,"updatedAt"=now()
-				WHERE id=$5::uuid AND "soalKategoryId"=$6::uuid`, in.Name, in.Desc, in.MapelID, resolved, id, katID); err != nil {
+			tag, err := a.DB.Exec(ctx, `UPDATE soals SET name=$1,"desc"=$2,"mapelId"=$3::uuid,"userId"=$4::uuid,"updatedAt"=now()
+				WHERE id=$5::uuid AND "soalKategoryId"=$6::uuid`, in.Name, in.Desc, mapelID, resolved, id, katID)
+			if err != nil {
 				writeError(w, 500, "Data gagal disimpan")
+				return
+			}
+			if tag.RowsAffected() == 0 {
+				writeError(w, 404, "Data tidak ditemukan")
 				return
 			}
 		} else {
 			if _, err := a.DB.Exec(ctx, `INSERT INTO soals(id,name,"desc","mapelId","soalKategoryId","userId","createdAt","updatedAt")
-				VALUES(gen_random_uuid(),$1,$2,$3::uuid,$4::uuid,$5::uuid,now(),now())`, in.Name, in.Desc, in.MapelID, katID, resolved); err != nil {
+				VALUES(gen_random_uuid(),$1,$2,$3::uuid,$4::uuid,$5::uuid,now(),now())`, in.Name, in.Desc, mapelID, katID, resolved); err != nil {
 				writeError(w, 500, "Data gagal disimpan")
 				return
 			}
@@ -200,8 +248,22 @@ func soalSaveHandler(a *App) http.HandlerFunc {
 func soalDeleteHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, katID, sekolahID := r.PathValue("id"), r.PathValue("katid"), currentSekolahID(r)
-		if _, err := a.DB.Exec(r.Context(), `DELETE FROM soals WHERE id=$1::uuid AND "soalKategoryId"=$2::uuid`, id, katID); err != nil {
+		owned, ownedErr := soalKategoriOwned(r.Context(), a, katID, sekolahID)
+		if ownedErr != nil {
 			writeError(w, 500, "Data gagal dihapus")
+			return
+		}
+		if !owned {
+			writeError(w, 404, "Data tidak ditemukan")
+			return
+		}
+		tag, err := a.DB.Exec(r.Context(), `DELETE FROM soals WHERE id=$1::uuid AND "soalKategoryId"=$2::uuid`, id, katID)
+		if err != nil {
+			writeError(w, 500, "Data gagal dihapus")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			writeError(w, 404, "Data tidak ditemukan")
 			return
 		}
 		if a.Cfg.AppAssetsPath != "" {

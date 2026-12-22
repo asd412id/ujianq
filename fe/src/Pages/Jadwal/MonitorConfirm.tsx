@@ -1,7 +1,7 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button';
-import { Dialog, DialogBody, DialogContent } from '../../components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogTitle } from '../../components/ui/dialog';
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi'
 
 export default function MonitorConfirm({ open = false, children, url = null, onClose, onSubmit, onError }: any) {
@@ -29,6 +29,7 @@ export default function MonitorConfirm({ open = false, children, url = null, onC
   return (
     <Dialog open={show} onOpenChange={(value) => { if (!value) onClose?.(); }}>
       <DialogContent className='max-w-lg'>
+        <DialogTitle className='sr-only'>Konfirmasi</DialogTitle>
         <DialogBody>
           <div className="text-center">
             <HiOutlineQuestionMarkCircle className="mx-auto mb-4 h-14 w-14 text-destructive" />

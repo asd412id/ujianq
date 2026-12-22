@@ -1,26 +1,26 @@
 import axios from 'axios';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRecoilState, useRecoilValue } from 'recoil'
 import AuthPeserta from '../../layouts/AuthPeserta'
-import { userDataAtom } from '../../recoil/atom/userAtom'
+import { useAppStore } from '../../store/appStore'
 import dateFormat from 'dateformat';
 import TestConfirmationModal from './TestConfirmationModal';
 import { useNavigate } from 'react-router-dom';
-import { DataUjian } from '../../recoil/atom/DataUjian';
 import InfiniteScroll from 'react-infinite-scroll-component';
-import { MonitoringInterval } from '../../recoil/atom/MonitoringInterval';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Card } from '../../components/ui/card';
 import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../../lib/apiError';
+import { clearSession } from '../../lib/session';
 
 export default function Index() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const [error, setError] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
   const [jadwal, setJadwal] = useState<any>({});
   const [dataLogin, setDataLogin] = useState(null);
   const riwayatTimerRef = useRef(null);
   const riwayatStopRef = useRef(false);
+  const mountedRef = useRef(true);
   const [initialRiwayatLoading, setInitialRiwayatLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [ujians, setUjians] = useState({
@@ -29,8 +29,8 @@ export default function Index() {
     loaded: false
   });
   const [isLogin, setIsLogin] = useState(true);
-  const [, setDataUjian] = useRecoilState(DataUjian);
-  const [, setTm] = useRecoilState(MonitoringInterval);
+  const setDataUjian = useAppStore((state) => state.setDataUjian);
+  const setTm = useAppStore((state) => state.setMonitoringInterval);
   const navigate = useNavigate();
 
   const initials = useMemo(() => {
@@ -44,6 +44,7 @@ export default function Index() {
     try {
       setUjians((p) => (p.loaded ? p : { ...p, loading: true }));
       const res = await axios.get('/ujian');
+      if (!mountedRef.current) return;
       const payload = res?.data;
       const isListResponse = payload && typeof payload === 'object' && Array.isArray(payload?.datas);
       const isActiveExamResponse = payload && typeof payload === 'object' && !Array.isArray(payload) && payload?.jadwal && Array.isArray(payload?.peserta_tests);
@@ -76,23 +77,39 @@ export default function Index() {
         }, 3000);
       }
     } catch (error) {
+      if (!mountedRef.current) return;
       const status = error?.response?.status;
       if (status === 401) {
-        window.location.reload();
+        clearSession();
         return;
       }
 
       setUjians((p) => ({ ...p, loading: false, loaded: true }));
       if (!error?.response) {
         setError('Kamu sedang offline. Sambungkan internet untuk memuat data ujian.');
+        setTm((prev) => {
+          if (prev) clearTimeout(prev);
+          return setTimeout(() => getUjian(), 10000);
+        });
       } else {
-        setError(error?.response?.data?.message ? error.response.data.message : 'Gagal mengambil data ujian');
+        setError(apiErrorMessage(error, 'Gagal mengambil data ujian'));
       }
       setTimeout(() => {
         setError(null);
       }, 3000);
     }
   }, [navigate, setDataUjian, setTm]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      setTm((prev) => {
+        if (prev) clearTimeout(prev);
+        return null;
+      });
+    };
+  }, [setTm]);
 
   const getLogin = useCallback(async () => {
     try {
@@ -110,6 +127,10 @@ export default function Index() {
       });
       if (page === 0) setInitialRiwayatLoading(false);
     } catch (err) {
+      if (err?.response?.status === 401) {
+        clearSession();
+        return;
+      }
       setError('Tidak dapat memuat hasil ujian');
       if (page === 0) setInitialRiwayatLoading(false);
     }
@@ -131,6 +152,9 @@ export default function Index() {
         return { ...(prev || {}), ...newDatas, datas: Array.from(map.values()) };
       });
     } catch (err) {
+      if (err?.response?.status === 401) {
+        clearSession();
+      }
     }
   }, []);
 

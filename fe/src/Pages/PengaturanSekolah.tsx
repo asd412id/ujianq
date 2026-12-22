@@ -11,6 +11,7 @@ import { Label } from '../components/ui/label';
 import { Textarea } from '../components/ui/textarea';
 import { Card, CardContent } from '../components/ui/card';
 import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../lib/apiError';
 
 export default function PengaturanSekolah() {
   const [data, setData] = useState(null);
@@ -58,7 +59,7 @@ export default function PengaturanSekolah() {
         setLoading(false);
         setLoaded(true);
       } catch (error) {
-        setError(error?.response?.data?.message ?? 'Gagal memuat data')
+        setError(apiErrorMessage(error, 'Gagal memuat data'))
         setLoading(false);
       }
     }
@@ -130,7 +131,7 @@ export default function PengaturanSekolah() {
       setLoading(false);
     } catch (error) {
       setLoading(false);
-      setError(error?.response?.data?.message ?? 'Gagal menyimpan data')
+      setError(apiErrorMessage(error, 'Gagal menyimpan data'))
       setTimeout(() => {
         setError(null);
       }, 3000);
@@ -169,7 +170,7 @@ export default function PengaturanSekolah() {
             setLoading(true);
             await refreshSekolahData();
           } catch (err) {
-            setError(err?.response?.data?.message ?? 'Data sekolah berhasil direstore, tetapi gagal menyegarkan data terbaru');
+            setError(apiErrorMessage(err, 'Data sekolah berhasil direstore, tetapi gagal menyegarkan data terbaru'));
             setTimeout(() => setError(null), 4000);
           } finally {
             setLoading(false);

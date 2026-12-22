@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '../../components/ui/dialog';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 i18n.monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 export default function KartuPeserta({ open, onClose }: any) {
@@ -32,7 +33,7 @@ export default function KartuPeserta({ open, onClose }: any) {
         setRuang(res.data[0]);
       }
     } catch (error) {
-      setError('Terjadi kesalahan. Silakan coba lagi.');
+      setError(apiErrorMessage(error));
     }
   }, []);
 
@@ -42,7 +43,7 @@ export default function KartuPeserta({ open, onClose }: any) {
       const res = await axios.get('/pesertas/ruangs/' + ruang);
       setData(res.data);
     } catch (error) {
-      setError('Terjadi kesalahan. Silakan coba lagi.');
+      setError(apiErrorMessage(error));
     }
   }, [ruang]);
 

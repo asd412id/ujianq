@@ -1,8 +1,7 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
-import { useRecoilValue } from 'recoil';
 import DateTimePicker from '../../components/DateTimePicker';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import SearchSelect from '../../components/SearchSelect';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
@@ -11,12 +10,13 @@ import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Switch } from '../../components/ui/switch';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
-  const dataUser = useRecoilValue(userDataAtom);
+  const dataUser = useAppStore((state) => state.userData);
   const operatorLike = dataUser?.role === 'OPERATOR' || (dataUser?.role === 'SUPERADMIN' && Boolean(localStorage.getItem('activeSekolahId')));
   const [form, setForm] = useState(data);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -60,7 +60,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      setStatus(prev => ({ ...prev, error: error?.response?.data?.message || error.message, disabled: false }));
+      setStatus(prev => ({ ...prev, error: apiErrorMessage(error), disabled: false }));
     }
   }
   return (
@@ -71,7 +71,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
         </DialogHeader>
         <form onSubmit={submit}>
           <DialogBody className='flex flex-col gap-4'>
-          {status.error && <Alert variant='destructive'><AlertDescription>Terjadi kesalahan. Silakan coba lagi.</AlertDescription></Alert>}
+          {status.error && <Alert variant='destructive'><AlertDescription>{status.error}</AlertDescription></Alert>}
           <div className="flex flex-col md:flex-row gap-2 md:gap-5">
             <div className="flex w-full flex-col gap-2">
               <FormField label='Nama Ujian' htmlFor='name'>
@@ -106,7 +106,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
             </div>
             <div className="flex w-full flex-col gap-2">
               <FormField label='Pilih Soal' htmlFor='soals'>
-                <SearchSelect url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
+                <SearchSelect id='soals' url={'/search/soal/' + form.jid} placeholder='Pilih Soal' multiple value={form.soals} onChange={e => {
                   setForm(prev => ({ ...prev, soals: e }));
                 }} />
               </FormField>
@@ -114,13 +114,13 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
                 <Input id='soal_count' type='number' name='soal_count' value={form.soal_count} onChange={handleChange} disabled={status.disabled} />
               </FormField>
               <FormField label='Pilih Ruang' htmlFor='ruangs'>
-                <SearchSelect value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
+                <SearchSelect id='ruangs' value={form.ruangs} multiple placeholder='Pilih Ruang' onChange={e => {
                   setForm(prev => ({ ...prev, ruangs: e }));
                 }} url='/search/ruang' />
               </FormField>
               {operatorLike &&
                 <FormField label='Pilih Penilai' htmlFor='penilais'>
-                  <SearchSelect multiple value={form.penilais} placeholder='Pilih Penilai' onChange={e => {
+                  <SearchSelect id='penilais' multiple value={form.penilais} placeholder='Pilih Penilai' onChange={e => {
                     setForm(prev => ({ ...prev, penilais: e }));
                   }} url='/search/penilai' />
                 </FormField>

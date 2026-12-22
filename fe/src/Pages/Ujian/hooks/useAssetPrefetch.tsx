@@ -86,7 +86,7 @@ export default function useAssetPrefetch() {
       if (typeof navigator === 'undefined') return;
       if (!('serviceWorker' in navigator)) return;
       const tests = Array.isArray(ujian?.peserta_tests) ? ujian.peserta_tests : [];
-      const urls = new Set();
+      const urls = new Set<string>();
 
       tests.forEach((t) => {
         extractImageUrlsFromHtml(t?.text).forEach((u) => urls.add(u));
@@ -101,33 +101,58 @@ export default function useAssetPrefetch() {
       const list = Array.from(urls);
       if (!list.length) return;
 
-      const requestId = `${ujian?.id || 'ujian'}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      setAssetPrefetch({ visible: true, requestId, status: 'start', total: list.length, done: 0 });
-      setAssetPrefetchBlocking(true);
-
-      if (assetPrefetchTimeoutRef.current) {
-        clearTimeout(assetPrefetchTimeoutRef.current);
-        assetPrefetchTimeoutRef.current = null;
-      }
-      if (assetPrefetchHideRef.current) {
-        clearTimeout(assetPrefetchHideRef.current);
-        assetPrefetchHideRef.current = null;
-      }
-      assetPrefetchTimeoutRef.current = setTimeout(() => {
-        assetPrefetchTimeoutRef.current = null;
-        setAssetPrefetch((prev) => {
-          if (String(prev?.requestId || '') !== String(requestId)) return prev;
-          return { ...prev, visible: false };
-        });
+      const warmBrowserCache = () => {
+        // Tanpa service worker aktif, cukup hangatkan cache HTTP browser tanpa memblokir ujian.
         setAssetPrefetchBlocking(false);
-      }, 45000);
-
-      navigator.serviceWorker.ready
-        .then((reg) => {
-          reg?.active?.postMessage({ type: 'CACHE_URLS', urls: list, requestId });
-        })
-        .catch(() => {
+        list.forEach((u) => {
+          try {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = u;
+          } catch (e) {
+          }
         });
+      };
+
+      const requestId = `${ujian?.id || 'ujian'}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const startPrefetch = async () => {
+        let registration: ServiceWorkerRegistration | null = null;
+        try {
+          registration = typeof navigator.serviceWorker.getRegistration === 'function'
+            ? await navigator.serviceWorker.getRegistration()
+            : null;
+        } catch (e) {
+          registration = null;
+        }
+        if (!registration || !registration.active) {
+          warmBrowserCache();
+          return;
+        }
+
+        setAssetPrefetch({ visible: true, requestId, status: 'start', total: list.length, done: 0 });
+        setAssetPrefetchBlocking(true);
+
+        if (assetPrefetchTimeoutRef.current) {
+          clearTimeout(assetPrefetchTimeoutRef.current);
+          assetPrefetchTimeoutRef.current = null;
+        }
+        if (assetPrefetchHideRef.current) {
+          clearTimeout(assetPrefetchHideRef.current);
+          assetPrefetchHideRef.current = null;
+        }
+        assetPrefetchTimeoutRef.current = setTimeout(() => {
+          assetPrefetchTimeoutRef.current = null;
+          setAssetPrefetch((prev) => {
+            if (String(prev?.requestId || '') !== String(requestId)) return prev;
+            return { ...prev, visible: false };
+          });
+          setAssetPrefetchBlocking(false);
+        }, 45000);
+
+        registration.active.postMessage({ type: 'CACHE_URLS', urls: list, requestId });
+      };
+      startPrefetch().catch(() => {
+      });
     } catch (e) {
     }
   }, [extractImageUrlsFromHtml]);

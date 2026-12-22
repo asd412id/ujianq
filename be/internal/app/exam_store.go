@@ -309,6 +309,19 @@ func (a *App) examUpdateMonitor(ctx context.Context, jadwalID, ruang, pesertaID 
 	_ = a.Redis.HSet(ctx, key, pesertaID, examJSON(entry)).Err()
 }
 
+// examSyncMonitorTotalNilai keeps the live monitor entry (when it exists) in
+// sync after a manual score edit; otherwise jadwalMonitor would keep serving
+// the pre-edit total from Redis over the updated database value.
+func (a *App) examSyncMonitorTotalNilai(ctx context.Context, jadwalID, ruang, pesertaID string, totalNilai float64) {
+	if !a.isRedisReady() || jadwalID == "" || ruang == "" || pesertaID == "" {
+		return
+	}
+	key := examMonitorKey(jadwalID, ruang)
+	if a.Redis.HExists(ctx, key, pesertaID).Val() {
+		a.examUpdateMonitor(ctx, jadwalID, ruang, pesertaID, map[string]any{"totalNilai": math.Round(totalNilai*100) / 100})
+	}
+}
+
 func (a *App) examGetDirtyTestIDs(ctx context.Context, loginID string) []string {
 	if !a.isRedisReady() {
 		return nil

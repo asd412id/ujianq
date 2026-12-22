@@ -2,20 +2,20 @@ import axios from 'axios';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useRecoilValue } from 'recoil';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import DeleteModal from '../../components/DeleteModal';
 import TableCard from '../../components/TableCard';
 import Auth from '../../layouts/Auth';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import Form from './Form';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import PageToolbar from '../../components/PageToolbar';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const navigate = useNavigate();
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -85,7 +85,7 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
@@ -113,7 +113,7 @@ export default function Index() {
   };
 
   const errorResponse = (err) => {
-    setStatus((s) => ({ ...s, error: err.response?.data?.message ?? 'Gagal memproses data' }));
+    setStatus((s) => ({ ...s, error: apiErrorMessage(err, 'Gagal memproses data') }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
     setTimeout(() => {
@@ -215,90 +215,102 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-5 w-5 animate-spin' /></div>}
           >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                <TableHead>No.</TableHead>
-                <TableHead>Nama</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Peran</TableHead>
-                <TableHead>Sekolah</TableHead>
-                <TableHead>
-                  <span className='sr-only'>Aksi</span>
-                </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  const sekolah = v?.sekolah;
-                  const hasSekolah = Boolean(sekolah?.id);
-                  const rowNo = (Number(datas?.currentPage) || 0) * (Number(filters.size) || 20) + i + 1;
-                  return (
-                    <TableRow key={v.id || i}>
-                      <TableCell>{rowNo}.</TableCell>
-                      <TableCell className='whitespace-nowrap font-medium text-slate-800'>
-                        {v.name}
-                      </TableCell>
-                      <TableCell className='text-slate-600'>{v.email}</TableCell>
-                      <TableCell className='whitespace-nowrap text-slate-600'>{v.role}</TableCell>
-                      <TableCell className='whitespace-nowrap text-slate-600'>
-                        {sekolah?.name || '-'}
-                      </TableCell>
-                      <TableCell>
-                        <div className='flex justify-end gap-1 whitespace-nowrap'>
-                          <Button
-                            variant='ghost'
-                            size='icon-sm'
-                            aria-label={`Edit ${v.name}`}
-                            onClick={() => {
-                              form.data = {
-                                ...initForm,
-                                id: v.id,
-                                name: v.name || '',
-                                email: v.email || '',
-                                role: v.role || 'OPERATOR',
-                                sekolahId: sekolah?.id || null,
-                                sekolah: sekolah || null,
-                                password: '',
-                                confirm_password: ''
-                              };
-                              form.title = `Ubah Pengguna: ${v.name}`;
-                              form.show = true;
-                              setForm({ ...form });
-                            }}
-                          >
-                            <Pencil className='h-4 w-4' />
-                          </Button>
-                          <Button
-                            variant='ghost'
-                            size='icon-sm'
-                            aria-label={`Hapus ${v.name}`}
-                            onClick={() => {
-                              destroy.link = `/superadmin/users/${v.id}`;
-                              destroy.title = v.name;
-                              destroy.show = true;
-                              setDestroy({ ...destroy });
-                            }}
-                          >
-                            <Trash2 className='h-4 w-4' />
-                          </Button>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            disabled={!hasSekolah}
-                            onClick={() => enterSekolah(sekolah)}
-                            title={hasSekolah ? 'Masuk mode kelola untuk sekolah ini' : 'User ini tidak terikat sekolah'}
-                          >
-                            <Building2 className='w-4 h-4 mr-1' />
-                            Kelola Sekolah
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={Array.isArray(datas?.datas) ? datas.datas : []}
+              rowKey={(v, i) => v.id || i}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'name',
+                  header: 'Nama',
+                  cardTitle: true,
+                  cellClassName: 'whitespace-nowrap',
+                  cell: (v) => <span className='font-medium text-slate-800'>{v.name}</span>,
+                },
+                {
+                  key: 'email',
+                  header: 'Email',
+                  cellClassName: 'text-slate-600',
+                  cell: (v) => v.email,
+                },
+                {
+                  key: 'role',
+                  header: 'Peran',
+                  cellClassName: 'whitespace-nowrap text-slate-600',
+                  cell: (v) => v.role,
+                },
+                {
+                  key: 'sekolah',
+                  header: 'Sekolah',
+                  cellClassName: 'whitespace-nowrap text-slate-600',
+                  cell: (v) => v?.sekolah?.name || '-',
+                },
+                {
+                  key: 'actions',
+                  header: <span className='sr-only'>Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => {
+                    const sekolah = v?.sekolah;
+                    const hasSekolah = Boolean(sekolah?.id);
+                    return (
+                      <div className='flex flex-wrap justify-end gap-1'>
+                        <Button
+                          variant='ghost'
+                          size='icon-sm'
+                          aria-label={`Edit ${v.name}`}
+                          onClick={() => {
+                            form.data = {
+                              ...initForm,
+                              id: v.id,
+                              name: v.name || '',
+                              email: v.email || '',
+                              role: v.role || 'OPERATOR',
+                              sekolahId: sekolah?.id || null,
+                              sekolah: sekolah || null,
+                              password: '',
+                              confirm_password: ''
+                            };
+                            form.title = `Ubah Pengguna: ${v.name}`;
+                            form.show = true;
+                            setForm({ ...form });
+                          }}
+                        >
+                          <Pencil className='h-4 w-4' />
+                        </Button>
+                        <Button
+                          variant='ghost'
+                          size='icon-sm'
+                          aria-label={`Hapus ${v.name}`}
+                          onClick={() => {
+                            destroy.link = `/superadmin/users/${v.id}`;
+                            destroy.title = v.name;
+                            destroy.show = true;
+                            setDestroy({ ...destroy });
+                          }}
+                        >
+                          <Trash2 className='h-4 w-4' />
+                        </Button>
+                        <Button
+                          size='sm'
+                          variant='outline'
+                          disabled={!hasSekolah}
+                          onClick={() => enterSekolah(sekolah)}
+                          title={hasSekolah ? 'Masuk mode kelola untuk sekolah ini' : 'User ini tidak terikat sekolah'}
+                        >
+                          <Building2 className='w-4 h-4 mr-1' />
+                          Kelola Sekolah
+                        </Button>
+                      </div>
+                    );
+                  },
+                },
+              ]}
+            />
           </InfiniteScroll>
         </TableCard>
       </div>

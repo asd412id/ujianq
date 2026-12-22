@@ -11,8 +11,7 @@ import TableCard from '../../components/TableCard';
 import dateFormat from 'dateformat';
 import Auth from '../../layouts/Auth';
 import Form from './Form';
-import { useRecoilValue } from 'recoil';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import DaftarHadir from './DaftarHadir';
 import DaftarNilai from './DaftarNilai';
 import MonitorConfirm from './MonitorConfirm';
@@ -23,10 +22,11 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Loader2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const { jid } = useParams();
   const [datas, setDatas] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -92,7 +92,7 @@ export default function Index() {
     setStatus((s) => ({
       ...s,
       loaded: true,
-      error: err?.response?.data?.message ?? err
+      error: apiErrorMessage(err)
     }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -106,7 +106,7 @@ export default function Index() {
       const res = await axios.get(`/jadwal-kategories/${jid}`);
       setTitle(res.data.name);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
+      errorResponse(error);
     }
   }, [errorResponse, jid]);
 
@@ -138,7 +138,7 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
@@ -285,146 +285,143 @@ export default function Index() {
               loader={<div className='flex justify-center p-2'><Loader2 className='h-5 w-5 animate-spin' /></div>}
             >
               <div className="no-v-scroll">
-                <Table className='w-full'>
-                  <TableHeader>
-                    <TableRow>
-                    <TableHead>
-                      No.
-                    </TableHead>
-                    <TableHead>
-                      Nama Jadwal
-                    </TableHead>
-                    <TableHead>
-                      Peserta
-                    </TableHead>
-                    <TableHead>
-                      Soal
-                    </TableHead>
-                    <TableHead>
-                      Waktu
-                    </TableHead>
-                    <TableHead>
-                      Durasi
-                    </TableHead>
-                    <TableHead>
-                      Status
-                    </TableHead>
-                    <TableHead>
-                      <span className="sr-only">
-                        Edit
-                      </span>
-                    </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                      return <TableRow key={v.id}>
-                        <TableCell>
-                          {i + 1}.
-                        </TableCell>
-                        <TableCell className="text-gray-900">
-                          <div className="flex flex-col">
-                            <span className='font-semibold'>{v.name}</span>
-                            {v.desc !== null &&
-                              <span className='text-xs italic'>{v.desc}</span>
+                <DataTable
+                  rows={Array.isArray(datas?.datas) ? datas.datas : []}
+                  rowKey={(v) => v.id}
+                  columns={[
+                    {
+                      key: 'no',
+                      header: 'No.',
+                      cardIndex: true,
+                      cell: (_v, i) => `${i + 1}.`,
+                    },
+                    {
+                      key: 'name',
+                      header: 'Nama Jadwal',
+                      cardTitle: true,
+                      cellClassName: 'text-gray-900',
+                      cell: (v) => (
+                        <div className='flex flex-col'>
+                          <span className='font-semibold'>{v.name}</span>
+                          {v.desc !== null &&
+                            <span className='text-xs italic'>{v.desc}</span>
+                          }
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'pesertas',
+                      header: 'Peserta',
+                      cell: (v) => v.pesertas.length,
+                    },
+                    {
+                      key: 'soal_count',
+                      header: 'Soal',
+                      cell: (v) => v.soal_count,
+                    },
+                    {
+                      key: 'waktu',
+                      header: 'Waktu',
+                      cardBlock: true,
+                      cell: (v) => (
+                        <div className='flex gap-1 flex-wrap'>
+                          <Badge className='whitespace-nowrap' variant='success'>{dateFormat(v.start, 'dd-mmm-yyyy HH:MM')}</Badge>
+                          <Badge className='whitespace-nowrap' variant='destructive'>{dateFormat(v.end, 'dd-mmm-yyyy HH:MM')}</Badge>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'duration',
+                      header: 'Durasi',
+                      cell: (v) => `${v.duration} Menit`,
+                    },
+                    {
+                      key: 'active',
+                      header: 'Status',
+                      cell: (v) => (
+                        <div className='flex'>
+                          {v.active ? <Badge className='whitespace-nowrap' variant='success'>Aktif</Badge> : <Badge className='whitespace-nowrap' variant='destructive'>Tidak Aktif</Badge>}
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'actions',
+                      header: <span className='sr-only'>Aksi</span>,
+                      cardAction: true,
+                      cell: (v) => (
+                        <div className='flex justify-end'>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant='ghost' size='icon-sm' aria-label='Aksi jadwal'><HiCog className='h-4 w-4' /></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align='end'>
+                            <DropdownMenuItem onClick={() => {
+                              setprintDaftarHadir(prev => ({
+                                ...prev,
+                                show: true,
+                                data: v
+                              }));
+                            }}>
+                              <GoChecklist className='mr-2 h-4 w-4' />Daftar Hadir
+                            </DropdownMenuItem>
+                            {v.active &&
+                              <Link to={`/jadwal/${jid}/${v.id}/monitor`}>
+                                <DropdownMenuItem><MdMonitor className='mr-2 h-4 w-4' />Monitoring Peserta</DropdownMenuItem>
+                              </Link>
                             }
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {v.pesertas.length}
-                        </TableCell>
-                        <TableCell>
-                          {v.soal_count}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex gap-1 flex-wrap">
-                            <Badge className='whitespace-nowrap' variant='success'>{dateFormat(v.start, 'dd-mmm-yyyy HH:MM')}</Badge>
-                            <Badge className='whitespace-nowrap' variant='destructive'>{dateFormat(v.end, 'dd-mmm-yyyy HH:MM')}</Badge>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {v.duration} Menit
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex">
-                            {v.active ? <Badge className='whitespace-nowrap' variant='success'>Aktif</Badge> : <Badge className='whitespace-nowrap' variant='destructive'>Tidak Aktif</Badge>}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-end">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant='ghost' size='icon-sm' aria-label='Aksi jadwal'><HiCog className='h-4 w-4' /></Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align='end'>
-                              <DropdownMenuItem onClick={() => {
-                                setprintDaftarHadir(prev => ({
-                                  ...prev,
-                                  show: true,
-                                  data: v
-                                }));
-                              }}>
-                                <GoChecklist className='mr-2 h-4 w-4' />Daftar Hadir
-                              </DropdownMenuItem>
-                              {v.active &&
-                                <Link to={`/jadwal/${jid}/${v.id}/monitor`}>
-                                  <DropdownMenuItem><MdMonitor className='mr-2 h-4 w-4' />Monitoring Peserta</DropdownMenuItem>
+                            {!v.active &&
+                              <>
+                                <Link to={`/jadwal/${jid}/${v.id}/penilaian`}>
+                                  <DropdownMenuItem><BsUiChecks className='mr-2 h-4 w-4' />Periksa Ujian</DropdownMenuItem>
                                 </Link>
-                              }
-                              {!v.active &&
-                                <>
-                                  <Link to={`/jadwal/${jid}/${v.id}/penilaian`}>
-                                    <DropdownMenuItem><BsUiChecks className='mr-2 h-4 w-4' />Periksa Ujian</DropdownMenuItem>
-                                  </Link>
-                              <DropdownMenuItem onClick={() => {
-                                    setprintNilai(prev => ({
-                                      ...prev,
-                                      show: true,
-                                      data: v
-                                    }));
-                                  }}>
-                                    <HiCloudDownload className='mr-2 h-4 w-4' />Unduh Nilai
-                                  </DropdownMenuItem>
-                                </>
-                              }
-                              <DropdownMenuItem onClick={() => {
-                                setConfirm(prev => ({
-                                  ...prev,
-                                  text: `Yakin ingin mereset login peserta pada jadwal ini?`,
-                                  url: `/jadwals/${jid}/${v.id}/resetlogin`,
-                                  show: true
-                                }));
-                              }}>
-                                <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => {
-                                setForm(prev => ({
-                                  ...prev,
-                                  data: { ...initForm, ...v, start: new Date(v.start), end: new Date(v.end), ruangs: v.pesertas, penilais: v.users },
-                                  show: true,
-                                  title: `Ubah Data ${v.name}`
-                                }));
-                              }}>
-                                <HiPencil className='mr-2 h-4 w-4' />Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => {
-                                setDestroy(prev => ({
-                                  ...prev,
-                                  link: `/jadwals/${jid}/${v.id}`,
-                                  title: v.name,
-                                  show: true
-                                }));
-                              }}>
-                                <HiTrash className='mr-2 h-4 w-4' />Hapus
-                              </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    })}
-                  </TableBody>
-                </Table>
+                            <DropdownMenuItem onClick={() => {
+                                  setprintNilai(prev => ({
+                                    ...prev,
+                                    show: true,
+                                    data: v
+                                  }));
+                                }}>
+                                  <HiCloudDownload className='mr-2 h-4 w-4' />Unduh Nilai
+                                </DropdownMenuItem>
+                              </>
+                            }
+                            <DropdownMenuItem onClick={() => {
+                              setConfirm(prev => ({
+                                ...prev,
+                                text: `Yakin ingin mereset login peserta pada jadwal ini?`,
+                                url: `/jadwals/${jid}/${v.id}/resetlogin`,
+                                show: true
+                              }));
+                            }}>
+                              <AiOutlineLogout className='mr-2 h-4 w-4' />Reset Login
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => {
+                              setForm(prev => ({
+                                ...prev,
+                                data: { ...initForm, ...v, start: new Date(v.start), end: new Date(v.end), ruangs: (v.pesertas || []).map((p: any) => ({ id: p.text, text: p.text })), penilais: v.users },
+                                show: true,
+                                title: `Ubah Data ${v.name}`
+                              }));
+                            }}>
+                              <HiPencil className='mr-2 h-4 w-4' />Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => {
+                              setDestroy(prev => ({
+                                ...prev,
+                                link: `/jadwals/${jid}/${v.id}`,
+                                title: v.name,
+                                show: true
+                              }));
+                            }}>
+                              <HiTrash className='mr-2 h-4 w-4' />Hapus
+                            </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
               </div>
             </InfiniteScroll>
           </TableCard>

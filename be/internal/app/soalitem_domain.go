@@ -601,12 +601,21 @@ func soalitemImportHandler(a *App) http.HandlerFunc {
 func soalitemDeleteHandler(a *App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		soalID, id, sekolahID := r.PathValue("soalid"), r.PathValue("id"), currentSekolahID(r)
+		if !uuidPattern.MatchString(id) || !uuidPattern.MatchString(soalID) || !uuidPattern.MatchString(sekolahID) {
+			writeError(w, 404, "Data tidak ditemukan")
+			return
+		}
 		var old *string
-		if err := a.DB.QueryRow(r.Context(), `SELECT assets FROM soal_items si JOIN soals s ON s.id=si."soalId" JOIN soal_kategories k ON k.id=s."soalKategoryId" WHERE si.id=$1::uuid AND si."soalId"=$2::uuid AND k."sekolahId"=$3::uuid`, id, soalID, sekolahID).Scan(&old); err != nil && err != pgx.ErrNoRows {
+		if err := a.DB.QueryRow(r.Context(), `SELECT assets FROM soal_items si JOIN soals s ON s.id=si."soalId" JOIN soal_kategories k ON k.id=s."soalKategoryId" WHERE si.id=$1::uuid AND si."soalId"=$2::uuid AND k."sekolahId"=$3::uuid`, id, soalID, sekolahID).Scan(&old); err != nil {
+			if err == pgx.ErrNoRows {
+				writeError(w, 404, "Data tidak ditemukan")
+				return
+			}
 			writeError(w, 500, "Data gagal dihapus")
 			return
 		}
-		if _, err := a.DB.Exec(r.Context(), `DELETE FROM soal_items WHERE id=$1::uuid AND "soalId"=$2::uuid`, id, soalID); err != nil {
+		if _, err := a.DB.Exec(r.Context(), `DELETE FROM soal_items si USING soals s, soal_kategories k
+			WHERE si.id=$1::uuid AND si."soalId"=$2::uuid AND s.id=si."soalId" AND k.id=s."soalKategoryId" AND k."sekolahId"=$3::uuid`, id, soalID, sekolahID); err != nil {
 			writeError(w, 500, "Data gagal dihapus")
 			return
 		}

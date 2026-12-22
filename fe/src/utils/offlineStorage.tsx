@@ -135,8 +135,9 @@ export async function clearExamCache(examId) {
   // localStorage legacy
   lsRemove(`${LS_PREFIX}${examId}:jawaban`);
   lsRemove(`${LS_PREFIX}${examId}:progress`);
+  lsRemove(`${LS_PREFIX}${examId}:pendingFinish`);
   try {
-    const activeId = localStorage.getItem('ujian:activeExamId');
+    const activeId = lsGet('ujian:activeExamId');
     if (String(activeId || '') === String(examId)) {
       lsRemove('ujian:activeExamId');
       lsRemove('ujian:activeExamData');
@@ -150,10 +151,19 @@ export async function clearExamCache(examId) {
 
 export async function cleanupOldExams(maxAgeMs = 24 * 60 * 60 * 1000) {
   const cutoff = Date.now() - maxAgeMs;
+  let activeExamId = '';
+  let dexieAvailable = false;
   try {
-    const oldJawaban = await db.jawaban.filter(r => (r.updatedAt || 0) < cutoff).toArray();
-    const oldProgress = await db.progress.filter(r => (r.updatedAt || 0) < cutoff).toArray();
-    const oldSnapshots = await db.examSnapshot.filter(r => (r.updatedAt || 0) < cutoff).toArray();
+    const activeMeta = await db.meta.get('activeExamId');
+    activeExamId = String(activeMeta?.value ?? '');
+    dexieAvailable = true;
+  } catch { /* noop */ }
+
+  try {
+    const isExpired = (r) => (r.updatedAt || 0) < cutoff && String(r.examId) !== activeExamId;
+    const oldJawaban = await db.jawaban.filter(isExpired).toArray();
+    const oldProgress = await db.progress.filter(isExpired).toArray();
+    const oldSnapshots = await db.examSnapshot.filter(isExpired).toArray();
 
     const ids = new Set([
       ...oldJawaban.map(r => r.examId),
@@ -168,14 +178,24 @@ export async function cleanupOldExams(maxAgeMs = 24 * 60 * 60 * 1000) {
     }
   } catch { /* noop */ }
 
-  // Also clean legacy localStorage ujian keys (best-effort)
+  // Legacy localStorage keys are the fallback store when IndexedDB is
+  // unavailable; only clean them once Dexie is actually usable.
+  if (!dexieAvailable) return;
+
+  // Also clean migrated legacy localStorage ujian keys (best-effort), never the active exam.
   try {
+    const legacyActiveId = activeExamId || String(lsGet('ujian:activeExamId') || '');
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('ujian:') && (k.endsWith(':jawaban') || k.endsWith(':progress'))) {
-        keys.push(k);
-      }
+      if (!k || !k.startsWith('ujian:')) continue;
+      if (!k.endsWith(':jawaban') && !k.endsWith(':progress') && !k.endsWith(':pendingFinish')) continue;
+      if (legacyActiveId && (
+        k === `${LS_PREFIX}${legacyActiveId}:jawaban` ||
+        k === `${LS_PREFIX}${legacyActiveId}:progress` ||
+        k === `${LS_PREFIX}${legacyActiveId}:pendingFinish`
+      )) continue;
+      keys.push(k);
     }
     keys.forEach(k => lsRemove(k));
   } catch { /* noop */ }
@@ -224,7 +244,7 @@ export async function migrateLegacyData() {
     }
 
     // Migrate active exam snapshot
-    const activeId = localStorage.getItem('ujian:activeExamId');
+    const activeId = lsGet('ujian:activeExamId');
     const activeData = lsGet('ujian:activeExamData');
     if (activeId && activeData) {
       await db.examSnapshot.put({ examId: activeId, data: activeData, updatedAt: Date.now() });

@@ -1,17 +1,17 @@
 import axios from 'axios';
 import React, { useState, useEffect } from 'react';
-import { useSetRecoilState } from 'recoil';
 import { AlertCircle, CheckCircle2, Loader2, LogIn } from 'lucide-react';
 import logo from '../assets/logo512.png';
-import { userDataAtom } from '../recoil/atom/userAtom';
+import { useAppStore } from '../store/appStore';
 import PasswordInput from '../components/PasswordInput';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
 import { Alert, AlertDescription } from '../components/ui/alert';
+import { apiErrorMessage } from '../lib/apiError';
 
 export default function Login() {
-  const setUserData = useSetRecoilState(userDataAtom);
+  const setUserData = useAppStore((state) => state.setUserData);
   const [formData, setFormData] = useState({
     username: '',
     password: ''
@@ -48,7 +48,7 @@ export default function Login() {
         }
       })
       .catch((err) => {
-        setError(err?.response?.data?.message ?? 'Gagal login');
+        setError(apiErrorMessage(err, 'Gagal login'));
         setLoading(false);
       });
   };

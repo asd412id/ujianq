@@ -5,8 +5,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { Loader2 } from 'lucide-react';
-import { useRecoilState, useRecoilValue } from 'recoil';
-import { userDataAtom } from '../../recoil/atom/userAtom';
+import { useAppStore } from '../../store/appStore';
 import html2pdf from 'html2pdf.js';
 
 import { BsFilePdf, BsPrinter } from 'react-icons/bs';
@@ -16,8 +15,8 @@ import { TbCircleDot } from 'react-icons/tb';
 import Xarrow, { useXarrow, Xwrapper } from 'react-xarrows';
 import { generateColor, prepareHtml2PdfElement, printElementInNewWindow } from '../../utils/Helpers';
 import md5 from 'md5';
-import { lID, lInterval } from '../../recoil/atom/LineHelper';
 import SafeHtml from '../../components/SafeHtml';
+import { apiErrorMessage } from '../../lib/apiError';
 
 const JdPdfOverlay = ({ containerRef, s }: any) => {
   const [lines, setLines] = useState([]);
@@ -188,9 +187,11 @@ export default function DaftarSoal({ data, open, onClose }: any) {
   const [show, setShow] = useState(false);
   const [soal, setSoal] = useState(null);
   const [error, setError] = useState(null);
-  const [lint, setLint] = useRecoilState(lInterval)
-  const [lineId, setLineId] = useRecoilState(lID);
-  const userData = useRecoilValue(userDataAtom);
+  const lint = useAppStore((state) => state.lineInterval);
+  const setLint = useAppStore((state) => state.setLineInterval);
+  const lineId = useAppStore((state) => state.lineId);
+  const setLineId = useAppStore((state) => state.setLineId);
+  const userData = useAppStore((state) => state.userData);
   const [process, setProcess] = useState(false);
   const [print, setPrint] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -214,7 +215,7 @@ export default function DaftarSoal({ data, open, onClose }: any) {
       const res = await axios.get(`/soals/${data.soalKategoryId}/${data.id}`);
       setSoal(res.data);
     } catch (error) {
-      setError('Terjadi kesalahan. Silakan coba lagi.');
+      setError(apiErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -403,7 +404,7 @@ export default function DaftarSoal({ data, open, onClose }: any) {
                                   : s.type === 'PGK' ?
                                     <div className="flex flex-col gap-1">
                                       {s.options.map(v => {
-                                        return <div key={v.key} className={`flex gap-2 ${s.corrects[v.key] ? 'text-green-600' : 'text-red-600'}`}>
+                                        return <div key={v.key} className={`flex gap-2 ${s.corrects[v.key] ? 'text-green-700' : 'text-red-700'}`}>
                                           <span className={(s.corrects[v.key] ? 'pt-1 ' : 'pt-1 ') + (process && '!pt-3')}>{s.corrects[v.key] ? <FaCheck className='w-4 h-4' /> : <FaTimes className='w-4 h-4' />}</span>
                                           <SafeHtml html={v.text} />
                                         </div>

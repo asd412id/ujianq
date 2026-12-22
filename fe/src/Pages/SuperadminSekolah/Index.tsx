@@ -13,8 +13,9 @@ import { formatBytes } from '../../utils/Helpers';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import PageToolbar from '../../components/PageToolbar';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const navigate = useNavigate();
@@ -110,7 +111,7 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
@@ -131,7 +132,7 @@ export default function Index() {
     setStatus((s) => ({
       ...s,
       loaded: true,
-      error: err?.response?.data?.message ?? 'Gagal memproses data'
+      error: apiErrorMessage(err, 'Gagal memproses data')
     }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -268,123 +269,154 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-5 w-5 animate-spin' /></div>}
           >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                <TableHead>No.</TableHead>
-                <TableHead>Nama Sekolah</TableHead>
-                <TableHead className='whitespace-nowrap'>User</TableHead>
-                <TableHead className='whitespace-nowrap'>Kuota</TableHead>
-                <TableHead className='whitespace-nowrap'>Terpakai</TableHead>
-                <TableHead className='whitespace-nowrap'>Kelola</TableHead>
-                <TableHead className='whitespace-nowrap'>Backup</TableHead>
-                <TableHead>
-                  <span className='sr-only'>Edit</span>
-                </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {datas?.datas.map((v, i) => {
-                  const max = Number(v.maxStorageBytes) || 0;
-                  const used = Number(v.storageUsedBytes) || 0;
-                  const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
-                  const operatorCount = Number(v.operatorCount) || 0;
-                  const penilaiCount = Number(v.penilaiCount) || 0;
-
-                  return (
-                    <TableRow key={v.id}>
-                      <TableCell>{i + 1}.</TableCell>
-                      <TableCell className='whitespace-nowrap font-medium text-slate-800'>
-                        {v.name}
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap text-slate-600'>
-                        <div className='flex flex-wrap gap-1'>
-                          <Badge variant='secondary' className='whitespace-nowrap'>OP: {operatorCount}</Badge>
-                          <Badge variant='outline' className='whitespace-nowrap'>PN: {penilaiCount}</Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap text-slate-600'>
-                        {max > 0 ? formatBytes(max) : 'Tidak dibatasi'}
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap text-slate-600'>
-                        <div className='flex flex-col'>
-                          <span>{formatBytes(used)}</span>
-                          {max > 0 && <span className='text-xs text-slate-500'>{percent}%</span>}
-                        </div>
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap'>
-                        <Button
-                          size='sm'
-                          onClick={() => {
-                            const sid = String(v.id);
-                            localStorage.setItem('activeSekolahId', sid);
-                            localStorage.setItem('activeSekolahName', String(v.name || ''));
-                            axios.defaults.headers.common['X-Sekolah-Id'] = sid;
-                            navigate('/');
-                          }}
-                        >
-                          Kelola
-                        </Button>
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap'>
-                        <div className='flex flex-wrap gap-1'>
-                          <Button
-                            size='sm'
-                            disabled={false}
-                            onClick={() => openBackup(v)}
-                          >
-                            Backup
-                          </Button>
-                          <Button
-                            size='sm'
-                            variant='destructive'
-                            disabled={false}
-                            onClick={() => openRestore(v)}
-                          >
-                            Restore
-                          </Button>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className='flex justify-end gap-1 whitespace-nowrap'>
-                          <Button
-                            variant='ghost'
-                            size='icon-sm'
-                            aria-label={`Edit ${v.name}`}
-                            onClick={() => {
-                              form.data = {
-                                ...initForm,
-                                id: v.id,
-                                name: v.name,
-                                maxStorageMb: max > 0 ? Math.round(max / (1024 * 1024)) : 0
-                              };
-                              form.show = true;
-                              form.title = `Ubah Sekolah ${v.name}`;
-                              setForm({ ...form });
-                            }}
-                          >
-                            <Pencil className='h-4 w-4' />
-                          </Button>
-                          <Button
-                            variant='ghost'
-                            size='icon-sm'
-                            aria-label={`Hapus ${v.name}`}
-                            onClick={() => {
-                              destroy.link = `/superadmin/sekolahs/${v.id}`;
-                              destroy.title = v.name;
-                              destroy.show = true;
-                              setDestroy({ ...destroy });
-                            }}
-                          >
-                            <Trash2 className='h-4 w-4' />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={Array.isArray(datas?.datas) ? datas.datas : []}
+              rowKey={(v) => v.id}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'name',
+                  header: 'Nama Sekolah',
+                  cardTitle: true,
+                  cellClassName: 'whitespace-nowrap',
+                  cell: (v) => <span className='font-medium text-slate-800'>{v.name}</span>,
+                },
+                {
+                  key: 'users',
+                  header: 'User',
+                  headClassName: 'whitespace-nowrap',
+                  cellClassName: 'whitespace-nowrap text-slate-600',
+                  cell: (v) => {
+                    const operatorCount = Number(v.operatorCount) || 0;
+                    const penilaiCount = Number(v.penilaiCount) || 0;
+                    return (
+                      <div className='flex flex-wrap gap-1'>
+                        <Badge variant='secondary' className='whitespace-nowrap'>OP: {operatorCount}</Badge>
+                        <Badge variant='outline' className='whitespace-nowrap'>PN: {penilaiCount}</Badge>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'kuota',
+                  header: 'Kuota',
+                  headClassName: 'whitespace-nowrap',
+                  cellClassName: 'whitespace-nowrap text-slate-600',
+                  cell: (v) => {
+                    const max = Number(v.maxStorageBytes) || 0;
+                    return max > 0 ? formatBytes(max) : 'Tidak dibatasi';
+                  },
+                },
+                {
+                  key: 'terpakai',
+                  header: 'Terpakai',
+                  headClassName: 'whitespace-nowrap',
+                  cellClassName: 'whitespace-nowrap text-slate-600',
+                  cell: (v) => {
+                    const max = Number(v.maxStorageBytes) || 0;
+                    const used = Number(v.storageUsedBytes) || 0;
+                    const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+                    return (
+                      <div className='flex flex-col'>
+                        <span>{formatBytes(used)}</span>
+                        {max > 0 && <span className='text-xs text-slate-500'>{percent}%</span>}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'kelola',
+                  header: 'Kelola',
+                  headClassName: 'whitespace-nowrap',
+                  cardAction: true,
+                  cell: (v) => (
+                    <Button
+                      size='sm'
+                      onClick={() => {
+                        const sid = String(v.id);
+                        localStorage.setItem('activeSekolahId', sid);
+                        localStorage.setItem('activeSekolahName', String(v.name || ''));
+                        axios.defaults.headers.common['X-Sekolah-Id'] = sid;
+                        navigate('/');
+                      }}
+                    >
+                      Kelola
+                    </Button>
+                  ),
+                },
+                {
+                  key: 'backup',
+                  header: 'Backup',
+                  headClassName: 'whitespace-nowrap',
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className='flex flex-wrap gap-1'>
+                      <Button
+                        size='sm'
+                        disabled={false}
+                        onClick={() => openBackup(v)}
+                      >
+                        Backup
+                      </Button>
+                      <Button
+                        size='sm'
+                        variant='destructive'
+                        disabled={false}
+                        onClick={() => openRestore(v)}
+                      >
+                        Restore
+                      </Button>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: <span className='sr-only'>Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className='flex justify-end gap-1'>
+                      <Button
+                        variant='ghost'
+                        size='icon-sm'
+                        aria-label={`Edit ${v.name}`}
+                        onClick={() => {
+                          const max = Number(v.maxStorageBytes) || 0;
+                          form.data = {
+                            ...initForm,
+                            id: v.id,
+                            name: v.name,
+                            maxStorageMb: max > 0 ? Math.round(max / (1024 * 1024)) : 0
+                          };
+                          form.show = true;
+                          form.title = `Ubah Sekolah ${v.name}`;
+                          setForm({ ...form });
+                        }}
+                      >
+                        <Pencil className='h-4 w-4' />
+                      </Button>
+                      <Button
+                        variant='ghost'
+                        size='icon-sm'
+                        aria-label={`Hapus ${v.name}`}
+                        onClick={() => {
+                          destroy.link = `/superadmin/sekolahs/${v.id}`;
+                          destroy.title = v.name;
+                          destroy.show = true;
+                          setDestroy({ ...destroy });
+                        }}
+                      >
+                        <Trash2 className='h-4 w-4' />
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </InfiniteScroll>
         </TableCard>
       </div>

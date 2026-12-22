@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Input } from '../../components/ui/input';
 import { NativeSelect } from '../../components/ui/native-select';
 import FormField from '../../components/FormField';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Ubah Pengguna', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
@@ -60,7 +61,7 @@ export default function Form({ open = false, data = {}, title = 'Ubah Pengguna',
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message ?? 'Gagal menyimpan data';
+      status.error = apiErrorMessage(error, 'Gagal menyimpan data');
       status.disabled = false;
       setStatus({ ...status });
     }
@@ -91,6 +92,7 @@ export default function Form({ open = false, data = {}, title = 'Ubah Pengguna',
 
           <FormField label='Sekolah' htmlFor='sekolahId' hint='Kosongkan untuk melepas user dari sekolah.'>
             <SearchSelect
+              id='sekolahId'
               value={form?.sekolahId ? { id: form.sekolahId, text: form?.sekolah?.name || form.sekolahId } : null}
               placeholder='Pilih sekolah (opsional)'
               onChange={(e) => {
@@ -103,11 +105,11 @@ export default function Form({ open = false, data = {}, title = 'Ubah Pengguna',
           </FormField>
 
           <FormField label={form?.id ? 'Password Baru (opsional)' : 'Password'} htmlFor='password'>
-            <PasswordInput name='password' value={form?.password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
+            <PasswordInput id='password' name='password' value={form?.password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
           </FormField>
 
           <FormField label={form?.id ? 'Ulang Password Baru' : 'Ulang Password'} htmlFor='confirm_password'>
-            <PasswordInput name='confirm_password' value={form?.confirm_password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
+            <PasswordInput id='confirm_password' name='confirm_password' value={form?.confirm_password || ''} onChange={handleChange} disabled={status.disabled} autoComplete='new-password' required={!form?.id} />
           </FormField>
         </DialogBody>
         <DialogFooter>

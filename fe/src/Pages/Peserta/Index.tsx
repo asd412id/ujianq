@@ -18,8 +18,9 @@ import SafeHtml from '../../components/SafeHtml';
 import PageToolbar from '../../components/PageToolbar';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../../components/ui/dropdown-menu';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const [datas, setDatas] = useState(null);
@@ -30,6 +31,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
     search: '',
@@ -71,7 +74,7 @@ export default function Index() {
     setStatus((s) => ({
       ...s,
       loaded: true,
-      error: 'Terjadi kesalahan. Silakan coba lagi.'
+      error: apiErrorMessage(err)
     }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -91,7 +94,12 @@ export default function Index() {
   }, [errorResponse]);
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/pesertas?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -113,10 +121,15 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: 'Terjadi kesalahan. Silakan coba lagi.'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size]);
 
@@ -310,7 +323,7 @@ export default function Index() {
                 <Button type='button' size='sm' variant='outline' className='text-success'><BsFileSpreadsheet /> Excel</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end'>
-                <DropdownMenuItem onClick={() => handleDownload('/templates/template_peserta.xlsx', 'DATA PESERTA UJIAN.xlsx')}>
+                <DropdownMenuItem onClick={() => handleDownload('/templates/template_peserta.xlsx', 'DATA PESERTA UJIAN.xlsx', (err) => errorResponse(err))}>
                   <HiCloudDownload /> Download Template Excel
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => { if (status.loaded) uexcel.current.click(); }}>
@@ -337,45 +350,63 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table className='w-full'>
-                <TableHeader><TableRow>
-                  <TableHead>No.</TableHead>
-                  <TableHead>Nama</TableHead>
-                  <TableHead>Nomor Peserta</TableHead>
-                  <TableHead>Jenis Kelamin</TableHead>
-                  <TableHead>Ruang</TableHead>
-                  <TableHead><span className="sr-only">Aksi</span></TableHead>
-                </TableRow></TableHeader>
-                <TableBody>
-                  {datas?.datas.length > 0 && datas?.datas.map((v, i) => {
-                    return <TableRow key={v.id}>
-                      <TableCell>{i + 1}.</TableCell>
-                      <TableCell className="whitespace-nowrap font-medium">{v.name}</TableCell>
-                      <TableCell><span className='text-muted-foreground'>{v.username}</span></TableCell>
-                      <TableCell>{v.jk === 'L' ? 'Laki-Laki' : 'Perempuan'}</TableCell>
-                      <TableCell>{v.ruang}</TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1 whitespace-nowrap">
-                          {v.token !== null &&
-                            <Button variant='ghost' size='icon-sm' aria-label='Reset login peserta' title='Reset Login'
-                              onClick={() => {
-                                setConfirm({ text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`, url: `/pesertas/${v.id}/reset`, show: true });
-                              }}><RotateCcw /></Button>
-                          }
-                          <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
+              <DataTable
+                rows={Array.isArray(datas?.datas) ? datas.datas : []}
+                rowKey={(v) => v.id}
+                columns={[
+                  {
+                    key: 'no',
+                    header: 'No.',
+                    cardIndex: true,
+                    cell: (_v, i) => `${i + 1}.`,
+                  },
+                  {
+                    key: 'name',
+                    header: 'Nama',
+                    cardTitle: true,
+                    cellClassName: 'whitespace-nowrap font-medium',
+                    cell: (v) => v.name,
+                  },
+                  {
+                    key: 'username',
+                    header: 'Nomor Peserta',
+                    cell: (v) => <span className='text-muted-foreground'>{v.username}</span>,
+                  },
+                  {
+                    key: 'jk',
+                    header: 'Jenis Kelamin',
+                    cell: (v) => v.jk === 'L' ? 'Laki-Laki' : 'Perempuan',
+                  },
+                  {
+                    key: 'ruang',
+                    header: 'Ruang',
+                    cell: (v) => v.ruang,
+                  },
+                  {
+                    key: 'actions',
+                    header: <span className="sr-only">Aksi</span>,
+                    cardAction: true,
+                    cell: (v) => (
+                      <div className="flex justify-end gap-1">
+                        {v.token !== null &&
+                          <Button variant='ghost' size='icon-sm' aria-label='Reset login peserta' title='Reset Login'
                             onClick={() => {
-                              setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
-                            }}><Pencil /></Button>
-                          <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
-                            onClick={() => {
-                              setDestroy({ link: `/pesertas/${v.id}`, title: v.name, show: true });
-                            }}><Trash2 /></Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  })}
-                </TableBody>
-              </Table>
+                              setConfirm({ text: `Yakin ingin mereset login<br/><b>${escapeHtml(v.name)}</b>?<br/>Peserta akan logout dari perangkat!`, url: `/pesertas/${v.id}/reset`, show: true });
+                            }}><RotateCcw /></Button>
+                        }
+                        <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
+                          onClick={() => {
+                            setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
+                          }}><Pencil /></Button>
+                        <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
+                          onClick={() => {
+                            setDestroy({ link: `/pesertas/${v.id}`, title: v.name, show: true });
+                          }}><Trash2 /></Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
             </InfiniteScroll>
         </TableCard>
       </div>

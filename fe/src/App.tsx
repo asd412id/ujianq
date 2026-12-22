@@ -1,14 +1,15 @@
 import axios from 'axios';
 import { useEffect, useState } from 'react';
-import { useRecoilState } from 'recoil';
 import Login from './Pages/Login';
-import { userDataAtom } from './recoil/atom/userAtom';
+import { useAppStore } from './store/appStore';
+import { clearSession } from './lib/session';
 import Routes from './Routes/WebRoutes';
 import { Loader2 } from 'lucide-react';
 
 function App() {
   const [loading, setLoading] = useState(true);
-  const [userData, setUserData] = useRecoilState(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
+  const setUserData = useAppStore((state) => state.setUserData);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -25,21 +26,21 @@ function App() {
     }
 
     axios.get('/check', { signal: controller.signal }).then(res => {
-      setUserData(res.data);
-      try {
-        localStorage.setItem('userData', JSON.stringify(res.data));
-      } catch (e) {
+      if (res.data == null) {
+        clearSession();
+      } else {
+        setUserData(res.data);
+        try {
+          localStorage.setItem('userData', JSON.stringify(res.data));
+        } catch (e) {
+        }
       }
       setLoading(false);
     }).catch(err => {
       if (axios.isCancel(err)) return;
       const status = err?.response?.status;
       if (status === 401 || status === 403) {
-        setUserData(null);
-        try {
-          localStorage.removeItem('userData');
-        } catch (e) {
-        }
+        clearSession();
       } else {
         if (!cached) {
           setUserData(null);

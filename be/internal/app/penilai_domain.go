@@ -43,26 +43,49 @@ func penilaiListHandler(a *App) http.HandlerFunc {
 			writeError(w, 500, "Tidak dapat mengambil data")
 			return
 		}
-		defer rows.Close()
-		datas := make([]map[string]any, 0)
+		type penilaiRow struct{ ID, Name, Email string }
+		list := make([]penilaiRow, 0)
 		for rows.Next() {
-			var id, name, email string
-			if err := rows.Scan(&id, &name, &email); err != nil {
+			var x penilaiRow
+			if err := rows.Scan(&x.ID, &x.Name, &x.Email); err != nil {
+				rows.Close()
 				writeError(w, 500, "Tidak dapat mengambil data")
 				return
 			}
-			mr, err := a.DB.Query(r.Context(), `SELECT m.id::text,m.name FROM user_mapel um JOIN mapels m ON m.id=um."mapelId" WHERE um."userId"=$1 ORDER BY m.name ASC`, id)
-			mapels := make([]map[string]any, 0)
+			list = append(list, x)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			writeError(w, 500, "Tidak dapat mengambil data")
+			return
+		}
+		rows.Close()
+
+		mapelsByUser := map[string][]map[string]any{}
+		if len(list) > 0 {
+			ids := make([]string, 0, len(list))
+			for _, x := range list {
+				ids = append(ids, x.ID)
+			}
+			mr, err := a.DB.Query(r.Context(), `SELECT um."userId"::text,m.id::text,m.name FROM user_mapel um JOIN mapels m ON m.id=um."mapelId" WHERE um."userId"=ANY($1::uuid[]) ORDER BY m.name ASC`, ids)
 			if err == nil {
-				defer mr.Close()
 				for mr.Next() {
-					var mid, mname string
-					if mr.Scan(&mid, &mname) == nil {
-						mapels = append(mapels, map[string]any{"id": mid, "text": mname})
+					var uid, mid, mname string
+					if mr.Scan(&uid, &mid, &mname) == nil {
+						mapelsByUser[uid] = append(mapelsByUser[uid], map[string]any{"id": mid, "text": mname})
 					}
 				}
+				mr.Close()
 			}
-			datas = append(datas, map[string]any{"id": id, "name": name, "email": email, "mapels": mapels})
+		}
+
+		datas := make([]map[string]any, 0, len(list))
+		for _, x := range list {
+			mapels := mapelsByUser[x.ID]
+			if mapels == nil {
+				mapels = make([]map[string]any, 0)
+			}
+			datas = append(datas, map[string]any{"id": x.ID, "name": x.Name, "email": x.Email, "mapels": mapels})
 		}
 		writeJSON(w, 200, getPagingData(total, datas, page, size))
 	}
@@ -120,7 +143,7 @@ func penilaiStoreHandler(a *App) http.HandlerFunc {
 			confirm = *body.Confirm
 		}
 		var other string
-		err := a.DB.QueryRow(r.Context(), `SELECT id::text FROM users WHERE email=$1 AND ($2='' OR id<>$2::uuid)`, email, r.PathValue("id")).Scan(&other)
+		err := a.DB.QueryRow(r.Context(), `SELECT id::text FROM users WHERE email=$1 AND ($2='' OR id<>NULLIF($2,'')::uuid)`, email, r.PathValue("id")).Scan(&other)
 		if err == nil {
 			writeError(w, 406, `Email "`+email+`" sudah digunakan`)
 			return

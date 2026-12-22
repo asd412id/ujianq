@@ -6,10 +6,11 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Input } from '../../components/ui/input';
 import FormField from '../../components/FormField';
 import SearchSelect from '../../components/SearchSelect';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Form({ open = false, data = {}, title = 'Data Baru', onSubmit, onClose }: any) {
   const [form, setForm] = useState(data);
-  const [status, setStatus] = useState({
+  const [status, setStatus] = useState<any>({
     show: open,
     title: title,
     disabled: false,
@@ -47,7 +48,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
       }
       onSubmit(res);
     } catch (error) {
-      status.error = error?.response?.data?.message || error.message;
+      status.error = apiErrorMessage(error);
       status.disabled = false;
       setStatus({ ...status });
     }
@@ -62,7 +63,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
           <DialogBody className='flex flex-col gap-4'>
             {status.error && (
               <Alert variant='destructive'>
-                <AlertDescription>{'Terjadi kesalahan. Silakan coba lagi.'}</AlertDescription>
+                <AlertDescription>{status.error}</AlertDescription>
               </Alert>
             )}
             <FormField label='Kategori Jadwal' htmlFor='name' required>
@@ -72,7 +73,7 @@ export default function Form({ open = false, data = {}, title = 'Data Baru', onS
               <Input id='desc' name='desc' value={form?.desc} onChange={handleChange} disabled={status.disabled} />
             </FormField>
             <FormField label='Kategori Soal' htmlFor='soal_kategories'>
-              <SearchSelect value={form.soal_kategories} placeholder='Pilih Kategori Soal' onChange={e => {
+              <SearchSelect id='soal_kategories' value={form.soal_kategories} placeholder='Pilih Kategori Soal' onChange={e => {
                 form.soal_kategories = e;
                 setForm({ ...form });
               }} url='/search/soal-kategori' labelText='name' multiple />

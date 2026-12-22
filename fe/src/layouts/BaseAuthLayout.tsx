@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useRecoilState } from 'recoil';
 import Notifications from '../components/Notifications';
-import { expandSidebar } from '../recoil/atom/navigation';
+import { useAppStore } from '../store/appStore';
 import Breadcrumb from '../components/Breadcrumb';
 import NavbarMenu from './NavbarMenu';
 import SidebarMenu from './SidebarMenu';
-import { MonitoringInterval } from '../recoil/atom/MonitoringInterval';
 
 export default function BaseAuthLayout({ title, children, success = null, processError, showTitle = true, breadcrumb = null }: any) {
   const [notifSuccess, setNotifSuccess] = useState(null);
   const [notifError, setNotifError] = useState(null);
-  const [sidebarToggle, setSidebarToggle] = useRecoilState(expandSidebar);
-  const [monitoringPeserta, setMonitoringPeserta] = useRecoilState(MonitoringInterval);
+  const sidebarToggle = useAppStore((state) => state.expandSidebar);
+  const setSidebarToggle = useAppStore((state) => state.setExpandSidebar);
+  const monitoringPeserta = useAppStore((state) => state.monitoringInterval);
+  const setMonitoringPeserta = useAppStore((state) => state.setMonitoringInterval);
   const monitoringPesertaRef = useRef(null);
 
   useEffect(() => {

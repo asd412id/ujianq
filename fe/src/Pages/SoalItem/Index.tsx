@@ -18,9 +18,10 @@ import md5 from 'md5';
 import SafeHtml from '../../components/SafeHtml';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
 import PageToolbar from '../../components/PageToolbar';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const { katid, soalid } = useParams();
@@ -35,6 +36,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [view, setView] = useState({
     show: false,
     data: {},
@@ -98,7 +101,7 @@ const uexcel = useRef(null);
       ...s,
       loaded: true,
       disabled: false,
-      error: 'Terjadi kesalahan. Silakan coba lagi.'
+      error: apiErrorMessage(err)
     }));
     setForm((f) => ({ ...f, show: false, data: initForm }));
     setDestroy((d) => ({ ...d, show: false }));
@@ -114,12 +117,17 @@ const uexcel = useRef(null);
       const res = await axios.get(`/soals/${katid}/${soalid}`);
       setTitle(`${res.data.name}${res.data.desc ? ' (' + res.data.desc + ')' : ''}`);
     } catch (error) {
-      errorResponse('Tidak dapat memuat data: ' + (error?.response?.data?.message || error.message));
+      errorResponse(error);
     }
   }, [errorResponse, katid, soalid]);
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/soal-items/${soalid}?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -141,10 +149,15 @@ const uexcel = useRef(null);
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: err.response?.data?.message ?? 'Tidak dapat memuat data'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size, soalid]);
 
@@ -404,7 +417,7 @@ const uexcel = useRef(null);
         successResponse(res);
       } catch (error) {
         setStatus((s) => ({ ...s, disabled: false }));
-        errorResponse(error?.response?.data?.message || error.message);
+        errorResponse(error);
       } finally {
         if (uexcel.current) {
           uexcel.current.value = '';
@@ -424,7 +437,7 @@ const uexcel = useRef(null);
       successResponse(res);
     } catch (error) {
       setStatus((s) => ({ ...s, disabled: false }));
-      errorResponse(error?.response?.data?.message || error.message || 'Gagal mengimpor dokumen Word');
+      errorResponse(error);
     } finally {
       if (udoc.current) {
         udoc.current.value = '';
@@ -555,7 +568,7 @@ const uexcel = useRef(null);
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button size='sm' variant='outline'><BsFileSpreadsheet className='mr-1 h-4 w-4 text-green-600' />Excel</Button></DropdownMenuTrigger>
               <DropdownMenuContent align='start'>
-              <DropdownMenuItem onClick={() => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`)}>
+              <DropdownMenuItem onClick={() => handleDownload('/templates/format_soal.xlsx', `SOAL ${title.toUpperCase()}.xlsx`, (err) => errorResponse(err))}>
                 Download Template Excel
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { if (!status.disabled) downloadExcel(); }}>
@@ -611,73 +624,81 @@ const uexcel = useRef(null);
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-              <Table className='w-full'>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>No.</TableHead>
-                    <TableHead>Soal</TableHead>
-                    <TableHead className='whitespace-nowrap'>Tipe Soal</TableHead>
-                    <TableHead>Bobot</TableHead>
-                    <TableHead><span className="sr-only">Edit</span></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {datas?.datas.length > 0 && datas?.datas.map((v) => {
-                    return <TableRow className="bg-white/60" key={v.id}>
-                      <TableCell>
-                        {v.num}
-                      </TableCell>
-                      <SafeHtml as="td" html={shortText(striptags(v.text, ['sup', 'sub']), 95, '...')} />
-                      <TableCell>
-                        {v.type}
-                      </TableCell>
-                      <TableCell>
-                        {v.bobot}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1 whitespace-nowrap">
-                          <Button variant='ghost' size='icon-sm' aria-label='Tampilkan Soal' title='Tampilkan Soal' onClick={async () => {
+              <DataTable
+                rows={Array.isArray(datas?.datas) ? datas.datas : []}
+                rowKey={(v) => v.id}
+                rowClassName={() => 'bg-white/60'}
+                columns={[
+                  {
+                    key: 'no',
+                    header: 'No.',
+                    cardIndex: true,
+                    cell: (v) => v.num,
+                  },
+                  {
+                    key: 'text',
+                    header: 'Soal',
+                    cardBlock: true,
+                    cell: (v) => <SafeHtml html={shortText(striptags(v.text, ['sup', 'sub']), 95, '...')} />,
+                  },
+                  {
+                    key: 'type',
+                    header: 'Tipe Soal',
+                    headClassName: 'whitespace-nowrap',
+                    cell: (v) => v.type,
+                  },
+                  {
+                    key: 'bobot',
+                    header: 'Bobot',
+                    cell: (v) => v.bobot,
+                  },
+                  {
+                    key: 'actions',
+                    header: <span className='sr-only'>Aksi</span>,
+                    cardAction: true,
+                    cell: (v) => (
+                      <div className='flex justify-end gap-1'>
+                        <Button variant='ghost' size='icon-sm' aria-label='Tampilkan Soal' title='Tampilkan Soal' onClick={async () => {
+                          if (status.disabled) return;
+                          setStatus((s) => ({ ...s, disabled: true }));
+                          setView({ show: true, data: {}, loading: true });
+                          try {
+                            const full = await getSoalItem(v.id);
+                            setView({ show: true, data: full, loading: false });
+                          } catch (e) {
+                            setView({ show: false, data: {}, loading: false });
+                            errorResponse(e);
+                          } finally {
+                            setStatus((s) => ({ ...s, disabled: false }));
+                          }
+                        }}><Eye className='w-3 h-3' /></Button>
+                        <Button variant='ghost' size='icon-sm' aria-label='Edit Soal' title='Edit'
+                          onClick={async () => {
                             if (status.disabled) return;
                             setStatus((s) => ({ ...s, disabled: true }));
-                            setView({ show: true, data: {}, loading: true });
                             try {
                               const full = await getSoalItem(v.id);
-                              setView({ show: true, data: full, loading: false });
+                              setForm((f) => ({
+                                ...f,
+                                data: { ...initForm, ...full, soalId: soalid },
+                                show: true,
+                                title: `Ubah Data Soal Nomor ${full.num ?? v.num}`,
+                              }));
                             } catch (e) {
-                              setView({ show: false, data: {}, loading: false });
                               errorResponse(e);
                             } finally {
                               setStatus((s) => ({ ...s, disabled: false }));
                             }
-                          }}><Eye className='w-3 h-3' /></Button>
-                          <Button variant='ghost' size='icon-sm' aria-label='Edit Soal' title='Edit'
-                            onClick={async () => {
-                              if (status.disabled) return;
-                              setStatus((s) => ({ ...s, disabled: true }));
-                              try {
-                                const full = await getSoalItem(v.id);
-                                setForm((f) => ({
-                                  ...f,
-                                  data: { ...initForm, ...full, soalId: soalid },
-                                  show: true,
-                                  title: `Ubah Data Soal Nomor ${full.num ?? v.num}`,
-                                }));
-                              } catch (e) {
-                                errorResponse(e);
-                              } finally {
-                                setStatus((s) => ({ ...s, disabled: false }));
-                              }
-                            }}><Pencil className='w-3 h-3' /></Button>
-                          <Button variant='ghost' size='icon-sm' aria-label='Hapus Soal' title='Hapus'
-                            onClick={() => {
-                              setDestroy({ link: `/soal-items/${soalid}/${v.id}`, title: `Soal Nomor ${v.num}`, show: true });
-                            }}><Trash2 className='w-3 h-3' /></Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  })}
-                </TableBody>
-              </Table>
+                          }}><Pencil className='w-3 h-3' /></Button>
+                        <Button variant='ghost' size='icon-sm' aria-label='Hapus Soal' title='Hapus'
+                          onClick={() => {
+                            setDestroy({ link: `/soal-items/${soalid}/${v.id}`, title: `Soal Nomor ${v.num}`, show: true });
+                          }}><Trash2 className='w-3 h-3' /></Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
             </InfiniteScroll>
         </TableCard>
       </div>

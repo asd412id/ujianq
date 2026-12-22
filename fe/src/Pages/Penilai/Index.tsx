@@ -10,7 +10,8 @@ import PageToolbar from '../../components/PageToolbar';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../../components/ui/table';
+import DataTable from '../../components/DataTable';
+import { apiErrorMessage } from '../../lib/apiError';
 
 export default function Index() {
   const [datas, setDatas] = useState(null);
@@ -21,6 +22,8 @@ export default function Index() {
     error: null,
   })
   const inFlightRef = useRef(false);
+  const rerunNeededRef = useRef(false);
+  const pendingFetchRef = useRef({ page: 0, search: '', append: false });
   const [tm, setTm] = useState(null)
   const [filters, setFilters] = useState({
     search: '',
@@ -47,7 +50,12 @@ export default function Index() {
   });
 
   const getDatas = useCallback(async (page, search, append) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      rerunNeededRef.current = true;
+      pendingFetchRef.current = { page, search, append };
+      return;
+    }
+    pendingFetchRef.current = { page, search, append };
     inFlightRef.current = true;
     try {
       const res = await axios.get(`/penilais?search=${encodeURIComponent(search || '')}&page=${page}&size=${filters.size}`);
@@ -69,10 +77,15 @@ export default function Index() {
       setStatus((s) => ({
         ...s,
         loaded: true,
-        error: 'Terjadi kesalahan. Silakan coba lagi.'
+        error: apiErrorMessage(err)
       }));
     } finally {
       inFlightRef.current = false;
+      if (rerunNeededRef.current) {
+        rerunNeededRef.current = false;
+        const pending = pendingFetchRef.current;
+        getDatas(pending.page, pending.search, pending.append);
+      }
     }
   }, [filters.size]);
 
@@ -82,7 +95,7 @@ export default function Index() {
   }, [filters.page, filters.search, reloadTick, getDatas]);
 
   const errorResponse = (err) => {
-    setStatus((s) => ({ ...s, error: 'Terjadi kesalahan. Silakan coba lagi.' }));
+    setStatus((s) => ({ ...s, error: apiErrorMessage(err) }));
     setForm((f) => ({ ...f, show: false }));
     setDestroy((d) => ({ ...d, show: false }));
     setTimeout(() => {
@@ -166,43 +179,59 @@ export default function Index() {
             className='w-full'
             loader={<div className='flex justify-center p-3'><Loader2 className='h-4 w-4 animate-spin' /></div>}
           >
-            <Table className='w-full'>
-              <TableHeader><TableRow>
-                <TableHead>No.</TableHead>
-                <TableHead>Nama</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Mata Pelajaran</TableHead>
-                <TableHead><span className="sr-only">Edit</span></TableHead>
-              </TableRow></TableHeader>
-              <TableBody>
-                {(Array.isArray(datas?.datas) ? datas.datas : []).map((v, i) => {
-                  return <TableRow key={v.id}>
-                    <TableCell>{i + 1}.</TableCell>
-                    <TableCell className="whitespace-nowrap font-medium">{v.name}</TableCell>
-                    <TableCell className='text-muted-foreground'>{v.email}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {v.mapels.map(vv => {
-                          return <Badge key={vv.id} variant='secondary' className='whitespace-nowrap'>{vv.text}</Badge>
-                        })}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1 whitespace-nowrap">
-                        <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
-                          onClick={() => {
-                            setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
-                          }}><Pencil /></Button>
-                        <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
-                          onClick={() => {
-                            setDestroy({ link: `/penilais/${v.id}`, title: v.name, show: true });
-                          }}><Trash2 /></Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={Array.isArray(datas?.datas) ? datas.datas : []}
+              rowKey={(v) => v.id}
+              columns={[
+                {
+                  key: 'no',
+                  header: 'No.',
+                  cardIndex: true,
+                  cell: (_v, i) => `${i + 1}.`,
+                },
+                {
+                  key: 'name',
+                  header: 'Nama',
+                  cardTitle: true,
+                  cellClassName: 'whitespace-nowrap font-medium',
+                  cell: (v) => v.name,
+                },
+                {
+                  key: 'email',
+                  header: 'Email',
+                  cellClassName: 'text-muted-foreground',
+                  cell: (v) => v.email,
+                },
+                {
+                  key: 'mapels',
+                  header: 'Mata Pelajaran',
+                  cell: (v) => (
+                    <div className='flex flex-wrap gap-1'>
+                      {v.mapels.map((vv) => (
+                        <Badge key={vv.id} variant='secondary' className='whitespace-nowrap'>{vv.text}</Badge>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: <span className='sr-only'>Aksi</span>,
+                  cardAction: true,
+                  cell: (v) => (
+                    <div className='flex justify-end gap-1'>
+                      <Button variant='ghost' size='icon-sm' aria-label='Ubah data' title='Ubah'
+                        onClick={() => {
+                          setForm({ data: { ...initForm, ...v }, show: true, title: `Ubah Data ${v.name}` });
+                        }}><Pencil /></Button>
+                      <Button variant='ghost' size='icon-sm' aria-label='Hapus data' title='Hapus'
+                        onClick={() => {
+                          setDestroy({ link: `/penilais/${v.id}`, title: v.name, show: true });
+                        }}><Trash2 /></Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </InfiniteScroll>
         </TableCard>
       </div>

@@ -68,10 +68,22 @@ export const parseNumber = (number) => {
   return val === '' || (!String(val).includes('.') && isNaN(parseFloat(val))) ? 0 : (String(val).startsWith('0') && !String(val).startsWith('0.') ? parseInt(val) : (String(val).split('.').length - 1 > 1 || String(val).split(',').length - 1 > 0) ? parseFloat(val) : val)
 }
 
-export const handleDownload = (path, name) => {
+export const handleDownload = (path, name, onError = null) => {
   const fileName = name;
-  fetch(path, { credentials: 'include' })
-    .then(response => response.blob())
+  const fail = (error) => {
+    if (typeof onError === 'function') {
+      onError(error);
+    } else {
+      console.error('Gagal mengunduh berkas:', error);
+    }
+  };
+  return fetch(path, { credentials: 'include' })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`Gagal mengunduh berkas (HTTP ${response.status})`);
+      }
+      return response.blob();
+    })
     .then(blob => {
       const blobUrl = window.URL.createObjectURL(new Blob([blob]));
       const link = document.createElement('a');
@@ -81,8 +93,12 @@ export const handleDownload = (path, name) => {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
+      return true;
     })
-    .catch(() => {});
+    .catch((error) => {
+      fail(error);
+      return false;
+    });
 };
 
 export const argbToRgb = (argb) => {

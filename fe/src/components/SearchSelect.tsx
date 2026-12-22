@@ -5,7 +5,7 @@ import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
-const SearchSelect = ({ options = [], url = null, value, multiple = false, labelValue = 'id', labelText = 'text', placeholder = 'Pilih data', onChange }: any) => {
+const SearchSelect = ({ id, options = [], url = null, value, multiple = false, labelValue = 'id', labelText = 'text', placeholder = 'Pilih data', onChange }: any) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -16,6 +16,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
   const searchInput = useRef(null);
   const debounceRef = useRef(null);
   const abortRef = useRef(null);
+  const requestSeqRef = useRef(0);
 
   const isSameSelection = useCallback((a = [], b = []) => {
     if (a === b) return true;
@@ -46,6 +47,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
   }, [labelValue]);
 
   const cancelPending = useCallback(() => {
+    requestSeqRef.current += 1;
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
@@ -155,6 +157,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
     if (url) {
       cancelPending();
       if (q !== '') {
+        const requestSeq = requestSeqRef.current;
         setIsFetching(true);
         setHasSearched(false);
         debounceRef.current = setTimeout(async () => {
@@ -162,14 +165,18 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
           abortRef.current = controller;
           try {
             const res = await axios.get(url + `?search=${encodeURIComponent(q)}`, { signal: controller.signal });
+            if (requestSeqRef.current !== requestSeq) return;
             setDataOptions(Array.isArray(res.data) ? res.data : []);
           } catch (error) {
+            if (requestSeqRef.current !== requestSeq) return;
             if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
               setDataOptions([]);
             }
           } finally {
-            setIsFetching(false);
-            setHasSearched(true);
+            if (requestSeqRef.current === requestSeq) {
+              setIsFetching(false);
+              setHasSearched(true);
+            }
           }
         }, 300);
       } else {
@@ -200,6 +207,7 @@ const SearchSelect = ({ options = [], url = null, value, multiple = false, label
   return (
     <div className="relative" ref={wrapperRef}>
       <button
+        id={id}
         type="button"
         className="flex min-h-10 w-full items-center rounded-lg border border-input bg-card px-3 py-2 text-left text-sm text-foreground shadow-soft transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
         onClick={toggleOptions}

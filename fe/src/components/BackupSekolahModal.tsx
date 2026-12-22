@@ -4,6 +4,7 @@ import { Button } from './ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Checkbox } from './ui/checkbox';
 import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../lib/apiError';
 
 const SECTION_KEYS = ['sekolah', 'users', 'mapel', 'peserta', 'soal', 'jadwal', 'history', 'assets'];
 
@@ -90,7 +91,7 @@ export default function BackupSekolahModal({
       onSuccess && onSuccess('Backup berhasil diunduh');
       onClose && onClose();
     } catch (err) {
-      onError && onError(err?.response?.data?.message ?? 'Gagal mengunduh backup');
+      onError && onError(apiErrorMessage(err, 'Gagal mengunduh backup'));
     } finally {
       setLoading(false);
     }

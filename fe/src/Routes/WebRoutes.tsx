@@ -1,7 +1,7 @@
 import React from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { useRecoilValue } from 'recoil'
-import { userDataAtom } from '../recoil/atom/userAtom'
+import { useAppStore } from '../store/appStore'
+import AuthGuard from './AuthGuard'
 
 import Akun from '../Pages/Akun';
 import PengaturanSekolah from '../Pages/PengaturanSekolah';
@@ -22,34 +22,8 @@ import Tes from '../Pages/Ujian/Tes';
 import Monitor from '../Pages/Jadwal/Monitor';
 import Penilaian from '../Pages/Jadwal/Penilaian';
 
-function AuthGuard({ allow, children }) {
-  const userData = useRecoilValue(userDataAtom);
-  const isPeserta = userData?.isPeserta === true || userData?.role === 'PESERTA';
-  const role = userData?.role;
-  const hasActiveSekolah = Boolean(localStorage.getItem('activeSekolahId'));
-
-  if (allow === 'peserta') return isPeserta ? children : <Navigate to='/' replace />;
-  if (isPeserta) return <Navigate to='/ujian' replace />;
-  if (allow === 'superadmin' && role !== 'SUPERADMIN') return <Navigate to='/' replace />;
-  if (allow === 'akun') return children;
-
-  // Halaman manajemen sekolah (mapel, penilai, peserta, pengaturan sekolah)
-  if (allow === 'operator') {
-    if (role === 'OPERATOR' || (role === 'SUPERADMIN' && hasActiveSekolah)) return children;
-    return <Navigate to={role === 'SUPERADMIN' ? '/superadmin/sekolah' : '/'} replace />;
-  }
-
-  // Halaman ujian (bank soal, jadwal, monitor, penilaian)
-  if (allow === 'admin') {
-    if (role === 'OPERATOR' || role === 'PENILAI' || (role === 'SUPERADMIN' && hasActiveSekolah)) return children;
-    return <Navigate to={role === 'SUPERADMIN' ? '/superadmin/sekolah' : '/'} replace />;
-  }
-
-  return children;
-}
-
 export default function WebRoutes() {
-  const userData = useRecoilValue(userDataAtom);
+  const userData = useAppStore((state) => state.userData);
   const isPeserta = userData?.isPeserta === true || userData?.role === 'PESERTA';
 
   return (
