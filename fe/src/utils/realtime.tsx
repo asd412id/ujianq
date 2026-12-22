@@ -36,10 +36,16 @@ export function useExamEvents(
       setConnected(false);
       return undefined;
     }
-    const source = new window.EventSource(
-      apiUrl(`/jadwals/${encodeURIComponent(jid)}/${encodeURIComponent(jadwalID)}/events`),
-      { withCredentials: true }
-    );
+    let streamUrl = apiUrl(`/jadwals/${encodeURIComponent(jid)}/${encodeURIComponent(jadwalID)}/events`);
+    try {
+      const sekolahId = window.localStorage.getItem('activeSekolahId');
+      if (sekolahId) {
+        streamUrl += `${streamUrl.includes('?') ? '&' : '?'}sekolahId=${encodeURIComponent(sekolahId)}`;
+      }
+    } catch (_) {
+      // localStorage tidak tersedia: tetap buka stream tanpa sekolahId
+    }
+    const source = new window.EventSource(streamUrl, { withCredentials: true });
     source.onopen = () => setConnected(true);
     source.onerror = () => setConnected(false);
     const handle = (event: MessageEvent) => {

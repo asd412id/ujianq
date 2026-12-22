@@ -108,6 +108,21 @@ func (a *App) clearAuthCookie(w http.ResponseWriter, r *http.Request) {
 
 var uuidPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+var examEventsPathPattern = regexp.MustCompile(`^/api/v1/jadwals/[^/]+/[^/]+/events$`)
+
+// superadminSekolahID resolves the active sekolah for a SUPERADMIN. EventSource
+// cannot send custom headers, so the SSE exam events endpoint additionally
+// accepts the sekolahId query parameter (GET only).
+func superadminSekolahID(r *http.Request) string {
+	if raw := strings.TrimSpace(r.Header.Get("X-Sekolah-ID")); raw != "" {
+		return raw
+	}
+	if r.Method == http.MethodGet && examEventsPathPattern.MatchString(r.URL.Path) {
+		return strings.TrimSpace(r.URL.Query().Get("sekolahId"))
+	}
+	return ""
+}
+
 func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := extractToken(r)
@@ -224,7 +239,7 @@ func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 		if typ == "admin" && u.Role == "SUPERADMIN" {
 			isSuperNamespace := strings.HasPrefix(url, "/api/v1/superadmin")
 			allow := isSuperNamespace || url == "/api/v1/users" || strings.HasPrefix(url, "/api/v1/users/") || url == "/api/v1/check" || url == "/api/v1/account" || strings.HasPrefix(url, "/api/v1/account/") || url == "/api/v1/logout" || url == "/api/v1/login" || url == "/api/v1/register"
-			raw := strings.TrimSpace(r.Header.Get("X-Sekolah-ID"))
+			raw := superadminSekolahID(r)
 			if raw != "" && !uuidPattern.MatchString(raw) {
 				writeError(w, 406, "Format sekolah ID tidak valid")
 				return
