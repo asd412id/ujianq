@@ -59,6 +59,8 @@ services:
     command: sh -c "cp -r /app/build/* /output/"
     volumes:
       - ujianq_fe_build:/output
+    networks:
+      - app_net
   redis:
     image: redis:7-alpine
     restart: always
